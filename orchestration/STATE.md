@@ -12,7 +12,7 @@ _Owner: Claude Code (orchestrator). Update at the end of every task._
 
 ## Next steps
 1. User: install the new debug APK on the phone and run smoke steps 1–2 (`MVP.md`), the only open acceptance item for 0.5.
-2. 0.6 (brief to draft): compileSdk/targetSdk 37, GeckoView 162, Robolectric 4.18.x, Compose BOM, re-enable AAR checks, repo cleanup in `settings.gradle.kts`.
+2. New session: draft the 0.6 brief using `orchestration/tasks/HANDOFF-0.6-brief.md`. 0.6 scope: compileSdk/targetSdk 37, GeckoView 162, Robolectric 4.18.x, Compose BOM, re-enable AAR checks, repo cleanup in `settings.gradle.kts`.
 
 ## Done
 - **0.5 (2026-12-12), brief 003, done by Claude:**
