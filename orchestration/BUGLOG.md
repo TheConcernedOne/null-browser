@@ -76,3 +76,12 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - tried and failed: Kotlin 2.5.0 + Hilt 2.61.
 - side findings: `ZenDatabase.kt:61` uses `fallbackToDestructiveMigration()` (deprecated; conflicts with the MVP's no-destructive-migration default, so handle it in Phase 2.1). `android.enableJetifier=true` is deprecated (log L17). javac warns that "source value 8 is obsolete" (L72).
 - tags: hilt, dagger, kotlin-metadata, toolchain
+
+## BUG-006: GeckoView 162 AAR metadata requires compileSdk 37.2 (brief 004)
+- first seen / last seen: 2026-12-12 / 2026-12-12   (occurrences: 1)
+- symptom: `Dependency 'org.mozilla.geckoview:geckoview:162.0.20261204170453' requires libraries and applications that depend on it to compile against version 37.2 or later of the Android APIs. :app is currently compiled against android-37.0.`
+- where: `:app:checkGeckoviewDebugAarMetadata` (re-enabled in brief 004), `orchestration/runs/build-20261212-154030.log:25-50`.
+- root cause (confirmed by the message): GeckoView 162's own AAR metadata sets minCompileSdk 37 with minor level 2. The 0.6 research only read the metadata of its dependencies (androidx.core 1.19.1 = 37.0), not of GeckoView's own AAR. Only `platforms;android-37.0` is installed locally.
+- fix: 2026-12-12 (user approved the SDK download). Installed `platforms;android-37.2` with `sdkmanager --sdk_root=%LOCALAPPDATA%\Android\Sdk`; without `--sdk_root` it fails with "Could not determine SDK root", because cmdline-tools isn't under `latest\`. Set `compileSdk { version = release(37) { minorApiLevel = 2 } }` in `app/build.gradle.kts`. The DSL was confirmed by `javap` on `gradle-common-api-9.5.3.jar`: `CompileSdkSpec.release(int, Function1<CompileSdkReleaseSpec>)`, `CompileSdkReleaseSpec.setMinorApiLevel(Integer)`. Verified: assemble BUILD SUCCESSFUL, with `checkGeckoviewDebugAarMetadata` executed (`build-20261212-160446.log:27,144`).
+- tried and failed: compileSdk = 37 (= 37.0).
+- tags: geckoview, aar-metadata, compileSdk, sdk

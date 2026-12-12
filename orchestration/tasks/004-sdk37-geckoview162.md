@@ -1,6 +1,6 @@
 # Task: compileSdk/targetSdk 37, GeckoView 162, Robolectric 4.18.1, AAR checks, Jetifier off, repo cleanup (roadmap 0.6)
 
-> Status: APPROVED 2026-12-12 (user), not yet run. To be done by Claude, not Codex (the user's Codex quota is still low; their rule is that the orchestrator does the work when a Codex run would use up the limit). The brief keeps the Codex-style constraints so it can still be handed to Codex later.
+> Status: DONE 2026-12-12 (Claude), except the on-device smoke test. **Deviation:** compileSdk is **37.2**, not 37.0. GeckoView 162's own AAR metadata requires it (BUG-006). `platforms;android-37.2` was installed with user approval. Verified: assemble `build-20261212-160446.log:144` (AAR check executed, L27); unit tests `build-20261212-162637.log:58`, TabDaoTest 2/2. To be done by Claude, not Codex (the user's Codex quota is still low; their rule is that the orchestrator does the work when a Codex run would use up the limit). The brief keeps the Codex-style constraints so it can still be handed to Codex later.
 > Decisions (user, 2026-12-12): D1 = B (Compose BOM deferred to 0.6b), D2 = remove Jetifier, D3 = Java 8 stays. Everything marked "D1 = A" below does not apply.
 
 ## Goal

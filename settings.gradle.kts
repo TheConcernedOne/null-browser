@@ -3,7 +3,6 @@ pluginManagement {
         google()
         mavenCentral()
         gradlePluginPortal()
-        maven("https://maven.mozilla.org/maven2/")
         maven("https://plugins.gradle.org/m2/")
         maven("https://dl.google.com/dl/android/maven2/")
         maven("https://plugins.jetbrains.com/maven2/")
@@ -29,13 +28,9 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        mavenLocal()  // Local GeckoView AARs
         google()
         mavenCentral()
-        maven("https://maven.mozilla.org/maven2/")
-        maven("https://github.com/zen-browser/maven-repo/raw/main/")
-        // Fenix nightly GeckoView repository (Mozilla's CI publishes nightlies here)
-        maven("https://maven.mozilla.org/maven2/")
+        maven("https://maven.mozilla.org/maven2/")  // GeckoView
     }
 }
 
