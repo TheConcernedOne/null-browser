@@ -186,7 +186,9 @@ fun BrowserScreen(viewModel: MainViewModel) {
 
     // Sidebar is a collapsed 56dp rail that stays in the layout; expanding slides a panel over the page.
     var sidebarExpanded by rememberSaveable { mutableStateOf(false) }
-    androidx.activity.compose.BackHandler(enabled = sidebarExpanded) { sidebarExpanded = false }
+    // Hiding the sidebar (compact mode, toggle, vertical_tabs pref) also collapses the panel, so Back isn't swallowed.
+    LaunchedEffect(sidebarVisible) { if (!sidebarVisible) sidebarExpanded = false }
+    androidx.activity.compose.BackHandler(enabled = sidebarVisible && sidebarExpanded) { sidebarExpanded = false }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val panelWidth = minOf(280.dp, maxWidth * 0.82f)
@@ -408,7 +410,7 @@ fun VerticalTabsSidebar(
                     currentTabId = currentTabId,
                     onTabClick = onTabClick,
                     onTabClose = onTabClose,
-                    onFolderToggle = { /* expansion is animated locally in FolderItem */ }
+                    onFolderToggle = viewModel::setFolderExpanded
                 )
             }
 
@@ -460,10 +462,12 @@ fun DraggableTabList(
     onTabLongClick: (String) -> Unit,
     onTabReorder: (String, Int) -> Unit
 ) {
+    // Tabs present when the list first composes (panel opening) appear at once; only later additions grow in.
+    val initialTabIds = remember { tabs.map { it.id }.toSet() }
     androidx.compose.foundation.layout.Column {
         tabs.forEachIndexed { index, tab ->
             key(tab.id) {
-                AnimatedTabEntry(onClosed = { onTabClose(tab.id) }) { requestClose ->
+                AnimatedTabEntry(onClosed = { onTabClose(tab.id) }, animateIn = tab.id !in initialTabIds) { requestClose ->
                     DraggableTabItem(
                         tab = tab,
                         index = index,
@@ -487,8 +491,13 @@ fun DraggableTabList(
  * list never jumps. Mobile-oriented: short, ease-out, no overshoot.
  */
 @Composable
-fun AnimatedTabEntry(onClosed: () -> Unit, content: @Composable (requestClose: () -> Unit) -> Unit) {
-    val visible = remember { MutableTransitionState(false).apply { targetState = true } }
+fun AnimatedTabEntry(
+    onClosed: () -> Unit,
+    animateIn: Boolean = true,
+    content: @Composable (requestClose: () -> Unit) -> Unit
+) {
+    // animateIn = false for tabs already present when the panel opens, so the list doesn't replay its grow-in.
+    val visible = remember { MutableTransitionState(!animateIn).apply { targetState = true } }
     LaunchedEffect(visible.targetState, visible.currentState) {
         if (!visible.targetState && !visible.currentState) onClosed()
     }
@@ -672,11 +681,12 @@ fun FolderItem(
     currentTabId: String?,
     onTabClick: (String) -> Unit,
     onTabClose: (String) -> Unit,
-    onFolderToggle: () -> Unit
+    onFolderToggle: (folderId: String, expanded: Boolean) -> Unit
 ) {
     val childFolders = folders.filter { it.parentId == folder.id }
     val childTabs = tabs.filter { it.parentId == folder.id }
-    var isExpanded by rememberSaveable(folder.id) { mutableStateOf(folder.isExpanded) }
+    // Local state animates at once; onFolderToggle persists it, and the DB value re-seeds it on the next open.
+    var isExpanded by remember(folder.id, folder.isExpanded) { mutableStateOf(folder.isExpanded) }
     val chevron by animateFloatAsState(if (isExpanded) 180f else 0f, ZenMotion.tab(), label = "folderChevron")
 
     androidx.compose.foundation.layout.Column(
@@ -687,7 +697,7 @@ fun FolderItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 4.dp)
-                .combinedClickable(onClick = { isExpanded = !isExpanded; onFolderToggle() }),
+                .combinedClickable(onClick = { isExpanded = !isExpanded; onFolderToggle(folder.id, isExpanded) }),
             color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh
         ) {
             androidx.compose.foundation.layout.Row(
@@ -731,7 +741,7 @@ fun FolderItem(
                     currentTabId = currentTabId,
                     onTabClick = onTabClick,
                     onTabClose = onTabClose,
-                    onFolderToggle = { /* Toggle */ }
+                    onFolderToggle = onFolderToggle
                 )
             }
             childTabs.forEach { tab ->

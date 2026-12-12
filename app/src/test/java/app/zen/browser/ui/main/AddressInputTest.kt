@@ -132,4 +132,14 @@ class AddressInputTest {
             classifyAddressInput("kotlin", SearchEngine.CUSTOM, "https://x.org/s?q=%s")
         )
     }
+
+    @Test
+    fun customTemplateThatLooksLikeAnAddressIsStillReportedAsSearch() {
+        // Template "https://%s" turns "kotlin" into "https://kotlin"; the hint must still say SEARCH.
+        assertEquals(
+            AddressIntent.Search("kotlin", SearchEngine.CUSTOM, false),
+            classifyAddressInput("kotlin", SearchEngine.CUSTOM, "https://%s")
+        )
+        assertEquals("https://kotlin", resolveAddressInput("kotlin", SearchEngine.CUSTOM, "https://%s"))
+    }
 }

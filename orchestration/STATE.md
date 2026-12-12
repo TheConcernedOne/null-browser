@@ -8,13 +8,22 @@ _Owner: Claude Code (orchestrator). Update at the end of every task._
 ## In flight
 | Task | Owner | Files locked | Status |
 |------|-------|--------------|--------|
-| UI pass (sidebar/search hint/motion) | Claude (other session) | `ui/main/MainActivity.kt`, `ui/main/ZenChrome.kt` (new), `ui/main/AddressInput.kt` (+classifier), `test/.../AddressInputTest.kt` | committed with 1.1 on 2026-12-12 (user decision); not reviewed by the orchestrator; awaiting a phone check |
+| UI pass (sidebar/search hint/motion) | Claude | `ui/main/MainActivity.kt`, `ui/main/ZenChrome.kt`, `ui/main/AddressInput.kt`, `ui/main/MainViewModel.kt`, `test/.../AddressInputTest.kt` | reviewed and fixed 2026-12-12; installed 18:14:56; awaiting a phone check |
 
 ## Next steps
-1. User: phone-check the UI pass on the 17:56 APK (not installed yet): layout, rail and expanded sidebar, the SEARCH/OPEN hint, tab drag reorder and glance long-press. The orchestrator should also review its diff, which is part of the 1.1 commit.
+1. User: phone-check the UI pass (installed 18:14:56): layout, rail and expanded sidebar (swipe, chevron, scrim, Back), the SEARCH/OPEN hint showing only while typing, folder open/close sticking, tab drag reorder, and glance long-press. Also check whether a long-press on the drag handle opens glance AND starts a drag (review finding 6, unconfirmed).
 2. Then 1.2: system back via `BackHandler` and always-visible back/forward (F1). Write brief 007.
 
 ## Done
+- **UI pass review fixes (2026-12-12, Claude):** a subagent reviewed the UI pass in `597afc8` and found no crashes, no GeckoView detach and no Back interception while collapsed. Fixed:
+  - (1) BackHandler is now gated on `sidebarVisible`, and the panel collapses when the sidebar is hidden.
+  - (2) Folder expand state is persisted via `FolderDao.setFolderExpanded`.
+  - (3) The address hint shows only while focused and the text differs from the page URL.
+  - (4) `classifyAddressInput` and `resolveAddressInput` share `addressUrl()` (new regression test for a custom `https://%s` template).
+  - (5) Tabs already present when the panel opens don't replay the enter animation.
+  - (7) Compact mode off restores the `vertical_tabs` pref instead of forcing the sidebar on.
+  - Not fixed: (6) a drag-handle long-press may also trigger glance (plausible, pre-existing; phone check).
+  - Verified: `build-20261212-181147.log:82`, AddressInputTest 15/15, TabDaoTest 2/2, no new warnings.
 - **1.1 (2026-12-12), brief 006, done by Codex:**
   - Address-bar search fallback (`ui/main/AddressInput.kt`): DuckDuckGo default, Google, Startpage, Brave, and a custom `https://` + `%s` template. Bare domains, localhost and IPv4 load as https.
   - Settings has a search-engine picker dialog.

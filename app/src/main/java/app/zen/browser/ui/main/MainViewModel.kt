@@ -21,6 +21,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -449,6 +450,10 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun setFolderExpanded(folderId: String, expanded: Boolean) {
+        viewModelScope.launch { db.folderDao().setFolderExpanded(folderId, expanded) }
+    }
+
     fun setIncognito(enabled: Boolean) {
         _isIncognito.postValue(enabled)
     }
@@ -464,7 +469,10 @@ class MainViewModel @Inject constructor(
             }
         } else {
             _toolbarVisible.postValue(true)
-            _sidebarVisible.postValue(true)
+            // Restore the user's vertical-tabs choice rather than forcing the sidebar on.
+            viewModelScope.launch {
+                _sidebarVisible.postValue(prefsRepository.observe("zen.general.vertical_tabs", true).asFlow().first())
+            }
         }
     }
 

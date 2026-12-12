@@ -49,6 +49,7 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -200,6 +201,9 @@ fun ZenToolbar(
     val keyboard = LocalSoftwareKeyboardController.current
     val intent = classifyAddressInput(address, engine, template)
     val shownEngine = (intent as? AddressIntent.Search)?.engine ?: engine
+    // The hint is for typing: hide it while the field shows the loaded page's own URL or isn't focused.
+    var focused by remember { mutableStateOf(false) }
+    val editing = focused && address.trim() != currentTab?.url.orEmpty()
     // Keep the last meaningful intent so the hint's exit animation doesn't flash empty text.
     var lastIntent by remember { mutableStateOf<AddressIntent>(AddressIntent.Empty) }
     if (intent !is AddressIntent.Empty) lastIntent = intent
@@ -216,7 +220,7 @@ fun ZenToolbar(
                 TextField(
                     value = address,
                     onValueChange = { address = it },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
                     singleLine = true,
                     shape = RoundedCornerShape(24.dp),
                     placeholder = { Text("Search ${shownEngine.label} or enter address", maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -240,7 +244,7 @@ fun ZenToolbar(
                 }
             }
             AnimatedVisibility(
-                visible = intent !is AddressIntent.Empty,
+                visible = editing && intent !is AddressIntent.Empty,
                 enter = expandVertically(ZenMotion.tab()) + fadeIn(ZenMotion.tab()),
                 exit = shrinkVertically(tween(ZenMotion.TabExitMs, easing = ZenMotion.Settle)) +
                     fadeOut(tween(ZenMotion.TabExitMs))

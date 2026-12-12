@@ -54,16 +54,20 @@ private fun isBareAddress(input: String): Boolean {
     }
 }
 
-fun resolveAddressInput(raw: String, engine: SearchEngine, customTemplate: String?): String? {
-    val input = raw.trim()
-    if (input.isEmpty()) return null
-    if (input.any(Char::isWhitespace)) return searchUrl(input, engine, customTemplate)
-
+/** The URL to open for trimmed, non-empty [input], or null when it should be searched. Shared with [classifyAddressInput]. */
+private fun addressUrl(input: String): String? {
+    if (input.any(Char::isWhitespace)) return null
     val isWebUrl = input.startsWith("http://", ignoreCase = true) ||
         input.startsWith("https://", ignoreCase = true)
     if (isWebUrl && hasHost(input)) return input
     if ("://" !in input && isBareAddress(input)) return "https://$input"
-    return searchUrl(input, engine, customTemplate)
+    return null
+}
+
+fun resolveAddressInput(raw: String, engine: SearchEngine, customTemplate: String?): String? {
+    val input = raw.trim()
+    if (input.isEmpty()) return null
+    return addressUrl(input) ?: searchUrl(input, engine, customTemplate)
 }
 
 /** What pressing Go would do with the current text; drives the live hint under the address bar. */
@@ -77,8 +81,8 @@ sealed interface AddressIntent {
 
 fun classifyAddressInput(raw: String, engine: SearchEngine, customTemplate: String?): AddressIntent {
     val input = raw.trim()
-    val resolved = resolveAddressInput(raw, engine, customTemplate) ?: return AddressIntent.Empty
-    if (resolved == input || resolved == "https://$input") return AddressIntent.Navigate(resolved)
+    if (input.isEmpty()) return AddressIntent.Empty
+    addressUrl(input)?.let { return AddressIntent.Navigate(it) }
     val fellBack = engine == SearchEngine.CUSTOM && customTemplate?.let(::isValidCustomTemplate) != true
     return AddressIntent.Search(input, if (fellBack) SearchEngine.DUCKDUCKGO else engine, fellBack)
 }
