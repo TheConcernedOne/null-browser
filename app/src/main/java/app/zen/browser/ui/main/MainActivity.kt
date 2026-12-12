@@ -12,6 +12,29 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.TextField
@@ -60,6 +83,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.PrivacyTip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -160,42 +184,50 @@ fun BrowserScreen(viewModel: MainViewModel) {
     val regularTabs = workspaceTabs.filter { !it.isPinned }
     val currentSession = currentTab?.let { viewModel.getSession(it.id) }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        // Main content area
-        Box(modifier = Modifier.fillMaxSize()) {
-            // Web content
-            currentSession?.let { session ->
-                GeckoViewContainer(session = session)
-            }
+    // Sidebar is a collapsed 56dp rail that stays in the layout; expanding slides a panel over the page.
+    var sidebarExpanded by rememberSaveable { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = sidebarExpanded) { sidebarExpanded = false }
 
-            // Toolbar (top)
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val panelWidth = minOf(280.dp, maxWidth * 0.82f)
+
+        // Main content area: toolbar on top, then [rail | page], then the bottom bar (when there is no sidebar).
+        Column(modifier = Modifier.fillMaxSize()) {
             if (toolbarVisible) {
-                BrowserToolbar(
+                ZenToolbar(
                     viewModel = viewModel,
                     currentTab = currentTab,
                     onUrlClick = { url ->
                         val session = viewModel.getCurrentSession()
                         if (session == null) viewModel.createNewTab(url) else session.loadUrl(url)
                     },
-                    onNewTab = { viewModel.createNewTab() },
-                    modifier = Modifier.fillMaxWidth()
+                    onNewTab = { viewModel.createNewTab() }
                 )
+            } else {
+                Spacer(modifier = Modifier.statusBarsPadding())
             }
 
-            // Sidebar (left - vertical tabs)
-            if (sidebarVisible) {
-                VerticalTabsSidebar(
-                    viewModel = viewModel,
-                    pinnedTabs = pinnedTabs,
-                    regularTabs = regularTabs,
-                    folders = folders,
-                    currentTabId = currentTabId,
-                    onTabClick = { viewModel.selectTab(it) },
-                    onTabClose = { viewModel.closeTab(it) },
-                    onTabLongClick = { tabId -> viewModel.showGlancePreview(tabId) },
-                    onTabReorder = { tabId, newIndex -> viewModel.reorderTab(tabId, newIndex) },
-                    modifier = Modifier.width(280.dp).fillMaxHeight()
-                )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .then(if (sidebarVisible || isCompactMode) Modifier.navigationBarsPadding() else Modifier)
+            ) {
+                if (sidebarVisible) {
+                    SidebarRail(
+                        pinnedTabs = pinnedTabs,
+                        regularTabs = regularTabs,
+                        currentTabId = currentTabId,
+                        onExpand = { sidebarExpanded = true },
+                        onTabClick = { viewModel.selectTab(it) },
+                        onNewTab = { viewModel.createNewTab() }
+                    )
+                }
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    currentSession?.let { session ->
+                        GeckoViewContainer(session = session)
+                    }
+                }
             }
 
             // Bottom toolbar for mobile (alternative)
@@ -211,6 +243,60 @@ fun BrowserScreen(viewModel: MainViewModel) {
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+        }
+
+        // Expanded sidebar: scrim + sliding panel over the page.
+        val scrimAlpha by animateFloatAsState(
+            if (sidebarVisible && sidebarExpanded) 0.45f else 0f,
+            tween(ZenMotion.ScrimMs, easing = ZenMotion.Settle),
+            label = "sidebarScrim"
+        )
+        val panelOffset by animateDpAsState(
+            if (sidebarVisible && sidebarExpanded) 0.dp else -panelWidth,
+            ZenMotion.panel(),
+            label = "sidebarOffset"
+        )
+        if (scrimAlpha > 0f || panelOffset > -panelWidth) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = scrimAlpha))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { sidebarExpanded = false }
+            )
+            var swipe by remember { mutableStateOf(0f) }
+            VerticalTabsSidebar(
+                viewModel = viewModel,
+                pinnedTabs = pinnedTabs,
+                regularTabs = regularTabs,
+                folders = folders,
+                currentTabId = currentTabId,
+                onTabClick = { viewModel.selectTab(it); sidebarExpanded = false },
+                onTabClose = { viewModel.closeTab(it) },
+                onTabLongClick = { tabId -> viewModel.showGlancePreview(tabId) },
+                onTabReorder = { tabId, newIndex -> viewModel.reorderTab(tabId, newIndex) },
+                onCollapse = { sidebarExpanded = false },
+                modifier = Modifier
+                    .offset(x = panelOffset)
+                    .width(panelWidth)
+                    .fillMaxHeight()
+                    .shadow(8.dp, RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp))
+                    .clip(RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp))
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { swipe = 0f },
+                            onDragEnd = { swipe = 0f }
+                        ) { _, dx ->
+                            swipe += dx
+                            if (swipe < -48.dp.toPx()) {
+                                swipe = 0f
+                                sidebarExpanded = false
+                            }
+                        }
+                    }
+            )
         }
 
         // Split view overlay
@@ -267,64 +353,6 @@ fun GeckoViewContainer(session: ZenGeckoSession, modifier: Modifier = Modifier) 
 }
 
 @Composable
-fun BrowserToolbar(
-    viewModel: MainViewModel,
-    currentTab: Tab?,
-    onUrlClick: (String) -> Unit,
-    onNewTab: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    var address by remember(currentTab?.id, currentTab?.url) {
-        mutableStateOf(currentTab?.url.orEmpty().takeUnless { it == "about:blank" }.orEmpty())
-    }
-    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-
-    androidx.compose.material3.TopAppBar(
-        modifier = modifier.fillMaxWidth().padding(top = 16.dp),
-        title = {
-            TextField(
-                value = address,
-                onValueChange = { address = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                placeholder = { Text("Enter a web address") },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = {
-                    val input = address.trim()
-                    if (input.isNotEmpty() && input.none(Char::isWhitespace)) {
-                        val uri = android.net.Uri.parse(if ("://" in input) input else "https://$input")
-                        if (uri.scheme?.lowercase() in setOf("https", "http") && !uri.host.isNullOrEmpty()) {
-                            keyboard?.hide()
-                            onUrlClick(uri.toString())
-                        }
-                    }
-                })
-            )
-        },
-        navigationIcon = {
-            androidx.compose.material3.IconButton(onClick = { onNewTab() }) {
-                androidx.compose.material3.Icon(
-                    imageVector = androidx.compose.material.icons.Icons.Default.Add,
-                    contentDescription = "New Tab"
-                )
-            }
-        },
-        actions = {
-            androidx.compose.material3.IconButton(onClick = { context.startActivity(Intent(context, SettingsActivity::class.java)) }) {
-                androidx.compose.material3.Icon(
-                    imageVector = androidx.compose.material.icons.Icons.Default.Menu,
-                    contentDescription = "Settings"
-                )
-            }
-        },
-        colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
-            containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow
-        )
-    )
-}
-
-@Composable
 fun VerticalTabsSidebar(
     viewModel: MainViewModel,
     pinnedTabs: List<Tab>,
@@ -335,86 +363,82 @@ fun VerticalTabsSidebar(
     onTabClose: (String) -> Unit,
     onTabLongClick: (String) -> Unit,
     onTabReorder: (String, Int) -> Unit, // tabId, newIndex
+    onCollapse: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val dragState = remember { mutableStateOf<DragState?>(null) }
-    val allTabs = remember { pinnedTabs + regularTabs.filter { it.parentId == null } }
+    val rootTabs = regularTabs.filter { it.parentId == null }
 
-    androidx.compose.foundation.layout.Column(modifier = modifier
-        .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer)
+    Column(
+        modifier = modifier
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
-        // Pinned tabs section
-        if (pinnedTabs.isNotEmpty()) {
-            androidx.compose.material3.Text(
-                text = "PINNED",
-                style = MaterialTheme.typography.labelSmall,
-                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(16.dp, 16.dp, 16.dp, 8.dp)
-            )
+        SidebarHeader(onCollapse = onCollapse, tabCount = pinnedTabs.size + regularTabs.size)
+
+        Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            // Pinned tabs section
+            if (pinnedTabs.isNotEmpty()) {
+                Text(
+                    text = "PINNED",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp, 8.dp, 16.dp, 8.dp)
+                )
+                DraggableTabList(
+                    tabs = pinnedTabs,
+                    currentTabId = currentTabId,
+                    isPinnedSection = true,
+                    dragState = dragState,
+                    onTabClick = onTabClick,
+                    onTabClose = onTabClose,
+                    onTabLongClick = onTabLongClick,
+                    onTabReorder = onTabReorder
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
+            }
+
+            // Folders
+            folders.filter { it.parentId == null }.forEach { folder ->
+                FolderItem(
+                    folder = folder,
+                    folders = folders,
+                    tabs = regularTabs,
+                    currentTabId = currentTabId,
+                    onTabClick = onTabClick,
+                    onTabClose = onTabClose,
+                    onFolderToggle = { /* expansion is animated locally in FolderItem */ }
+                )
+            }
+
+            // Regular tabs (not in folders)
+            if (rootTabs.isNotEmpty() && folders.isEmpty()) {
+                Text(
+                    text = "TABS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp, 16.dp, 16.dp, 8.dp)
+                )
+            }
             DraggableTabList(
-                tabs = pinnedTabs,
+                tabs = rootTabs,
                 currentTabId = currentTabId,
-                isPinnedSection = true,
+                isPinnedSection = false,
                 dragState = dragState,
                 onTabClick = onTabClick,
                 onTabClose = onTabClose,
                 onTabLongClick = onTabLongClick,
-                onTabReorder = { tabId, newIndex ->
-                    onTabReorder(tabId, newIndex)
-                }
-            )
-            androidx.compose.material3.HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 8.dp)
+                onTabReorder = onTabReorder
             )
         }
-
-        // Folders
-        folders.filter { it.parentId == null }.forEach { folder ->
-            FolderItem(
-                folder = folder,
-                folders = folders,
-                tabs = regularTabs,
-                currentTabId = currentTabId,
-                onTabClick = onTabClick,
-                onTabClose = onTabClose,
-                onFolderToggle = { /* Toggle folder expansion */ }
-            )
-        }
-
-        // Regular tabs (not in folders)
-        val rootTabs = regularTabs.filter { it.parentId == null }
-        if (rootTabs.isNotEmpty() && folders.isEmpty()) {
-            androidx.compose.material3.Text(
-                text = "TABS",
-                style = MaterialTheme.typography.labelSmall,
-                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(16.dp, 16.dp, 16.dp, 8.dp)
-            )
-        }
-        DraggableTabList(
-            tabs = rootTabs,
-            currentTabId = currentTabId,
-            isPinnedSection = false,
-            dragState = dragState,
-            onTabClick = onTabClick,
-            onTabClose = onTabClose,
-            onTabLongClick = onTabLongClick,
-            onTabReorder = { tabId, newIndex ->
-                onTabReorder(tabId, newIndex)
-            }
-        )
-
-        androidx.compose.foundation.layout.Spacer(modifier = Modifier.weight(1f))
 
         // New tab button at bottom
-        androidx.compose.material3.IconButton(
-            onClick = { viewModel.createNewTab() },
+        IconButton(
+            onClick = { viewModel.createNewTab(); onCollapse() },
             modifier = Modifier.padding(16.dp).fillMaxWidth()
         ) {
-            androidx.compose.material3.Icon(
-                imageVector = androidx.compose.material.icons.Icons.Default.Add,
-                contentDescription = "New Tab"
-            )
+            Icon(imageVector = Icons.Default.Add, contentDescription = "New Tab")
         }
     }
 }
@@ -438,19 +462,43 @@ fun DraggableTabList(
 ) {
     androidx.compose.foundation.layout.Column {
         tabs.forEachIndexed { index, tab ->
-            DraggableTabItem(
-                tab = tab,
-                index = index,
-                currentTabId = currentTabId,
-                isPinned = isPinnedSection,
-                dragState = dragState,
-                tabs = tabs,
-                onTabClick = onTabClick,
-                onTabClose = onTabClose,
-                onTabLongClick = onTabLongClick,
-                onTabReorder = onTabReorder
-            )
+            key(tab.id) {
+                AnimatedTabEntry(onClosed = { onTabClose(tab.id) }) { requestClose ->
+                    DraggableTabItem(
+                        tab = tab,
+                        index = index,
+                        currentTabId = currentTabId,
+                        isPinned = isPinnedSection,
+                        dragState = dragState,
+                        tabs = tabs,
+                        onTabClick = onTabClick,
+                        onTabClose = { requestClose() },
+                        onTabLongClick = onTabLongClick,
+                        onTabReorder = onTabReorder
+                    )
+                }
+            }
         }
+    }
+}
+
+/**
+ * New tabs grow in and fade in; closing plays the reverse and only then removes the tab, so the
+ * list never jumps. Mobile-oriented: short, ease-out, no overshoot.
+ */
+@Composable
+fun AnimatedTabEntry(onClosed: () -> Unit, content: @Composable (requestClose: () -> Unit) -> Unit) {
+    val visible = remember { MutableTransitionState(false).apply { targetState = true } }
+    LaunchedEffect(visible.targetState, visible.currentState) {
+        if (!visible.targetState && !visible.currentState) onClosed()
+    }
+    AnimatedVisibility(
+        visibleState = visible,
+        enter = expandVertically(ZenMotion.tab()) + fadeIn(ZenMotion.tab()),
+        exit = shrinkVertically(tween(ZenMotion.TabExitMs, easing = ZenMotion.Settle)) +
+            fadeOut(tween(ZenMotion.TabExitMs)) + slideOutHorizontally(tween(ZenMotion.TabExitMs, easing = ZenMotion.Settle)) { -it / 3 }
+    ) {
+        content { visible.targetState = false }
     }
 }
 
@@ -471,11 +519,19 @@ fun DraggableTabItem(
     val isDragging = dragState.value?.draggedTabId == tab.id
     val colors = androidx.compose.material3.MaterialTheme.colorScheme
 
-    val containerColor = when {
+    val targetContainer = when {
         isDragging -> colors.primaryContainer.copy(alpha = 0.5f)
         isSelected -> colors.primaryContainer
         else -> colors.surfaceContainer
     }
+    val containerColor by animateColorAsState(
+        targetContainer,
+        tween(ZenMotion.ColorMs, easing = ZenMotion.Settle),
+        label = "tabContainer"
+    )
+    val pressSource = remember { MutableInteractionSource() }
+    val pressed by pressSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(if (pressed) 0.97f else 1f, tween(120, easing = ZenMotion.Settle), label = "tabPress")
     val contentColor = when {
         isSelected -> colors.onPrimaryContainer
         else -> colors.onSurface
@@ -505,7 +561,10 @@ fun DraggableTabItem(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 4.dp)
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
             .combinedClickable(
+                interactionSource = pressSource,
+                indication = null,
                 onClick = { onTabClick(tab.id) },
                 onLongClick = { onTabLongClick(tab.id) }
             )
@@ -617,7 +676,8 @@ fun FolderItem(
 ) {
     val childFolders = folders.filter { it.parentId == folder.id }
     val childTabs = tabs.filter { it.parentId == folder.id }
-    val isExpanded = folder.isExpanded
+    var isExpanded by rememberSaveable(folder.id) { mutableStateOf(folder.isExpanded) }
+    val chevron by animateFloatAsState(if (isExpanded) 180f else 0f, ZenMotion.tab(), label = "folderChevron")
 
     androidx.compose.foundation.layout.Column(
         modifier = Modifier.fillMaxWidth()
@@ -627,7 +687,7 @@ fun FolderItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 4.dp)
-                .combinedClickable(onClick = onFolderToggle),
+                .combinedClickable(onClick = { isExpanded = !isExpanded; onFolderToggle() }),
             color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh
         ) {
             androidx.compose.foundation.layout.Row(
@@ -635,12 +695,10 @@ fun FolderItem(
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
             ) {
                 androidx.compose.material3.Icon(
-                    imageVector = if (isExpanded)
-                        androidx.compose.material.icons.Icons.Default.ExpandLess
-                    else
-                        androidx.compose.material.icons.Icons.Default.ExpandMore,
+                    imageVector = androidx.compose.material.icons.Icons.Default.ExpandMore,
                     contentDescription = "Toggle folder",
-                    tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurface
+                    tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.graphicsLayer { rotationZ = chevron }
                 )
                 folder.icon?.let { iconName ->
                     // Render custom icon
@@ -659,7 +717,12 @@ fun FolderItem(
         }
 
         // Folder contents
-        if (isExpanded) {
+        AnimatedVisibility(
+            visible = isExpanded,
+            enter = expandVertically(ZenMotion.tab()) + fadeIn(ZenMotion.tab()),
+            exit = shrinkVertically(tween(ZenMotion.TabExitMs, easing = ZenMotion.Settle)) + fadeOut(tween(ZenMotion.TabExitMs))
+        ) {
+          Column {
             childFolders.forEach { childFolder ->
                 FolderItem(
                     folder = childFolder,
@@ -685,6 +748,7 @@ fun FolderItem(
                     onTabReorder = { _, _ -> }
                 )
             }
+          }
         }
     }
 }

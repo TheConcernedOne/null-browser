@@ -64,6 +64,9 @@ class MainViewModel @Inject constructor(
     private val _toolbarVisible = androidx.lifecycle.MutableLiveData<Boolean>(true)
     val toolbarVisible: LiveData<Boolean> = _toolbarVisible
 
+    val searchEngine: LiveData<String> = prefsRepository.observe("zen.general.search_engine", "duckduckgo")
+    val searchCustomTemplate: LiveData<String> = prefsRepository.observe("zen.general.search_custom_template", "")
+
     // Tab context menu
     private val _tabContextMenu = androidx.lifecycle.MutableLiveData<TabContextMenu?>(null)
     val tabContextMenu: LiveData<TabContextMenu?> = _tabContextMenu

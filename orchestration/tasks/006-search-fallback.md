@@ -1,6 +1,11 @@
 # Task: Address-bar search fallback and search-engine setting (roadmap 1.1, F1)
 
-> Status: DRAFT 2026-12-12, awaiting user approval. Intended for Codex (`-Sandbox workspace-write`), run after the user's Codex quota resets. The orchestrator builds, tests and installs.
+> Status: DONE 2026-12-12.
+> - Codex run `20261212-173115-search-fallback` (thread `01a26997-af00-7de3-bb9d-074546789e78`, 279 s, status done) changed only the six allowed files.
+> - The orchestrator reviewed `git diff`; the resolver edge cases were checked by hand.
+> - Verified: assemble and unit tests BUILD SUCCESSFUL (`build-20261212-173623.log:86`), AddressInputTest 12/12 and TabDaoTest 2/2, no new warnings.
+> - Phone checks 1–5 passed (user), on the 17:46 install with Codex's code only.
+> - Committed together with a separate later "UI pass" from another session (user decision); see STATE. Intended for Codex (`-Sandbox workspace-write`), run after the user's Codex quota resets. The orchestrator builds, tests and installs.
 > User decision 2026-12-12: a custom engine template must start with `https://` and contain `%s`.
 
 ## Goal

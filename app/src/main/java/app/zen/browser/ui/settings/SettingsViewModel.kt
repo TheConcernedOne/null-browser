@@ -18,6 +18,7 @@ class SettingsViewModel @Inject constructor(
     // General
     val homepage: LiveData<String> = prefsRepository.observe("zen.general.homepage", "https://zen-browser.app")
     val searchEngine: LiveData<String> = prefsRepository.observe("zen.general.search_engine", "duckduckgo")
+    val searchCustomTemplate: LiveData<String> = prefsRepository.observe("zen.general.search_custom_template", "")
     val theme: LiveData<String> = prefsRepository.observe("zen.general.theme", "system")
     val compactMode: LiveData<Boolean> = prefsRepository.observe("zen.general.compact_mode", false)
     val verticalTabs: LiveData<Boolean> = prefsRepository.observe("zen.general.vertical_tabs", true)
@@ -84,6 +85,7 @@ class SettingsViewModel @Inject constructor(
     // Helper functions to update preferences
     fun setHomepage(value: String) = updatePref("zen.general.homepage", value)
     fun setSearchEngine(value: String) = updatePref("zen.general.search_engine", value)
+    fun setSearchCustomTemplate(value: String) = updatePref("zen.general.search_custom_template", value)
     fun setTheme(value: String) = updatePref("zen.general.theme", value)
     fun setCompactMode(value: Boolean) = updatePref("zen.general.compact_mode", value)
     fun setVerticalTabs(value: Boolean) = updatePref("zen.general.vertical_tabs", value)

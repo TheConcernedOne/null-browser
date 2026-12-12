@@ -3,17 +3,32 @@
 _Owner: Claude Code (orchestrator). Update at the end of every task._
 
 ## Current goal
-**v0.1: personal daily driver** (see `orchestration/MVP.md`). Current phase: **Phase 0b** (0.5 done; 0.6 and 0.6b done; Phase 0b complete, Phase 1 next).
+**v0.1: personal daily driver** (see `orchestration/MVP.md`). Current phase: **Phase 1** (1.1 done; UI pass awaiting a phone check; 1.2 next).
 
 ## In flight
 | Task | Owner | Files locked | Status |
 |------|-------|--------------|--------|
-| — | — | — | — |
+| UI pass (sidebar/search hint/motion) | Claude (other session) | `ui/main/MainActivity.kt`, `ui/main/ZenChrome.kt` (new), `ui/main/AddressInput.kt` (+classifier), `test/.../AddressInputTest.kt` | committed with 1.1 on 2026-12-12 (user decision); not reviewed by the orchestrator; awaiting a phone check |
 
 ## Next steps
-1. Approve and run brief `tasks/006-search-fallback.md` (roadmap 1.1, F1) through Codex (`-Sandbox workspace-write`) once the user's quota has reset (it was due to reset at about 17:35 on 2026-12-12). Codex owns the six files listed in the brief. The orchestrator builds, tests, reviews `git diff` and installs via adb for the phone checks.
+1. User: phone-check the UI pass on the 17:56 APK (not installed yet): layout, rail and expanded sidebar, the SEARCH/OPEN hint, tab drag reorder and glance long-press. The orchestrator should also review its diff, which is part of the 1.1 commit.
+2. Then 1.2: system back via `BackHandler` and always-visible back/forward (F1). Write brief 007.
 
 ## Done
+- **1.1 (2026-12-12), brief 006, done by Codex:**
+  - Address-bar search fallback (`ui/main/AddressInput.kt`): DuckDuckGo default, Google, Startpage, Brave, and a custom `https://` + `%s` template. Bare domains, localhost and IPv4 load as https.
+  - Settings has a search-engine picker dialog.
+  - Codex run `20261212-173115-search-fallback`; diff reviewed by the orchestrator.
+  - Verified: `build-20261212-173623.log:86`, AddressInputTest 12/12 and TabDaoTest 2/2; phone checks 1–5 passed (user, 17:46 install).
+  - The combined tree with the UI pass: assemble `build-20261212-175554.log` BUILD SUCCESSFUL, unit tests `build-20261212-175408.log` (AddressInputTest 14/14, TabDaoTest 2/2).
+- **UI pass (2026-12-12), done by Claude on top of brief 006's output:**
+  - Layout is now toolbar / [rail | page] / bottom bar. Before, the 280dp sidebar and toolbar overlaid the GeckoView and the bottom bar drew at the top-left.
+  - Sidebar: a 56dp rail (`SidebarRail`) stays in the layout. The expanded panel overlays the page with a scrim, and has swipe, chevron, scrim-tap and Back to collapse.
+  - Address bar shows a live SEARCH/OPEN hint (`classifyAddressInput`, 2 new tests) and names the engine.
+  - Motion is in `ZenMotion` (`ZenChrome.kt`): a mobile-oriented ease-out approximation (cubic-bezier 0.1,0.9,0.2,1, 300ms), explicitly NOT a measured 1:1 copy of Zen desktop timings.
+  - Tab enter/exit, press scale, colour fades and the folder expand are animated. The folder toggle works now (local state).
+  - Verified: unit tests BUILD SUCCESSFUL in 1m 33s (compile + AddressInputTest + TabDaoTest). Assemble pending when this was written. Brief 006's `git diff` is still not reviewed and its phone checks are not done.
+  - Open: the "vertical tabs" pref only hides the rail, with no pref for default-expanded; the tab-drag reorder and glance long-press are not re-tested on the phone.
 - **0.6b (2026-12-12), brief 005, done by Claude:**
   - Compose BOM 2024.08.00 → 2026.12.00 (Compose 1.13.1, material3 1.5.0).
   - Java/JVM target 1.8 → **17**, user approved; Compose 1.13 needs JVM 11+.
