@@ -3,7 +3,7 @@
 _Owner: Claude Code (orchestrator). Update at the end of every task._
 
 ## Current goal
-**v0.1: personal daily driver** (see `orchestration/MVP.md`). Current phase: **Phase 0b** (0.5 done; 0.6 built and tested, smoke test pending; 0.6b next).
+**v0.1: personal daily driver** (see `orchestration/MVP.md`). Current phase: **Phase 0b** (0.5 done; 0.6 done; 0.6b next).
 
 ## In flight
 | Task | Owner | Files locked | Status |
@@ -11,8 +11,7 @@ _Owner: Claude Code (orchestrator). Update at the end of every task._
 | — | — | — | — |
 
 ## Next steps
-1. User: install the new debug APK (GeckoView 162, targetSdk 37) and run smoke steps 1–2 (`MVP.md`). This is the only open acceptance item for 0.6.
-2. Then 0.6b: Compose BOM 2026.12.00. Its compileSdk 37.1 requirement is already met (we are on 37.2, BUG-006), so the work is only the BOM bump and the material3 1.5 / Compose 1.13 source breaks.
+1. 0.6b: Compose BOM 2026.12.00. Its compileSdk 37.1 requirement is already met (we are on 37.2, BUG-006), so the work is only the BOM bump and the material3 1.5 / Compose 1.13 source breaks.
 
 ## Done
 - **0.6 (2026-12-12), brief 004, done by Claude:**
@@ -21,7 +20,7 @@ _Owner: Claude Code (orchestrator). Update at the end of every task._
   - Installed `platforms;android-37.2` (user approved).
   - Verified: assemble BUILD SUCCESSFUL in 19m 36s, with `checkGeckoviewDebugAarMetadata` executed (`build-20261212-160446.log:27,144`); no new `w:` warnings vs 0.5 (diff); unit tests BUILD SUCCESSFUL, TabDaoTest 2/2 (`build-20261212-162637.log:58`).
   - GeckoView 162 is now in the Gradle cache (from maven.mozilla.org).
-  - Open: the on-device smoke test (user).
+  - Smoke steps 1–2 passed on the user's phone (2026-12-12; APK installed via `adb install -r`, targetSdk=37 per `dumpsys package`). 0.6 is fully accepted.
 - **0.6 brief drafted and approved (2026-12-12):**
   - Smoke steps 1–2 for 0.5 passed on the user's phone, so 0.5 is fully accepted.
   - Re-verified research: GeckoView 162.0.20261204170453 pulls androidx.core 1.19.1 (minCompileSdk 37); Robolectric 4.18.1; Hilt 2.61 is still the latest; AGP 9.5.3 supports API 37 with Build Tools 36.0.0; zen-browser/maven-repo returns 404.
