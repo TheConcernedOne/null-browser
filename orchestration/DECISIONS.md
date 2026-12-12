@@ -1,5 +1,10 @@
 # Decisions (newest first)
 
+- **2026-12-12: Brief 004 (roadmap 0.6) approved, with three scope decisions** (user). Claude does it, since the Codex quota is still low.
+  - The Compose BOM is deferred to 0.6b: BOM 2026.12.00's ui/foundation 1.13.1 need compileSdk 37.1, which isn't installed, and it would bring material3 1.5 source breaks into the SDK/engine bump.
+  - `android.enableJetifier` is removed in 0.6.
+  - The Java 8 source/target stays for now.
+
 - **2026-12-12: Kotlin 2.4.21 instead of 2.5.0 for roadmap 0.5** (user approved). Hilt 2.61, the latest, can't read Kotlin 2.5 metadata (BUG-005). The rest of the brief 003 version set is unchanged. Brief 003 is being done by Claude rather than Codex, because the user's Codex quota is at 3%.
 
 - **2026-12-12: Codex doesn't run Gradle by default; the orchestrator builds and tests** (user chose BUG-003 option a).

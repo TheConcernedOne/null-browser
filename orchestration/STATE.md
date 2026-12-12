@@ -3,7 +3,7 @@
 _Owner: Claude Code (orchestrator). Update at the end of every task._
 
 ## Current goal
-**v0.1: personal daily driver** (see `orchestration/MVP.md`). Current phase: **Phase 0a**. The build is already green (task 0.1, 2026-12-12).
+**v0.1: personal daily driver** (see `orchestration/MVP.md`). Current phase: **Phase 0b** (0.5 done; 0.6 approved, not yet run).
 
 ## In flight
 | Task | Owner | Files locked | Status |
@@ -11,10 +11,15 @@ _Owner: Claude Code (orchestrator). Update at the end of every task._
 | — | — | — | — |
 
 ## Next steps
-1. User: install the new debug APK on the phone and run smoke steps 1–2 (`MVP.md`), the only open acceptance item for 0.5.
-2. New session: draft the 0.6 brief using `orchestration/tasks/HANDOFF-0.6-brief.md`. 0.6 scope: compileSdk/targetSdk 37, GeckoView 162, Robolectric 4.18.x, Compose BOM, re-enable AAR checks, repo cleanup in `settings.gradle.kts`.
+1. Run brief `tasks/004-sdk37-geckoview162.md` (approved 2026-12-12). Claude does it, since the Codex quota is still low. Files: `gradle.properties`, `app/build.gradle.kts`, `settings.gradle.kts`. Then assemble, unit tests and AAR checks, and the user runs smoke steps 1–2 on GeckoView 162.
+2. Then 0.6b: Compose BOM 2026.12.00. It needs compileSdk **37.1** (ui/foundation 1.13.1 `minCompileMinorSdk=1`), a `platforms;android-37.1` install (only `android-37.0` is installed) and the AGP minor-API DSL (unverified). Expect material3 1.5 source breaks.
 
 ## Done
+- **0.6 brief drafted and approved (2026-12-12):**
+  - Smoke steps 1–2 for 0.5 passed on the user's phone, so 0.5 is fully accepted.
+  - Re-verified research: GeckoView 162.0.20261204170453 pulls androidx.core 1.19.1 (minCompileSdk 37); Robolectric 4.18.1; Hilt 2.61 is still the latest; AGP 9.5.3 supports API 37 with Build Tools 36.0.0; zen-browser/maven-repo returns 404.
+  - Found that GeckoView 161 resolves only from `mavenLocal()` (`~/.m2`).
+  - Decisions: Compose BOM deferred to 0.6b, Jetifier removed, Java 8 stays (DECISIONS 2026-12-12).
 - **0.5 (2026-12-12), brief 003, done by Claude:**
   - Versions: Gradle 9.8.1, AGP 9.5.3 (built-in Kotlin), Kotlin 2.4.21, KSP 2.3.15, Hilt 2.61, Room 2.8.5, kotlinx-serialization 1.13.0.
   - KAPT is removed, along with the 2.1.21 force pins, the KAPT debug flags and jvmargs, and the `printArtifactPaths` task.
