@@ -1,4 +1,4 @@
-﻿# Orchestration state
+# Orchestration state
 
 _Owner: Claude Code (orchestrator). Update at the end of every task._
 
@@ -11,10 +11,11 @@ _Owner: Claude Code (orchestrator). Update at the end of every task._
 | — | — | — | — |
 
 ## Next steps
-1. User decision on BUG-003: how Codex write runs should handle Gradle (options a/b/c in BUGLOG). Settle it before the 0.5 brief, which is build-heavy.
-2. Phase 0b: write the 0.5 brief (AGP 9 + Gradle 9 + KSP; reuse 001).
+1. Once the user approves, run `tasks/003-toolchain-agp9-ksp.md`. Codex edits without running Gradle; Claude builds and tests, resumes Codex with any failures, then regenerates the wrapper and commits.
+2. Then 0.6: compileSdk/targetSdk 37, GeckoView 162, Robolectric 4.18.x, Compose BOM, re-enable AAR checks, repo cleanup in `settings.gradle.kts`.
 
 ## Done
+- **BUG-003 decision (2026-12-12):** option a. Codex doesn't run Gradle; Claude builds and tests. Deleted the 3.85 GB sandbox Gradle home. Also fixed BUG-004: mojibake from PowerShell read-modify-write in AGENTS.md and BUGLOG.md.
 - **0.4 (2026-12-12), repo hygiene:** applied the user-approved list.
   - Deleted 50 untracked root dumps, `classes.jar`, the Gradle zip, `temp_jar/`, `org/`, `values/` and KaptRescue's build dirs (326 MB freed).
   - Moved 28 reports and 2 Gradle helpers to `docs/archive/kapt-investigation/`, `KaptRescue/` and `compiler-plugins/` to `archive/`, and 2 scripts to `scripts/`. Archived `ImportProfileActivity_fixed.kt` to `docs/archive/`.

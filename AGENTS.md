@@ -26,5 +26,5 @@ Zen Browser for Android: Kotlin, Jetpack Compose, GeckoView, Hilt, Room, DataSto
 
 ## Roles
 - **Claude Code** is the orchestrator: planning, task breakdown, delegation, review, integration, and keeping `orchestration/` up to date.
-- **Codex** is the implementation specialist: it writes and fixes code against a precise brief, then runs the build/tests that prove the change. Exploration, investigation and review are done by Claude's own subagents, not Codex.
+- **Codex** is the implementation specialist: it writes and fixes code against a precise brief. It does not run Gradle unless the brief names an allowed compile-only task; the orchestrator runs builds/tests and returns failures via resume (DECISIONS 2026-12-12, BUG-003). Exploration, investigation and review are done by Claude's own subagents, not Codex.
 - **When running as Codex under `codex exec`:** do the brief, answer in the requested JSON schema, and stop. Do not start further Codex/Claude runs or sub-delegations. Do not edit `orchestration/STATE.md` or `DECISIONS.md` (the orchestrator owns them). If the brief is ambiguous, return `status: "needs_input"` with questions instead of guessing.

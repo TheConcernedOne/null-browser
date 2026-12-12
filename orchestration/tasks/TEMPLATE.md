@@ -11,6 +11,7 @@
 ## Constraints
 - Sandbox: read-only | workspace-write (files you may change: `<paths>`)
 - No dependency/version changes unless stated. Follow AGENTS.md.
+- Gradle: do NOT run Gradle (the orchestrator builds and tests) | allowed: one compile-only task `<task>`.
 
 ## Acceptance criteria
 - [ ] <observable outcome, e.g. "root cause identified with file:line evidence">

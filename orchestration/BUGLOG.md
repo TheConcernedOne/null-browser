@@ -1,4 +1,4 @@
-﻿# Bug log
+# Bug log
 
 Both agents use this log:
 - **Before fixing** a bug or build failure, search this file for the error text or the file name. The fix may already be known.
@@ -7,7 +7,7 @@ Both agents use this log:
 Keep each entry short. Evidence means a file:line, a command, or a log excerpt. Don't paste whole logs.
 
 ```
-## BUG-NNN â€” <short title>
+## BUG-NNN — <short title>
 - first seen / last seen: YYYY-MM-DD / YYYY-MM-DD   (occurrences: N)
 - symptom: <exact error message, first line>
 - where: <file:line or task, e.g. :app:kaptGeckoviewDebugKotlin>
@@ -45,12 +45,12 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 
 ## BUG-003: Codex write runs time out on Gradle (sandbox has a cold cache, and approvals are rejected)
 - first seen / last seen: 2026-12-12 / 2026-12-12   (occurrences: 1)
-- symptom: `codex-task: timed out after 30 min`, with `result.json` empty. stderr shows 6Ã— `exec_command failed: CreateProcess { message: "Rejected(\"approval request failed\")" }`.
+- symptom: `codex-task: timed out after 30 min`, with `result.json` empty. stderr shows 6× `exec_command failed: CreateProcess { message: "Rejected(\"approval request failed\")" }`.
 - where: run `orchestration/runs/20261212-123033-unit-test-scaffold` (brief 002), during its own `verify-build.ps1` call.
 - root cause (confirmed from the trace and env):
   - (1) `GRADLE_USER_HOME=D:\.gradle` lies outside the workspace, so the workspace-write sandbox can't write there. Codex pointed Gradle at a fresh `D:\Zen-android\.gradle\zen-android-verify-356a14cf82` (3.85 GB), with `GRADLE_RO_DEP_CACHE=D:\.gradle\caches`. The cold build (transforms, Robolectric android-all, Kotlin daemon) didn't finish within 30 min.
   - (2) The thread's approval policy asks a human. `codex exec` is non-interactive, so any command that needs escalation is rejected outright.
-- fix: open (process). For 002, the orchestrator ran the validation itself with the warm cache: `testGeckoviewDebugUnitTest` gave BUILD SUCCESSFUL (2/2 tests); assemble gave BUILD SUCCESSFUL. Options for future briefs:
+- fix: process decision 2026-12-12 (user chose option a; see DECISIONS.md). By default Codex doesn't run Gradle in write runs; the orchestrator runs builds/tests and resumes Codex with failures. The sandbox Gradle home was deleted. Original analysis: for 002, the orchestrator ran the validation itself with the warm cache: `testGeckoviewDebugUnitTest` gave BUILD SUCCESSFUL (2/2 tests); assemble gave BUILD SUCCESSFUL. Options for future briefs:
   - (a) Codex runs only fast compile tasks, and the orchestrator runs the full build/tests.
   - (b) The wrapper raises the timeout.
   - (c) Keep a persistent workspace-local Gradle home for Codex (warm after the first run, ~4 GB).
@@ -58,3 +58,12 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
   This needs a user decision. Do NOT pass danger/bypass flags.
 - tried and failed: nothing yet.
 - tags: codex, sandbox, gradle, tooling
+
+## BUG-004: Windows PowerShell read-modify-write garbles UTF-8 text (mojibake)
+- first seen / last seen: 2026-12-12 / 2026-12-12   (occurrences: 2 files; BUGLOG's damage reached commit 0726a57)
+- symptom: `—` became `â€”`, `–` became `â€“`, and `×` became `Ã—`. Several `.md` files also gained a UTF-8 BOM.
+- where: orchestrator edits that used `Get-Content -Raw` → `.Replace()` → `Set-Content -Encoding utf8` on AGENTS.md and orchestration/BUGLOG.md.
+- root cause (confirmed): Windows PowerShell 5.1 `Get-Content` reads BOM-less files with the ANSI codepage (1252), and `Set-Content -Encoding utf8` writes a BOM.
+- fix: replaced the three sequences back with byte-safe IO (`[IO.File]::ReadAllText(..., UTF8)` / `WriteAllText(..., UTF8Encoding($false))`) and stripped the added BOMs. Rule: edit text files with the Edit tool, or with `[IO.File]` plus explicit UTF-8. Never round-trip through Get-Content/Set-Content.
+- tried and failed: n/a
+- tags: tooling, windows, encoding

@@ -1,4 +1,4 @@
-﻿# Task: Unit-test scaffold and first Room DAO test (roadmap 0.3)
+# Task: Unit-test scaffold and first Room DAO test (roadmap 0.3)
 
 > Status: APPROVED 2026-12-12 by the user, including the four testImplementation libraries listed under Constraints.
 

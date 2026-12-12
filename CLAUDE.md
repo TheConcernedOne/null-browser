@@ -6,7 +6,7 @@ At the start of a session, read `orchestration/STATE.md` to recover in-flight wo
 
 ## Division of labour
 - **Claude subagents (Explore / general-purpose / Plan)** handle scouting, codebase exploration, research, root-cause investigation, reviewing Codex's diffs, and comparing options. Run independent questions in parallel and keep only their conclusions in the main context.
-- **Codex** handles implementation only: writing or fixing code from a precise brief, plus running the build/tests that prove it. Use `-Sandbox workspace-write` (add `-Worktree` if you are editing at the same time). Don't send Codex exploration, research or review tasks.
+- **Codex** handles implementation only: writing or fixing code from a precise brief. Codex does not run Gradle by default; Claude runs `verify-build.ps1` and resumes Codex with failures (BUG-003). Use `-Sandbox workspace-write` (add `-Worktree` if you are editing at the same time). Don't send Codex exploration, research or review tasks.
 - **Claude itself** does small edits, planning, integration and final validation.
 The procedure is in the `codex-delegate` skill. The wrapper is `orchestration/bin/codex-task.ps1`. Bugs go in `orchestration/BUGLOG.md`.
 

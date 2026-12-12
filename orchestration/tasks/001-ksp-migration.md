@@ -1,6 +1,6 @@
-﻿# Task: Migrate Room and Hilt annotation processing from KAPT to KSP (roadmap 0.2)
+# Task: Migrate Room and Hilt annotation processing from KAPT to KSP (roadmap 0.2)
 
-> Status: **FOLDED INTO ROADMAP 0.5** (user decision, 2026-12-12). It won't run on its own. When the 0.5 brief (AGP 9 / Gradle 9 / Kotlin + KSP) is written, reuse this brief's context, constraints and acceptance criteria, and re-check the line numbers against the current files.
+> Status: **SUPERSEDED by `003-toolchain-agp9-ksp.md`** (roadmap 0.5). Folded in by user decision, 2026-12-12. It won't run on its own. When the 0.5 brief (AGP 9 / Gradle 9 / Kotlin + KSP) is written, reuse this brief's context, constraints and acceptance criteria, and re-check the line numbers against the current files.
 > Update 2026-12-12 (task 0.1): KAPT and assemble are already green (BUG-001 is stale). This brief is now tech-debt cleanup, not a blocker fix, and it may be folded into roadmap 0.5. If it runs, the baseline is green: the assemble must STAY green, and the "fallout" source edits should be zero.
 
 ## Goal

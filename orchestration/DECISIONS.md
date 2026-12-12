@@ -1,5 +1,11 @@
 # Decisions (newest first)
 
+- **2026-12-12: Codex doesn't run Gradle by default; the orchestrator builds and tests** (user chose BUG-003 option a).
+  - The sandbox can't write to `GRADLE_USER_HOME=D:\.gradle`, so any Gradle run there starts cold. That includes compile-only runs: the read-only dep cache doesn't cover the wrapper distribution, transforms or new plugin versions.
+  - In `workspace-write` briefs, Codex edits code and does NOT run Gradle unless the brief explicitly allows one named compile-only task.
+  - The orchestrator runs `verify-build.ps1` (assemble and unit tests) and feeds failures back via `-Resume <thread_id>`.
+  - The 3.85 GB sandbox Gradle home from run `20261212-123033` was deleted.
+
 - **2026-12-12: KSP folded into roadmap 0.5** (user decision). Task 0.1 showed KAPT and assemble already green (BUG-001 was stale), so the KSP migration is tech debt, not a blocker. It goes with the AGP 9 / Gradle 9 upgrade, which touches the same build files.
 - **2026-12-12: First orchestration commit approved** (user). Commit the untracked orchestration setup (`orchestration/`, `AGENTS.md`, `CLAUDE.md`, `.claude/skills/`) together with the 0.1 results.
 
