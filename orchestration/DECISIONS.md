@@ -1,0 +1,30 @@
+# Decisions (newest first)
+
+- **2026-12-12: KSP folded into roadmap 0.5** (user decision). Task 0.1 showed KAPT and assemble already green (BUG-001 was stale), so the KSP migration is tech debt, not a blocker. It goes with the AGP 9 / Gradle 9 upgrade, which touches the same build files.
+- **2026-12-12: First orchestration commit approved** (user). Commit the untracked orchestration setup (`orchestration/`, `AGENTS.md`, `CLAUDE.md`, `.claude/skills/`) together with the 0.1 results.
+
+- **2026-12-12: MVP direction settled** (user interview; full detail in `MVP.md`).
+  - **Audience:** a personal daily driver for the user only, sideloaded, with no public release in v0.1.
+  - **Scope:** a solid basic browser plus **Workspaces with containers**:
+    - search (DuckDuckGo default, selectable), back navigation
+    - downloads
+    - history (bookmarks come in v0.2)
+    - private tabs and clear data
+    - stubs hidden behind a dev flag
+    - Material 3 with dynamic color
+
+    Out of scope: split view, glance, mods, boosts, routing, live folders, extension install, sync, CI.
+  - **Engine:** GeckoView release channel. Stay on 161 for Phase 0a, bump to the latest release in Phase 0b, then about monthly.
+  - **Build:** first re-run KAPT to confirm the real error. Then migrate Room and Hilt to KSP on AGP 8.7.2 / SDK 36. After that, upgrade to AGP 9.x, Gradle 9.x and compileSdk 37 and re-enable the AAR checks. Version and plugin changes are approved for these Phase 0 steps only.
+  - **Quality:** per task, local assemble and unit tests must be green, with unit tests for new logic. Per phase, a manual smoke checklist of at most 10 steps on one Android 13+ phone. No CI or remote in v0.1.
+  - **Performance:** cold start ≤2 s; 30 tabs without OOM.
+  - **Hygiene:** delete the untracked dumps, and archive the reports and the side projects. The user's `.bak`, `.diff` and `_fixed.kt` files are deleted only once the user approves the list.
+  - **Git:** the orchestrator commits locally once per verified task. Codex never commits.
+  - **Time:** under 5 h/week, no deadline.
+
+- **2026-12-12: Codex for implementation only.** Claude subagents handle exploration, research, investigation and review; Codex handles code changes and their builds and tests (user decision).
+- **2026-12-12: Bug log instead of OpenWolf.** `orchestration/BUGLOG.md` replaces OpenWolf's buglog. OpenWolf was rejected: it auto-updates by default, its memory injection has an open Windows bug (#150), and it duplicates the orchestration state files.
+
+- **2026-12-12 — Delegation via `codex exec`.** Use the app-managed Codex CLI, resolved dynamically from `%LOCALAPPDATA%\OpenAI\Codex\bin\*`, with ChatGPT auth only. No MCP server, no API keys. Results come back in a strict JSON schema.
+- **2026-12-12 — Local git.** Ran `git init` with a baseline commit, `core.autocrlf=false` and a repo-local identity. It enables diff review, the read-only integrity check and worktrees. There is no remote.
+- **2026-12-12 — Skills.** Added one project skill (`codex-delegate`, Claude only). No third-party skills. Global Codex skills were left untouched; the audit found heavy redundancy (report only).

@@ -1,0 +1,6 @@
+# Codex delegation log (appended by `orchestration/bin/codex-task.ps1`)
+
+| time | name | sandbox | thread_id | exit | status | tree | tokens | run dir |
+|------|------|---------|-----------|------|--------|------|--------|---------|
+| 20261212-085427 | arch-summary | read-only | `01a267be-85ea-7b30-abc8-01cd3435f11a` | exit 0 | done | unchanged | 108014 in / 1712 out | orchestration\runs\20261212-085427-arch-summary |
+| 20261212-085539 | arch-summary-resume | read-only | `01a267be-85ea-7b30-abc8-01cd3435f11a` | exit 0 | done | unchanged | 144903 in / 1809 out | orchestration\runs\20261212-085539-arch-summary-resume |

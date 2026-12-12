@@ -1,0 +1,44 @@
+# Bug log
+
+Both agents use this log:
+- **Before fixing** a bug or build failure, search this file for the error text or the file name. The fix may already be known.
+- **After fixing**, after a fix fails, or after a file takes 3 or more edits to get right, append an entry (newest at the bottom).
+
+Keep each entry short. Evidence means a file:line, a command, or a log excerpt. Don't paste whole logs.
+
+```
+## BUG-NNN — <short title>
+- first seen / last seen: YYYY-MM-DD / YYYY-MM-DD   (occurrences: N)
+- symptom: <exact error message, first line>
+- where: <file:line or task, e.g. :app:kaptGeckoviewDebugKotlin>
+- root cause: <confirmed cause, or "unconfirmed: <hypothesis>">
+- fix: <what changed + commit, or "open">
+- tried and failed: <approaches that did NOT work, so nobody repeats them>
+- tags: <kapt, hilt, room, gradle, compose, geckoview, ...>
+```
+
+---
+
+## BUG-001: Room KAPT rejects Kotlin metadata 2.1.0 (blocked the build) [FIXED / stale]
+- first seen / last seen: 2026-12-08 / 2026-12-08   (occurrences: 1+; not reproduced 2026-12-12)
+- symptom: `IllegalArgumentException: Provided Metadata instance has version 2.1.0, while maximum supported version is 2.0.0`
+- where: `:app:kaptGeckoviewDebugKotlin`, in `androidx.room.processor.DatabaseProcessor` / `CustomConverterProcessor`. Source: `ZEN_MOBILE_PHASE7_HILT_FAILURE_REPORT.md:5-24`.
+- root cause: the Phase 7 report was written against Room 2.6.1 / Hilt 2.51 (`:61-65`, `:135-140`). Its stack trace uses Room 2.6's shaded `androidx.room.jarjarred.kotlinx.metadata` package (`:9`). The pins have since been bumped to Room 2.7.2 (`gradle.properties:47`) and Hilt 2.55 (`gradle.properties:50`). Inference: Room 2.7's newer kotlin-metadata reads Kotlin 2.1 metadata.
+- fix: already in the working tree via the Room 2.7.2 / Hilt 2.55 pins (no record of who made the bump, or when). Verified 2026-12-12:
+  - `verify-build.ps1 -Tasks ':app:kaptGeckoviewDebugKotlin' -ExtraArgs '--rerun-tasks','--stacktrace'` gave "BUILD SUCCESSFUL in 3m 48s, 16 actionable tasks: 16 executed" (`orchestration/runs/build-20261212-114248.log:32`).
+  - `verify-build.ps1` (`:app:assembleGeckoviewDebug`) gave "BUILD SUCCESSFUL in 1m 39s" (`build-20261212-114650.log:54`).
+  - APK: `app/build/outputs/apk/geckoview/debug/app-geckoview-debug.apk` (563 MB, built 2026-12-11 22:38).
+- tried and failed: see the `ZEN_MOBILE_PHASE1..7` / `*KAPT*` reports at the repo root (JDK 17, Kotlin 2.1.21 experiments, classpath forcing, source workarounds). Summarize them here as they are re-checked.
+- cascades: the `cannot find symbol @HiltViewModel` errors in the KAPT stubs come after this crash (`ZEN_MOBILE_PHASE7_HILT_FAILURE_REPORT.md:30-53`).
+- tags: kapt, room, hilt, kotlin-metadata
+
+## BUG-002: verify-build.ps1 could not start Gradle, and gradlew.bat always exits 1
+- first seen / last seen: 2026-12-12 / 2026-12-12   (occurrences: 3)
+- symptom: `'gradlew.bat' is not recognized as an internal or external command`. After that was fixed, the exit code was 1 even when the log said `BUILD SUCCESSFUL`.
+- where: `orchestration/bin/verify-build.ps1:26` (cmd invocation); `gradlew.bat:70-76`.
+- root cause (confirmed):
+  - (1) The environment sets `NoDefaultCurrentDirectoryInExePath=1`, so cmd won't run a bare `gradlew.bat` from the current folder. Also, `Push-Location` doesn't set the process cwd that cmd.exe inherits.
+  - (2) `gradlew.bat` has no `goto` between `:end` and `:fail`, so every run falls through to `exit /b 1`.
+- fix: `verify-build.ps1` now runs `cd /d "<root>" && "<root>\gradlew.bat"`. It takes pass/fail from Gradle's `BUILD SUCCESSFUL|FAILED` line and prints a note when it overrides the raw exit code. `gradlew.bat` itself is NOT changed: it is the user's file, and the plan is to regenerate the wrapper with `gradle wrapper` in roadmap 0.5.
+- tried and failed: adding only `cd /d` (still "not recognized", because of the env var).
+- tags: tooling, windows, gradle-wrapper
