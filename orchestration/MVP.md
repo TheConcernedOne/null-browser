@@ -28,7 +28,7 @@ A **personal daily-driver** Gecko browser for Android: a solid basic browser plu
 
 | # | Feature | Acceptance criteria (all must hold on the user's phone) |
 |---|---|---|
-| F1 | **Search + navigation** | Non-URL input searches with the selected engine (DuckDuckGo default; list: DDG, Google, Startpage, Brave, plus a custom `%s` template). Bare domains (`example.com`) load as URLs. System back goes page history → closes sheets/menus → leaves the app. Back/forward buttons are always visible. |
+| F1 | **Search + navigation** | Non-URL input searches with the selected engine (DuckDuckGo default; list: DDG, Google, Startpage, Brave, plus a custom `%s` template). Bare domains (`example.com`) load as URLs. System back closes open sheets/menus/sidebar → goes back in page history → leaves the app (order settled with the user, 2026-12-12). Back/forward buttons are always visible. |
 | F2 | **Downloads** | Tapping a download link saves the file through `DownloadService` / DownloadManager to Downloads. A notification appears on completion, and the file opens from it. |
 | F3 | **Workspaces** | A default workspace exists on first run, and existing tabs are migrated into it. The user can create, rename and delete workspaces (name plus emoji/color). Switching shows only that workspace's tabs. The active workspace and its tabs survive killing the app. A tab can be moved to another workspace from its long-press menu. |
 | F4 | **Containers** | Each workspace has its own Gecko `contextId`. Logging into a site in workspace A leaves it logged out in workspace B. Moving a tab reloads it in the target container. |
@@ -104,7 +104,7 @@ Each task is one Codex implementation brief unless marked **[Claude]**. A phase 
 
 ### Phase 1: basics
 - **1.1 DONE 2026-12-12 (`tasks/006-search-fallback.md`, done by Codex; phone checks passed)** Address-bar search fallback and the search-engine pref (F1). Custom templates must be `https://` and contain `%s` (user decision).
-- **1.2** System back via `BackHandler` and always-visible back/forward (F1).
+- **1.2 DONE 2026-12-12, phone check pending (`tasks/007-back-navigation.md`, done by Codex)** System back via `BackHandler` and always-visible back/forward (F1).
 - **1.3** Dev flag that hides stub screens and dead prefs (F7).
 - **1.4** Material 3 theme with light/dark and dynamic color (F8).
 - **1.5** Wire Gecko downloads into `DownloadService`, with a completion notification (F2).

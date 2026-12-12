@@ -11,9 +11,14 @@ _Owner: Claude Code (orchestrator). Update at the end of every task._
 | — | — | — | — |
 
 ## Next steps
-1. 1.2: system back via `BackHandler` and always-visible back/forward (F1). Write brief 007.
+1. User: phone-check 1.2 (installed 18:30:09): system Back from a second page, the toolbar Back/Forward, Back collapsing the sidebar and closing glance, and Back on a tab with no history leaving the app.
+2. Then 1.3: a dev flag that hides stub screens and dead prefs (F7).
 
 ## Done
+- **1.2 (2026-12-12), brief 007, done by Codex:**
+  - One `BackHandler`, driven by `resolveBackAction` (`ui/main/BackNavigation.kt`): glance → tab menu → sidebar → page back → leave the app.
+  - The toolbar has Back (always shown, disabled without history) and Forward (animated in only when available). The bottom-bar buttons are enabled from history, with AutoMirrored icons.
+  - Verified: `build-20261212-182634.log:80`, BackNavigationTest 16/16, AddressInputTest 15/15, TabDaoTest 2/2. Phone check pending.
 - **UI pass review fixes (2026-12-12, Claude):** a subagent reviewed the UI pass in `597afc8` and found no crashes, no GeckoView detach and no Back interception while collapsed. Fixed:
   - (1) BackHandler is now gated on `sidebarVisible`, and the panel collapses when the sidebar is hidden.
   - (2) Folder expand state is persisted via `FolderDao.setFolderExpanded`.

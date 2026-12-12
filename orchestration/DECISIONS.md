@@ -1,5 +1,8 @@
 # Decisions (newest first)
 
+- **2026-12-12: System Back closes overlays first** (user; brief 007). The order is glance → tab menu → expanded sidebar → page history → leave the app. MVP F1's wording was changed from "page history first".
+- **2026-12-12: Act, don't recommend** (user rule). The orchestrator installs builds and applies in-scope fixes directly. It stops only for the user's help (phone checks, on-device prompts) or verdict (approvals, scope and design decisions).
+
 - **2026-12-12: Java/JVM target 1.8 → 17 in 0.6b** (user approved). This reverses brief 004's D3. Compose BOM 2026.12.00 (Compose 1.13) is built for JVM 11, so a 1.8 target fails with `INLINE_FROM_HIGHER_PLATFORM`. 17 was chosen over 11 because it also clears JDK 21's "obsolete" warning.
 
 - **2026-12-12: Brief 004 (roadmap 0.6) approved, with three scope decisions** (user). Claude does it, since the Codex quota is still low.

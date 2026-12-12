@@ -68,8 +68,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -183,12 +183,29 @@ fun BrowserScreen(viewModel: MainViewModel) {
     val pinnedTabs = workspaceTabs.filter { it.isPinned }
     val regularTabs = workspaceTabs.filter { !it.isPinned }
     val currentSession = currentTab?.let { viewModel.getSession(it.id) }
+    val canGoBack = currentTab?.canGoBack == true
+    val canGoForward = currentTab?.canGoForward == true
 
     // Sidebar is a collapsed 56dp rail that stays in the layout; expanding slides a panel over the page.
     var sidebarExpanded by rememberSaveable { mutableStateOf(false) }
     // Hiding the sidebar (compact mode, toggle, vertical_tabs pref) also collapses the panel, so Back isn't swallowed.
     LaunchedEffect(sidebarVisible) { if (!sidebarVisible) sidebarExpanded = false }
-    androidx.activity.compose.BackHandler(enabled = sidebarVisible && sidebarExpanded) { sidebarExpanded = false }
+
+    val backAction = resolveBackAction(
+        glanceOpen = glancePreview != null,
+        tabMenuOpen = tabContextMenu != null,
+        sidebarExpanded = sidebarVisible && sidebarExpanded,
+        canGoBack = canGoBack
+    )
+    androidx.activity.compose.BackHandler(enabled = backAction != BackAction.EXIT) {
+        when (backAction) {
+            BackAction.DISMISS_GLANCE -> viewModel.dismissGlancePreview()
+            BackAction.DISMISS_TAB_MENU -> viewModel.dismissTabContextMenu()
+            BackAction.COLLAPSE_SIDEBAR -> sidebarExpanded = false
+            BackAction.PAGE_BACK -> currentSession?.goBack()
+            BackAction.EXIT -> Unit
+        }
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val panelWidth = minOf(280.dp, maxWidth * 0.82f)
@@ -199,6 +216,10 @@ fun BrowserScreen(viewModel: MainViewModel) {
                 ZenToolbar(
                     viewModel = viewModel,
                     currentTab = currentTab,
+                    canGoBack = canGoBack,
+                    canGoForward = canGoForward,
+                    onBack = { currentSession?.goBack() },
+                    onForward = { currentSession?.goForward() },
                     onUrlClick = { url ->
                         val session = viewModel.getCurrentSession()
                         if (session == null) viewModel.createNewTab(url) else session.loadUrl(url)
@@ -237,6 +258,8 @@ fun BrowserScreen(viewModel: MainViewModel) {
                 BottomToolbar(
                     viewModel = viewModel,
                     currentTab = currentTab,
+                    canGoBack = canGoBack,
+                    canGoForward = canGoForward,
                     onBack = { currentSession?.goBack() },
                     onForward = { currentSession?.goForward() },
                     onReload = { currentSession?.reload() },
@@ -767,6 +790,8 @@ fun FolderItem(
 fun BottomToolbar(
     viewModel: MainViewModel,
     currentTab: Tab?,
+    canGoBack: Boolean,
+    canGoForward: Boolean,
     onBack: () -> Unit,
     onForward: () -> Unit,
     onReload: () -> Unit,
@@ -783,18 +808,16 @@ fun BottomToolbar(
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
         ) {
-            androidx.compose.material3.IconButton(onClick = onBack) {
+            androidx.compose.material3.IconButton(onClick = onBack, enabled = canGoBack) {
                 androidx.compose.material3.Icon(
-                    imageVector = androidx.compose.material.icons.Icons.Default.ArrowBack,
-                    contentDescription = "Back",
-                    tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurface
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back"
                 )
             }
-            androidx.compose.material3.IconButton(onClick = onForward) {
+            androidx.compose.material3.IconButton(onClick = onForward, enabled = canGoForward) {
                 androidx.compose.material3.Icon(
-                    imageVector = androidx.compose.material.icons.Icons.Default.ArrowForward,
-                    contentDescription = "Forward",
-                    tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurface
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = "Forward"
                 )
             }
             androidx.compose.material3.IconButton(onClick = onReload) {

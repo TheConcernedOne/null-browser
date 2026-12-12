@@ -6,9 +6,11 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,6 +33,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Menu
@@ -182,11 +185,15 @@ fun SidebarHeader(onCollapse: () -> Unit, tabCount: Int) {
     }
 }
 
-/** Top bar: new tab, address field that names the engine, settings, and a hint saying exactly what Go will do. */
+/** Top bar with history controls, new tab, address field, settings and an address hint. */
 @Composable
 fun ZenToolbar(
     viewModel: MainViewModel,
     currentTab: Tab?,
+    canGoBack: Boolean,
+    canGoForward: Boolean,
+    onBack: () -> Unit,
+    onForward: () -> Unit,
     onUrlClick: (String) -> Unit,
     onNewTab: () -> Unit,
     modifier: Modifier = Modifier
@@ -214,6 +221,19 @@ fun ZenToolbar(
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                IconButton(onClick = onBack, enabled = canGoBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+                AnimatedVisibility(
+                    visible = canGoForward,
+                    enter = expandHorizontally(ZenMotion.tab()) + fadeIn(ZenMotion.tab()),
+                    exit = shrinkHorizontally(tween(ZenMotion.TabExitMs, easing = ZenMotion.Settle)) +
+                        fadeOut(tween(ZenMotion.TabExitMs))
+                ) {
+                    IconButton(onClick = onForward, enabled = canGoForward) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Forward")
+                    }
+                }
                 IconButton(onClick = onNewTab) {
                     Icon(Icons.Default.Add, contentDescription = "New Tab")
                 }
