@@ -1,0 +1,109 @@
+// KAPT Task Classpath Inspector
+// Usage: ./gradlew --init-script kapt-inspector.gradle :app:inspectKaptTask
+
+import org.gradle.api.tasks.compile.JavaCompile
+import org.jetbrains.kotlin.gradle.internal.KaptGenerateStubsTask
+import org.jetbrains.kotlin.gradle.internal.KaptGenerateStubsConfig
+import org.gradle.api.file.FileCollection
+import org.gradle.api.file.FileTree
+
+gradle.projectsEvaluated {
+    def appProject = rootProject.findProject(":app")
+    if (!appProject) {
+        return
+    }
+
+    appProject.tasks.withType(KaptGenerateStubsTask).configureEach { task ->
+        println "============================================"
+        println "KAPT TASK: ${task.name}"
+        println "============================================"
+        
+        // Access internal properties via reflection
+        def taskClass = task.class
+        def librariesField = taskClass.getDeclaredField("libraries")
+        librariesField.accessible = true
+        def libraries = librariesField.get(task) as FileCollection
+        
+        def kaptClasspathField = taskClass.getDeclaredField("kaptClasspath")
+        kaptClasspathField.accessible = true
+        def kaptClasspath = kaptClasspathField.get(task) as FileCollection
+        
+        def pluginClasspathField = taskClass.getDeclaredField("pluginClasspath")
+        pluginClasspathField.accessible = true
+        def pluginClasspath = pluginClasspathField.get(task) as FileCollection
+        
+        def additionalSourcesField = taskClass.getDeclaredField("additionalSources")
+        additionalSourcesField.accessible = true
+        def additionalSources = additionalSourcesField.get(task) as FileCollection
+        
+        def friendPathsField = taskClass.getDeclaredField("friendPaths")
+        friendPathsField.accessible = true
+        def friendPaths = friendPathsField.get(task) as FileCollection
+
+        println "\n=== LIBRARIES (Kotlin Compiler Classpath) ==="
+        libraries.files.each { file ->
+            println "  ${file.name} -> ${file.absolutePath}"
+        }
+        println "Total: ${libraries.files.size()} files"
+
+        println "\n=== KAPT CLASSPATH (Annotation Processor Classpath) ==="
+        kaptClasspath.files.each { file ->
+            println "  ${file.name} -> ${file.absolutePath}"
+        }
+        println "Total: ${kaptClasspath.files.size()} files"
+
+        println "\n=== PLUGIN CLASSPATH (Compiler Plugins) ==="
+        pluginClasspath.files.each { file ->
+            println "  ${file.name} -> ${file.absolutePath}"
+        }
+        println "Total: ${pluginClasspath.files.size()} files"
+
+        println "\n=== ADDITIONAL SOURCES ==="
+        additionalSources.files.each { file ->
+            println "  ${file.name} -> ${file.absolutePath}"
+        }
+        println "Total: ${additionalSources.files.size()} files"
+
+        println "\n=== FRIEND PATHS ==="
+        friendPaths.files.each { file ->
+            println "  ${file.name} -> ${file.absolutePath}"
+        }
+        println "Total: ${friendPaths.files.size()} files"
+
+        // Check for specific artifacts
+        println "\n=== SPECIFIC ARTIFACT CHECKS ==="
+        def checkArtifacts = [
+            "kotlinx-coroutines-core",
+            "kotlinx-coroutines-core-jvm",
+            "kotlinx-coroutines-android",
+            "lifecycle-runtime-ktx",
+            "lifecycle-runtime",
+            "datastore-preferences",
+            "datastore-core",
+            "datastore-preferences-core"
+        ]
+        
+        checkArtifacts.each { artifact ->
+            def found = libraries.files.find { it.name.contains(artifact) }
+            if (found) {
+                println "  LIBRARIES: ${artifact} -> FOUND: ${found.name}"
+            } else {
+                println "  LIBRARIES: ${artifact} -> MISSING"
+            }
+            
+            found = kaptClasspath.files.find { it.name.contains(artifact) }
+            if (found) {
+                println "  KAPT CLASSPATH: ${artifact} -> FOUND: ${found.name}"
+            } else {
+                println "  KAPT CLASSPATH: ${artifact} -> MISSING"
+            }
+        }
+    }
+}
+
+// Task to trigger inspection
+tasks.register("inspectKaptTask") {
+    doLast {
+        println "Inspection complete. See output above."
+    }
+}

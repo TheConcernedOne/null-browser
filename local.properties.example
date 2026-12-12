@@ -1,0 +1,19 @@
+# Local configuration - copy to local.properties and edit
+
+# Android SDK location (auto-detected if ANDROID_HOME is set)
+# sdk.dir=/path/to/Android/Sdk
+
+# NDK location (required for GeckoView)
+# ndk.dir=/path/to/Android/Sdk/ndk/26.1.10909125
+
+# Signing configuration for release builds
+# storeFile=../keystore/release.jks
+# storePassword=your_store_password
+# keyAlias=zen_browser
+# keyPassword=your_key_password
+
+# Optional: Custom Maven repository for GeckoView snapshots
+# geckoview.maven.url=https://maven.mozilla.org/maven2/
+
+# Optional: Enable debug features
+# zen.debug=true

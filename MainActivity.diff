@@ -1,0 +1,9 @@
+--- a/app/src/main/java/app/zen/browser/ui/main/MainActivity.kt
++++ b/app/src/main/java/app/zen/browser/ui/main/MainActivity.kt
+@@ -1019,7 +1019,3 @@
+     )
+ }
+ 
+-// Import missing
+-import app.zen.browser.model.Tab
+-

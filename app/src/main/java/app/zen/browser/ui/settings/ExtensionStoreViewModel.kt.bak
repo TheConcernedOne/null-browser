@@ -1,0 +1,181 @@
+package app.zen.browser.ui.settings
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.MutableStateFlow
+import androidx.lifecycle.MutableLiveData
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import app.zen.browser.service.ExtensionStoreService
+import app.zen.browser.service.ExtensionSearchResponse
+import app.zen.browser.service.ExtensionSummary
+import app.zen.browser.service.SearchSort
+import dagger.hilt.android.HiltViewModel
+import javax.inject.Inject
+
+@HiltViewModel
+class ExtensionStoreViewModel @Inject constructor(
+    application: Application,
+    private val extensionStoreService: ExtensionStoreService
+) : AndroidViewModel(application) {
+
+    // UI State
+    data class UiState(
+        val searchQuery: String = "",
+        val selectedCategory: ExtensionCategory = ExtensionCategory.ALL,
+        val extensions: List<ExtensionSummary> = emptyList(),
+        val isLoading: Boolean = false,
+        val error: String? = null,
+        val currentPage: Int = 1,
+        val hasMore: Boolean = true
+    )
+
+    private val _uiState = MutableStateFlow(UiState())
+    val uiState = _uiState.asStateFlow()
+
+    init {
+        loadFeaturedExtensions()
+    }
+
+    fun onSearchQueryChange(query: String) {
+        _uiState.update { it.copy(searchQuery = query) }
+    }
+
+    fun onSearch() {
+        _uiState.update { it.copy(currentPage = 1, hasMore = true) }
+        searchExtensions()
+    }
+
+    fun onCategorySelected(category: ExtensionCategory) {
+        _uiState.update { it.copy(selectedCategory = category, currentPage = 1, hasMore = true) }
+        loadExtensions()
+    }
+
+    fun onExtensionClick(extension: ExtensionSummary) {
+        // Navigate to extension detail screen
+    }
+
+    fun onInstallClick(extension: ExtensionSummary) {
+        // Install extension via GeckoView
+        installExtension(extension)
+    }
+
+    fun retry() {
+        loadExtensions()
+    }
+
+    private fun loadFeaturedExtensions() {
+        _uiState.update { it.copy(isLoading = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val result = extensionStoreService.getFeaturedExtensions(1, 20)
+                when (result) {
+                    is ExtensionStoreService.Result.Success -> {
+                        _uiState.update { it.copy(
+                            extensions = result.value.results,
+                            isLoading = false,
+                            hasMore = result.value.next != null
+                        )}
+                    }
+                    is ExtensionStoreService.Result.Failure -> {
+                        _uiState.update { it.copy(
+                            isLoading = false,
+                            error = result.exception.message
+                        )}
+                    }
+                    else -> {
+                        _uiState.update { it.copy(
+                            isLoading = false,
+                            error = "Unknown result type"
+                        )}
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(
+                    isLoading = false,
+                    error = e.message
+                )}
+            }
+        }
+    }
+
+    private fun loadExtensions() {
+        _uiState.update { it.copy(isLoading = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val query = _uiState.value.searchQuery
+                val category = if (_uiState.value.selectedCategory == ExtensionCategory.ALL) null
+                               else _uiState.value.selectedCategory.displayName.lowercase()
+                val page = _uiState.value.currentPage
+
+                val result = if (query.isNotBlank()) {
+                    extensionStoreService.searchExtensions(query, page, 20, category, SearchSort.RELEVANCE)
+                } else {
+                    extensionStoreService.getFeaturedExtensions(page, 20)
+                }
+
+                when (result) {
+                    is ExtensionStoreService.Result.Success -> {
+                        val newExtensions = if (page == 1) result.value.results
+                                            else _uiState.value.extensions + result.value.results
+                        _uiState.update { it.copy(
+                            extensions = newExtensions,
+                            isLoading = false,
+                            hasMore = result.value.next != null,
+                            currentPage = page
+                        )}
+                    }
+                    is ExtensionStoreService.Result.Failure -> {
+                        _uiState.update { it.copy(
+                            isLoading = false,
+                            error = result.exception.message
+                        )}
+                    }
+                    else -> {
+                        _uiState.update { it.copy(
+                            isLoading = false,
+                            error = "Unknown result type"
+                        )}
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(
+                    isLoading = false,
+                    error = e.message
+                )}
+            }
+        }
+    }
+
+    private fun searchExtensions() {
+        _uiState.update { it.copy(currentPage = 1, hasMore = true) }
+        loadExtensions()
+    }
+
+    private fun installExtension(extension: ExtensionSummary) {
+        // Find the Android-compatible file
+        val androidFile = extension.current_version?.files?.find { it.platform == "android" && it.is_webextension }
+            ?: extension.current_version?.files?.find { it.is_webextension }
+
+        androidFile?.let { file ->
+            viewModelScope.launch {
+                // Download and install via GeckoView
+                val destinationPath = "${application.filesDir}/extensions/${extension.guid}.xpi"
+                val downloadResult = extensionStoreService.downloadExtension(file.url, destinationPath)
+                when (downloadResult) {
+                    is ExtensionStoreService.Result.Success -> {
+                        // Install via WebExtensionController
+                        // This would be called on the main thread with the GeckoSession
+                    }
+                    is ExtensionStoreService.Result.Failure -> {
+                        // Show error
+                    }
+                    else -> {
+                        // Unknown result type
+                    }
+                }
+            }
+        }
+    }
+}

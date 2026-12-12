@@ -1,0 +1,57 @@
+# Zen Browser Android - Gradle Properties
+
+# Project
+org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8 -Dkotlin.daemon.jvm.options=-Xmx2g
+org.gradle.parallel=true
+org.gradle.configureondemand=true
+org.gradle.caching=true
+
+# Disable Kotlin compiler worker API for debugging
+kotlin.compiler.execution.strategy=in-process
+
+# Enable Kotlin compiler verbose logging
+kotlin.verbose=true
+
+# Android
+android.nonTransitiveRClass=true
+android.enableArtifactTransforms=true
+android.useAndroidX=true
+android.enableJetifier=true
+
+# Kotlin
+kotlin.code.style=official
+kotlin.incremental=true
+kotlin.incremental.useClasspathSnapshot=true
+
+# Compose
+compose.compiler.version=1.5.8
+compose.compiler.plugin.version=1.5.8
+
+# Versions
+agpVersion=8.7.2
+kotlinVersion=1.9.22
+compileSdk=36
+minSdk=26
+targetSdk=36
+
+# GeckoView (matching Zen Desktop Firefox 161)
+geckoviewVersion=161.0.20261130185826
+
+# Suppress unsupported compileSdk warnings for GeckoView 161
+android.suppressUnsupportedCompileSdk=37,36
+
+# Dependencies
+coreKtxVersion=1.15.0
+lifecycleVersion=2.8.2
+roomVersion=2.6.1
+datastoreVersion=1.1.1
+navigationVersion=2.8.2
+hiltVersion=2.51
+coroutinesVersion=1.8.1
+serializationVersion=1.6.3
+okhttpVersion=4.12.0
+coilVersion=2.7.0
+datetimeVersion=0.6.1
+composeBomVersion=2024.08.00
+activityComposeVersion=1.9.3
+material3Version=1.3.0

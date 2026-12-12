@@ -1,0 +1,104 @@
+package app.zen.browser.ui.settings
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import app.zen.browser.service.DesktopImportService
+import app.zen.browser.service.ImportResult
+import dagger.hilt.android.HiltViewModel
+import javax.inject.Inject
+
+@HiltViewModel
+class ImportProfileViewModel @Inject constructor(
+    application: Application,
+    private val desktopImportService: DesktopImportService
+) : AndroidViewModel(application) {
+
+    data class UiState(
+        val selectedFileName: String? = null,
+        val selectedFileUri: Uri? = null,
+        val isImporting: Boolean = false,
+        val progress: ImportProgress? = null,
+        val result: ImportResult? = null,
+        val error: String? = null
+    )
+
+    data class ImportProgress(
+        val current: Int,
+        val total: Int,
+        val message: String,
+        val fraction: Float
+    )
+
+    private val _uiState = MutableStateFlow(UiState())
+    val uiState = _uiState.asStateFlow()
+
+    fun onFileSelected(uri: Uri) {
+        _uiState.update { it.copy(
+            selectedFileUri = uri,
+            selectedFileName = getFileName(uri),
+            error = null,
+            result = null
+        )}
+    }
+
+    fun startImport() {
+        val uri = _uiState.value.selectedFileUri ?: return
+        _uiState.update { it.copy(isImporting = true, error = null, progress = ImportProgress(0, 5, "Starting import...", 0f)) }
+
+        viewModelScope.launch {
+            try {
+                _uiState.update { it.copy(progress = ImportProgress(1, 5, "Parsing profile...", 0.2f)) }
+                val importResult = desktopImportService.importProfile(uri)
+
+                _uiState.update { it.copy(progress = ImportProgress(2, 5, "Importing bookmarks...", 0.4f)) }
+
+                when (importResult) {
+                    is DesktopImportService.Result.Success -> {
+                        _uiState.update { it.copy(progress = ImportProgress(5, 5, "Complete!", 1f)) }
+                        _uiState.update { it.copy(
+                            isImporting = false,
+                            result = importResult.value,
+                            progress = null
+                        )}
+                    }
+                    is DesktopImportService.Result.Failure -> {
+                        _uiState.update { it.copy(
+                            isImporting = false,
+                            error = importResult.exception.message
+                        )}
+                    }
+                    else -> {
+                        _uiState.update { it.copy(
+                            isImporting = false,
+                            error = "Unknown result type"
+                        )}
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(
+                    isImporting = false,
+                    error = e.message
+                )}
+            }
+        }
+    }
+
+    private fun getFileName(uri: Uri): String {
+        return try {
+            val cursor = application.contentResolver.query(uri, null, null, null, null)
+            cursor?.use {
+                if (it.moveToFirst()) {
+                    val nameIndex = it.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (nameIndex >= 0) it.getString(nameIndex) else "profile.json"
+                } else "profile.json"
+            } ?: "profile.json"
+        } catch (e: Exception) {
+            "profile.json"
+        }
+    }
+}

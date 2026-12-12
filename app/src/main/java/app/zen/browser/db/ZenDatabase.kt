@@ -1,0 +1,74 @@
+package app.zen.browser.db
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import app.zen.browser.model.Boost
+import app.zen.browser.model.Extension
+import app.zen.browser.model.LiveFolderSource
+import app.zen.browser.model.Mod
+import app.zen.browser.model.SpaceRoutingRule
+import app.zen.browser.model.SplitPane
+import app.zen.browser.model.SplitViewState
+import app.zen.browser.model.Tab
+import app.zen.browser.model.TabFolder
+import app.zen.browser.model.Workspace
+import kotlinx.datetime.Instant
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+@Database(
+    entities = [
+        Tab::class,
+        TabFolder::class,
+        Workspace::class,
+        Mod::class,
+        Boost::class,
+        SpaceRoutingRule::class,
+        LiveFolderSource::class,
+        Extension::class,
+    ],
+    version = 1,
+    exportSchema = true
+)
+@TypeConverters(Converters::class)
+abstract class ZenDatabase : RoomDatabase() {
+    abstract fun tabDao(): TabDao
+    abstract fun folderDao(): FolderDao
+    abstract fun workspaceDao(): WorkspaceDao
+    abstract fun modDao(): ModDao
+    abstract fun boostDao(): BoostDao
+    abstract fun spaceRoutingDao(): SpaceRoutingDao
+    abstract fun liveFolderDao(): LiveFolderDao
+    abstract fun extensionDao(): ExtensionDao
+
+    companion object {
+        @Volatile private var INSTANCE: ZenDatabase? = null
+
+        fun getInstance(context: Context): ZenDatabase {
+            return INSTANCE ?: synchronized(this) {
+                val instance = Room.databaseBuilder(
+                    context.applicationContext,
+                    ZenDatabase::class.java,
+                    "zen_browser.db"
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .fallbackToDestructiveMigration()
+                    .build()
+                INSTANCE = instance
+                instance
+            }
+        }
+
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Future migrations go here
+            }
+        }
+    }
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <include domain="database" path="zen_browser.db" />
+    <include domain="sharedpref" path="zen_preferences.preferences_pb" />
+    <exclude domain="database" path="zen_browser.db-wal" />
+    <exclude domain="database" path="zen_browser.db-shm" />
+</full-backup-content>

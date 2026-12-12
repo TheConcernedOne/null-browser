@@ -1,0 +1,74 @@
+# Build outputs
+/build
+/app/build
+/*.apk
+/*.aab
+/*.ap_
+
+# Gradle
+.gradle
+/gradle/wrapper/gradle-wrapper.jar
+!gradle/wrapper/gradle-wrapper.properties
+
+# IDE
+.idea
+*.iml
+*.ipr
+*.iws
+/vscode
+
+# Local configuration
+local.properties
+*.local.properties
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+*.temp
+
+# Keystores
+*.jks
+*.keystore
+
+# Android
+/captures
+/externalNativeBuild
+
+# Coverage
+/coverage
+
+# Kotlin
+/*.klib
+
+# Compose
+/compose
+
+# Firebase
+google-services.json
+
+# Crashlytics
+/crashlytics-build.properties
+
+# Proguard
+/proguard
+
+# Room schemas
+/schemas
+# --- Agent orchestration setup (2026-12-12): local build dumps, caches, run artifacts ---
+/*.txt
+/*.log
+/*.jar
+/*.zip
+/temp_jar/
+/org/
+/.kotlin/
+**/build/
+**/.gradle/
+/KaptRescue/logs/
+/orchestration/runs/

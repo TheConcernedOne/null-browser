@@ -1,0 +1,22 @@
+tasks.register("printArtifactPaths") {
+    doLast {
+        def runtimeCp = project.configurations.getByName("geckoviewDebugRuntimeClasspath")
+        def compileCp = project.configurations.getByName("geckoviewDebugCompileClasspath")
+        
+        println "=== RUNTIME CLASSPATH ARTIFACTS ==="
+        runtimeCp.resolvedConfiguration.resolvedArtifacts.each { artifact ->
+            def name = artifact.file.name
+            if (name.contains("kotlinx-coroutines") || name.contains("lifecycle-runtime-ktx") || name.contains("datastore")) {
+                println "RUNTIME: $name -> ${artifact.file.absolutePath}"
+            }
+        }
+        
+        println "\n=== COMPILE CLASSPATH ARTIFACTS ==="
+        compileCp.resolvedConfiguration.resolvedArtifacts.each { artifact ->
+            def name = artifact.file.name
+            if (name.contains("kotlinx-coroutines") || name.contains("lifecycle-runtime-ktx") || name.contains("datastore")) {
+                println "COMPILE: $name -> ${artifact.file.absolutePath}"
+            }
+        }
+    }
+}

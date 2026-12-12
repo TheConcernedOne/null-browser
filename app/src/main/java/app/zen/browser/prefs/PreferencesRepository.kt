@@ -1,0 +1,26 @@
+package app.zen.browser.prefs
+
+import androidx.lifecycle.LiveData
+
+/**
+ * Repository for type-safe preference access.
+ * Isolates DataStore implementation from KAPT-visible ViewModel declarations.
+ * Uses String keys to avoid KAPT dependency on DataStore types.
+ */
+interface PreferencesRepository {
+
+    /**
+     * Creates a LiveData transformation for a specific preference key.
+     * @param key The preference key name (e.g., "zen.general.homepage")
+     * @param defaultValue The default value if key is not set
+     * @param <T> The value type (String, Boolean, Int, Long, Float, Set<String>)
+     */
+    fun <T> observe(key: String, defaultValue: T): LiveData<T>
+
+    /**
+     * Updates a preference value.
+     * @param key The preference key name
+     * @param value The new value
+     */
+    suspend fun <T> update(key: String, value: T)
+}

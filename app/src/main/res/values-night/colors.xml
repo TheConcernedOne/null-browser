@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Zen Brand Colors (same) -->
+    <color name="zen_blue">#4DA6FF</color>
+    <color name="zen_blue_dark">#0066CC</color>
+    <color name="zen_blue_light">#80C0FF</color>
+    <color name="zen_teal">#4DFFEB</color>
+    <color name="zen_teal_dark">#00BFA6</color>
+    <color name="zen_purple">#B388FF</color>
+    <color name="zen_purple_dark">#7C4DFF</color>
+    <color name="zen_orange">#FFB74D</color>
+    <color name="zen_orange_dark">#FF6D00</color>
+    <color name="zen_green">#69F0AE</color>
+    <color name="zen_green_dark">#00C853</color>
+    <color name="zen_red">#FF5252</color>
+    <color name="zen_red_dark">#FF1744</color>
+
+    <!-- Neutral Colors -->
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
+
+    <!-- Semantic Colors (Dark) -->
+    <color name="surface">#1C1B1F</color>
+    <color name="surface_variant">#27262A</color>
+    <color name="surface_container">#313034</color>
+    <color name="surface_container_high">#3D3B40</color>
+    <color name="on_surface">#E6E1E5</color>
+    <color name="on_surface_variant">#CAC4D0</color>
+    <color name="outline">#938F99</color>
+    <color name="outline_variant">#49454F</color>
+
+    <!-- Status Colors -->
+    <color name="success">#69F0AE</color>
+    <color name="warning">#FFB74D</color>
+    <color name="error">#FF5252</color>
+    <color name="info">#4DA6FF</color>
+
+    <color name="transparent">#00000000</color>
+</resources>
