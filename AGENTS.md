@@ -4,9 +4,10 @@
 Zen Browser for Android: Kotlin, Jetpack Compose, GeckoView, Hilt, Room, DataStore. Single module `:app`, flavor `geckoview`.
 - App source: `app/src/main/java/app/zen/browser/` (`ui/`, `db/`, `di/`, `gecko/`, `prefs/`, `service/`, `model/`).
 - Build config: `settings.gradle.kts` (plugin resolution pins), `build.gradle.kts`, `gradle.properties` (version extras), `app/build.gradle.kts`.
-- Side projects (not part of the app build): `KaptRescue/` (diagnostic tool), `compiler-plugins/`.
-- Status/history: the root `ZEN_MOBILE_*.md` / `*KAPT*.md` reports. The newest is `ZEN_MOBILE_PHASE7_HILT_FAILURE_REPORT.md`. Current blocker: Room's KAPT processor rejects Kotlin metadata 2.1.0 (max 2.0.0), and the Hilt "cannot find symbol" errors cascade from that.
-- Live orchestration state: `orchestration/STATE.md`.
+- Archived side projects (not part of the app build; don't build or edit): `archive/KaptRescue/` (diagnostic tool), `archive/compiler-plugins/`.
+- History: the KAPT investigation reports (Dec 5–8) are in `docs/archive/kapt-investigation/`. They are stale: the build is green as of 2026-12-12 (BUGLOG BUG-001).
+- Helper scripts: `scripts/` (`download-geckoview.ps1`, `install-sdk37-v2.ps1`).
+- MVP scope and roadmap: `orchestration/MVP.md`. Live orchestration state: `orchestration/STATE.md`.
 
 ## Build & verify (Windows, JDK 21)
 - `.\orchestration\bin\verify-build.ps1` runs `:app:assembleGeckoviewDebug` and prints a short summary; the full log goes to `orchestration/runs/`.

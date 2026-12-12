@@ -1,4 +1,4 @@
-# Task: Migrate Room and Hilt annotation processing from KAPT to KSP (roadmap 0.2)
+﻿# Task: Migrate Room and Hilt annotation processing from KAPT to KSP (roadmap 0.2)
 
 > Status: **FOLDED INTO ROADMAP 0.5** (user decision, 2026-12-12). It won't run on its own. When the 0.5 brief (AGP 9 / Gradle 9 / Kotlin + KSP) is written, reuse this brief's context, constraints and acceptance criteria, and re-check the line numbers against the current files.
 > Update 2026-12-12 (task 0.1): KAPT and assemble are already green (BUG-001 is stale). This brief is now tech-debt cleanup, not a blocker fix, and it may be folded into roadmap 0.5. If it runs, the baseline is green: the assemble must STAY green, and the "fallout" source edits should be zero.
@@ -20,10 +20,10 @@
   - `app/src/main/java/app/zen/browser/db/ZenDatabase.kt:37` sets `exportSchema = true`, so a schema location is required.
 - Known facts:
   - BUG-001 (`orchestration/BUGLOG.md`): the reported error is that Room's KAPT processor rejects Kotlin metadata 2.1.0. The `@HiltViewModel` "cannot find symbol" errors cascade from it.
-  - `ZEN_MOBILE_KSP2_MIGRATION_FEASIBILITY_REPORT.md:12` called KSP blocked by DataBinding. That blocker is gone: DataBinding is disabled (`app/build.gradle.kts:29`) and unused (`ZEN_MOBILE_DATABINDING_MODULE_ISOLATION_REPORT.md:12`).
+  - `docs/archive/kapt-investigation/ZEN_MOBILE_KSP2_MIGRATION_FEASIBILITY_REPORT.md:12` called KSP blocked by DataBinding. That blocker is gone: DataBinding is disabled (`app/build.gradle.kts:29`) and unused (`docs/archive/kapt-investigation/ZEN_MOBILE_DATABINDING_MODULE_ISOLATION_REPORT.md:12`).
   - The code has no `@HiltWorker`/`@AssistedInject` usages (grep), so no `androidx.hilt:hilt-compiler` processor is needed.
   - Room 2.7.x and Hilt 2.55 support KSP. This is inferred from scouting; confirm it by building.
-- Do NOT read: the root `*.txt`/`*.log` dumps, `app/build/`, `KaptRescue/`, `compiler-plugins/`.
+- Do NOT read: the root `*.txt`/`*.log` dumps, `app/build/`, `archive/`.
 
 ## Constraints
 - Sandbox: workspace-write. Files you may change:

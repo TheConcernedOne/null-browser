@@ -70,5 +70,5 @@ google-services.json
 /.kotlin/
 **/build/
 **/.gradle/
-/KaptRescue/logs/
+/archive/KaptRescue/logs/
 /orchestration/runs/

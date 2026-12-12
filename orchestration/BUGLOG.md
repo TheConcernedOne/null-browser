@@ -1,4 +1,4 @@
-# Bug log
+﻿# Bug log
 
 Both agents use this log:
 - **Before fixing** a bug or build failure, search this file for the error text or the file name. The fix may already be known.
@@ -7,7 +7,7 @@ Both agents use this log:
 Keep each entry short. Evidence means a file:line, a command, or a log excerpt. Don't paste whole logs.
 
 ```
-## BUG-NNN — <short title>
+## BUG-NNN â€” <short title>
 - first seen / last seen: YYYY-MM-DD / YYYY-MM-DD   (occurrences: N)
 - symptom: <exact error message, first line>
 - where: <file:line or task, e.g. :app:kaptGeckoviewDebugKotlin>
@@ -22,14 +22,14 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 ## BUG-001: Room KAPT rejects Kotlin metadata 2.1.0 (blocked the build) [FIXED / stale]
 - first seen / last seen: 2026-12-08 / 2026-12-08   (occurrences: 1+; not reproduced 2026-12-12)
 - symptom: `IllegalArgumentException: Provided Metadata instance has version 2.1.0, while maximum supported version is 2.0.0`
-- where: `:app:kaptGeckoviewDebugKotlin`, in `androidx.room.processor.DatabaseProcessor` / `CustomConverterProcessor`. Source: `ZEN_MOBILE_PHASE7_HILT_FAILURE_REPORT.md:5-24`.
+- where: `:app:kaptGeckoviewDebugKotlin`, in `androidx.room.processor.DatabaseProcessor` / `CustomConverterProcessor`. Source: `docs/archive/kapt-investigation/ZEN_MOBILE_PHASE7_HILT_FAILURE_REPORT.md:5-24`.
 - root cause: the Phase 7 report was written against Room 2.6.1 / Hilt 2.51 (`:61-65`, `:135-140`). Its stack trace uses Room 2.6's shaded `androidx.room.jarjarred.kotlinx.metadata` package (`:9`). The pins have since been bumped to Room 2.7.2 (`gradle.properties:47`) and Hilt 2.55 (`gradle.properties:50`). Inference: Room 2.7's newer kotlin-metadata reads Kotlin 2.1 metadata.
 - fix: already in the working tree via the Room 2.7.2 / Hilt 2.55 pins (no record of who made the bump, or when). Verified 2026-12-12:
   - `verify-build.ps1 -Tasks ':app:kaptGeckoviewDebugKotlin' -ExtraArgs '--rerun-tasks','--stacktrace'` gave "BUILD SUCCESSFUL in 3m 48s, 16 actionable tasks: 16 executed" (`orchestration/runs/build-20261212-114248.log:32`).
   - `verify-build.ps1` (`:app:assembleGeckoviewDebug`) gave "BUILD SUCCESSFUL in 1m 39s" (`build-20261212-114650.log:54`).
   - APK: `app/build/outputs/apk/geckoview/debug/app-geckoview-debug.apk` (563 MB, built 2026-12-11 22:38).
-- tried and failed: see the `ZEN_MOBILE_PHASE1..7` / `*KAPT*` reports at the repo root (JDK 17, Kotlin 2.1.21 experiments, classpath forcing, source workarounds). Summarize them here as they are re-checked.
-- cascades: the `cannot find symbol @HiltViewModel` errors in the KAPT stubs come after this crash (`ZEN_MOBILE_PHASE7_HILT_FAILURE_REPORT.md:30-53`).
+- tried and failed: see the `ZEN_MOBILE_PHASE1..7` / `*KAPT*` reports in `docs/archive/kapt-investigation/` (JDK 17, Kotlin 2.1.21 experiments, classpath forcing, source workarounds). Summarize them here as they are re-checked.
+- cascades: the `cannot find symbol @HiltViewModel` errors in the KAPT stubs come after this crash (`docs/archive/kapt-investigation/ZEN_MOBILE_PHASE7_HILT_FAILURE_REPORT.md:30-53`).
 - tags: kapt, room, hilt, kotlin-metadata
 
 ## BUG-002: verify-build.ps1 could not start Gradle, and gradlew.bat always exits 1
@@ -45,7 +45,7 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 
 ## BUG-003: Codex write runs time out on Gradle (sandbox has a cold cache, and approvals are rejected)
 - first seen / last seen: 2026-12-12 / 2026-12-12   (occurrences: 1)
-- symptom: `codex-task: timed out after 30 min`, with `result.json` empty. stderr shows 6× `exec_command failed: CreateProcess { message: "Rejected(\"approval request failed\")" }`.
+- symptom: `codex-task: timed out after 30 min`, with `result.json` empty. stderr shows 6Ã— `exec_command failed: CreateProcess { message: "Rejected(\"approval request failed\")" }`.
 - where: run `orchestration/runs/20261212-123033-unit-test-scaffold` (brief 002), during its own `verify-build.ps1` call.
 - root cause (confirmed from the trace and env):
   - (1) `GRADLE_USER_HOME=D:\.gradle` lies outside the workspace, so the workspace-write sandbox can't write there. Codex pointed Gradle at a fresh `D:\Zen-android\.gradle\zen-android-verify-356a14cf82` (3.85 GB), with `GRADLE_RO_DEP_CACHE=D:\.gradle\caches`. The cold build (transforms, Robolectric android-all, Kotlin daemon) didn't finish within 30 min.
