@@ -39,7 +39,7 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - root cause (confirmed):
   - (1) The environment sets `NoDefaultCurrentDirectoryInExePath=1`, so cmd won't run a bare `gradlew.bat` from the current folder. Also, `Push-Location` doesn't set the process cwd that cmd.exe inherits.
   - (2) `gradlew.bat` has no `goto` between `:end` and `:fail`, so every run falls through to `exit /b 1`.
-- fix: `verify-build.ps1` now runs `cd /d "<root>" && "<root>\gradlew.bat"`. It takes pass/fail from Gradle's `BUILD SUCCESSFUL|FAILED` line and prints a note when it overrides the raw exit code. `gradlew.bat` itself is NOT changed: it is the user's file, and the plan is to regenerate the wrapper with `gradle wrapper` in roadmap 0.5.
+- fix: `verify-build.ps1` now runs `cd /d "<root>" && "<root>\gradlew.bat"`. It takes pass/fail from Gradle's `BUILD SUCCESSFUL|FAILED` line and prints a note when it overrides the raw exit code. `gradlew.bat` was regenerated in roadmap 0.5 (2026-12-12, `gradlew wrapper --gradle-version 9.8.1`), and it now exits 0 on success. The BUILD-line override in verify-build.ps1 is kept as a harmless safety net.
 - tried and failed: adding only `cd /d` (still "not recognized", because of the env var).
 - tags: tooling, windows, gradle-wrapper
 
@@ -67,3 +67,12 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: replaced the three sequences back with byte-safe IO (`[IO.File]::ReadAllText(..., UTF8)` / `WriteAllText(..., UTF8Encoding($false))`) and stripped the added BOMs. Rule: edit text files with the Edit tool, or with `[IO.File]` plus explicit UTF-8. Never round-trip through Get-Content/Set-Content.
 - tried and failed: n/a
 - tags: tooling, windows, encoding
+## BUG-005: Hilt 2.61 rejects Kotlin 2.5 metadata (toolchain upgrade, brief 003)
+- first seen / last seen: 2026-12-12 / 2026-12-12   (occurrences: 1)
+- symptom: `error: [Hilt] Provided Metadata instance has version 2.5.0, while maximum supported version is 2.4.0. To support newer versions, update the kotlin-metadata-jvm library.`
+- where: Hilt processing during `:app:assembleGeckoviewDebug` on Gradle 9.8.1 / AGP 9.5.3 / Kotlin 2.5.0 / Hilt 2.61 (`orchestration/runs/build-20261212-142457.log:89,314`). Earlier steps passed: `:app:kspGeckoviewDebugKotlin` (Room 2.8.5, Hilt KSP) ran (log L37), and Kotlin compiled with warnings only (L45-61).
+- root cause (confirmed by the message): Dagger/Hilt 2.61's bundled kotlin-metadata-jvm supports metadata ≤2.4.0, while Kotlin 2.5.0 emits 2.5.0. Hilt 2.61 is the latest release (research, 2026-12-12).
+- fix: 2026-12-12, switched Kotlin to 2.4.21 (user approved). Verified: assemble BUILD SUCCESSFUL in 23m 5s (`build-20261212-144726.log:160`); unit tests BUILD SUCCESSFUL, TabDaoTest 2/2 (`build-20261212-151106.log:65`). Originally open, because it was outside the approved version set. Recommended: Kotlin 2.4.21 (metadata 2.4, still enough for GeckoView 162's stdlib 2.4.21). Alternatives: the hidden compiler flag `-Xmetadata-version=2.4` (hack), or wait for a Dagger release.
+- tried and failed: Kotlin 2.5.0 + Hilt 2.61.
+- side findings: `ZenDatabase.kt:61` uses `fallbackToDestructiveMigration()` (deprecated; conflicts with the MVP's no-destructive-migration default, so handle it in Phase 2.1). `android.enableJetifier=true` is deprecated (log L17). javac warns that "source value 8 is obsolete" (L72).
+- tags: hilt, dagger, kotlin-metadata, toolchain

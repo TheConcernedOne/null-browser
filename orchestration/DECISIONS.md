@@ -1,5 +1,7 @@
 # Decisions (newest first)
 
+- **2026-12-12: Kotlin 2.4.21 instead of 2.5.0 for roadmap 0.5** (user approved). Hilt 2.61, the latest, can't read Kotlin 2.5 metadata (BUG-005). The rest of the brief 003 version set is unchanged. Brief 003 is being done by Claude rather than Codex, because the user's Codex quota is at 3%.
+
 - **2026-12-12: Codex doesn't run Gradle by default; the orchestrator builds and tests** (user chose BUG-003 option a).
   - The sandbox can't write to `GRADLE_USER_HOME=D:\.gradle`, so any Gradle run there starts cold. That includes compile-only runs: the read-only dep cache doesn't cover the wrapper distribution, transforms or new plugin versions.
   - In `workspace-write` briefs, Codex edits code and does NOT run Gradle unless the brief explicitly allows one named compile-only task.

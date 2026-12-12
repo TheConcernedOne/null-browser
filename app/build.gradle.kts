@@ -1,10 +1,9 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("com.google.dagger.hilt.android")
     id("org.jetbrains.kotlin.plugin.serialization")
-    id("org.jetbrains.kotlin.kapt")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.devtools.ksp")
 }
 
 android {
@@ -31,18 +30,6 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
-    }
-
-    kotlinOptions {
-        jvmTarget = "1.8"
-        freeCompilerArgs = listOf(
-            "-opt-in=kotlin.RequiresOptIn",
-            "-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi",
-            "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api",
-            "-opt-in=androidx.compose.foundation.ExperimentalFoundationApi",
-            "-P", "plugin:androidx.compose.compiler.plugins.kotlin:suppressKotlinVersionCompatibilityCheck=true",
-            "-verbose"
-        )
     }
 
     packaging {
@@ -117,22 +104,6 @@ dependencies {
     // GeckoView - matches Zen Desktop Firefox 161.0 (downloaded to mavenLocal)
     val geckoview_version = rootProject.extra["geckoviewVersion"] as String
 
-    // Force Kotlin stdlib version to match compiler (2.1.21)
-    constraints {
-        implementation("org.jetbrains.kotlin:kotlin-stdlib:2.1.21") {
-            because("Kotlin compiler is 2.1.21")
-        }
-        implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.1.21") {
-            because("Kotlin compiler is 2.1.21")
-        }
-        implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.1.21") {
-            because("Kotlin compiler is 2.1.21")
-        }
-        implementation("org.jetbrains.kotlin:kotlin-reflect:2.1.21") {
-            because("Kotlin compiler is 2.1.21")
-        }
-    }
-
     // Core
     implementation("androidx.core:core-ktx:$core_ktx")
     implementation("androidx.appcompat:appcompat:1.7.0")
@@ -149,7 +120,7 @@ dependencies {
     // Room (Database for tabs, history, workspaces)
     implementation("androidx.room:room-runtime:$room")
     implementation("androidx.room:room-ktx:$room")
-    kapt("androidx.room:room-compiler:$room")
+    ksp("androidx.room:room-compiler:$room")
 
     // Navigation
     implementation("androidx.navigation:navigation-compose:$navigation")
@@ -157,7 +128,7 @@ dependencies {
 
     // Hilt (DI)
     implementation("com.google.dagger:hilt-android:$hilt")
-    kapt("com.google.dagger:hilt-compiler:$hilt")
+    ksp("com.google.dagger:hilt-compiler:$hilt")
     implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
 
     // Coroutines & Flow
@@ -219,46 +190,17 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
 
-kapt {
-    correctErrorTypes = true
-    javacOptions {
-        option("-Aroom.schemaLocation=$projectDir/schemas")
+kotlin {
+    compilerOptions {
+        freeCompilerArgs.addAll(
+            "-opt-in=kotlin.RequiresOptIn",
+            "-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi",
+            "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api",
+            "-opt-in=androidx.compose.foundation.ExperimentalFoundationApi",
+        )
     }
 }
 
-// Force Kotlin stdlib version to 2.1.21 to match compiler
-configurations.all {
-    resolutionStrategy {
-        force("org.jetbrains.kotlin:kotlin-stdlib:2.1.21")
-        force("org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.1.21")
-        force("org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.1.21")
-        force("org.jetbrains.kotlin:kotlin-reflect:2.1.21")
-    }
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
-
-tasks.register("printArtifactPaths") {
-    doLast {
-        val runtimeCp = project.configurations.getByName("geckoviewDebugRuntimeClasspath")
-        val compileCp = project.configurations.getByName("geckoviewDebugCompileClasspath")
-        
-        println("=== RUNTIME CLASSPATH ARTIFACTS ===")
-        runtimeCp.resolvedConfiguration.resolvedArtifacts.forEach { artifact ->
-            val name = artifact.file.name
-            if (name.contains("kotlinx-coroutines") || name.contains("lifecycle-runtime-ktx") || name.contains("datastore")) {
-                println("RUNTIME: $name -> ${artifact.file.absolutePath}")
-            }
-        }
-        
-        println("\n=== COMPILE CLASSPATH ARTIFACTS ===")
-        compileCp.resolvedConfiguration.resolvedArtifacts.forEach { artifact ->
-            val name = artifact.file.name
-            if (name.contains("kotlinx-coroutines") || name.contains("lifecycle-runtime-ktx") || name.contains("datastore")) {
-                println("COMPILE: $name -> ${artifact.file.absolutePath}")
-            }
-        }
-    }
-}
-
-// EXPERIMENT: Add missing implementation artifacts to KAPT compiler classpath
-// This is a controlled test - only adding the specific missing artifacts, not the entire runtime classpath
-// The experiment is disabled due to build script API limitations. See report for analysis.

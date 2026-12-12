@@ -11,10 +11,17 @@ _Owner: Claude Code (orchestrator). Update at the end of every task._
 | — | — | — | — |
 
 ## Next steps
-1. Once the user approves, run `tasks/003-toolchain-agp9-ksp.md`. Codex edits without running Gradle; Claude builds and tests, resumes Codex with any failures, then regenerates the wrapper and commits.
-2. Then 0.6: compileSdk/targetSdk 37, GeckoView 162, Robolectric 4.18.x, Compose BOM, re-enable AAR checks, repo cleanup in `settings.gradle.kts`.
+1. User: install the new debug APK on the phone and run smoke steps 1–2 (`MVP.md`), the only open acceptance item for 0.5.
+2. 0.6 (brief to draft): compileSdk/targetSdk 37, GeckoView 162, Robolectric 4.18.x, Compose BOM, re-enable AAR checks, repo cleanup in `settings.gradle.kts`.
 
 ## Done
+- **0.5 (2026-12-12), brief 003, done by Claude:**
+  - Versions: Gradle 9.8.1, AGP 9.5.3 (built-in Kotlin), Kotlin 2.4.21, KSP 2.3.15, Hilt 2.61, Room 2.8.5, kotlinx-serialization 1.13.0.
+  - KAPT is removed, along with the 2.1.21 force pins, the KAPT debug flags and jvmargs, and the `printArtifactPaths` task.
+  - Kotlin 2.5.0 failed first (BUG-005).
+  - Verified: assemble BUILD SUCCESSFUL in 23m 5s (`build-20261212-144726.log:160`); unit tests BUILD SUCCESSFUL, 2/2 (`build-20261212-151106.log:65`).
+  - The wrapper was regenerated, and `gradlew.bat` now exits 0 (BUG-002 closed).
+  - Open: on-device smoke test (user). Warnings left for later: the Java 8 source/target values are "obsolete", `android.enableJetifier` is deprecated, and `ZenDatabase.kt:61` still uses `fallbackToDestructiveMigration` (Phase 2.1).
 - **BUG-003 decision (2026-12-12):** option a. Codex doesn't run Gradle; Claude builds and tests. Deleted the 3.85 GB sandbox Gradle home. Also fixed BUG-004: mojibake from PowerShell read-modify-write in AGENTS.md and BUGLOG.md.
 - **0.4 (2026-12-12), repo hygiene:** applied the user-approved list.
   - Deleted 50 untracked root dumps, `classes.jar`, the Gradle zip, `temp_jar/`, `org/`, `values/` and KaptRescue's build dirs (326 MB freed).

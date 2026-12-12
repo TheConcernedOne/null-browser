@@ -95,7 +95,7 @@ Each task is one Codex implementation brief unless marked **[Claude]**. A phase 
   - Delete the user's `.bak`, `.diff` and `_fixed.kt` files. Before that, skim `ImportProfileActivity_fixed.kt` for anything worth keeping.
 
 ### Phase 0b: toolchain
-- **0.5 (`tasks/003-toolchain-agp9-ksp.md`)** Upgrade the Gradle wrapper to 9.x, AGP to 9.x and Kotlin/KSP to a matching pair, handling AGP 9's built-in Kotlin. Build must stay green.
+- **0.5 DONE 2026-12-12 (`tasks/003-toolchain-agp9-ksp.md`; Kotlin 2.4.21, see BUG-005)** Upgrade the Gradle wrapper to 9.x, AGP to 9.x and Kotlin/KSP to a matching pair, handling AGP 9's built-in Kotlin. Build must stay green.
   - Also migrate Room and Hilt from KAPT to KSP and remove KAPT (reuse `tasks/001-ksp-migration.md`).
   - Regenerate the wrapper scripts, which fixes `gradlew.bat` always exiting 1 (BUG-002).
   - If the combined step proves too big for one brief, split it as 0.5a (KSP on the current toolchain) and 0.5b (AGP/Gradle).

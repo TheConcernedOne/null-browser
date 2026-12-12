@@ -1,6 +1,6 @@
 # Task: Toolchain upgrade (AGP 9.5 / Gradle 9.8 / Kotlin 2.5) and KAPT to KSP (roadmap 0.5)
 
-> Status: DRAFT, not run. Needs user approval (it changes versions and plugins; AGENTS.md rule 3).
+> Status: DONE 2026-12-12. Done by Claude, not Codex (the user's Codex quota was at 3%). Kotlin is 2.4.21, not 2.5.0 (BUG-005, user approved); every other version is as in the table.
 > Supersedes `001-ksp-migration.md`, which was folded in here.
 
 ## Goal
