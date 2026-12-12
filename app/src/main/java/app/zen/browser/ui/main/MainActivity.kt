@@ -540,18 +540,16 @@ fun DraggableTabItem(
                     imageVector = Icons.Default.DragIndicator,
                     contentDescription = "Drag to reorder",
                     tint = contentColor.copy(alpha = 0.5f),
-                    modifier = Modifier.size(20.dp).dragAndDropSource {
-                        detectTapGestures(onLongPress = {
-                            val source = DragState(tab.id, index, isPinned)
-                            dragState.value = source
-                            startTransfer(
-                                DragAndDropTransferData(
-                                    clipData = ClipData.newPlainText("tab", tab.id),
-                                    localState = source
-                                )
-                            )
-                        })
-                    }
+                    // Compose 1.13: the transferData overload starts the drag on long press,
+                    // replacing the removed DragAndDropSourceScope.startTransfer block (brief 005).
+                    modifier = Modifier.size(20.dp).dragAndDropSource(transferData = { _ ->
+                        val source = DragState(tab.id, index, isPinned)
+                        dragState.value = source
+                        DragAndDropTransferData(
+                            clipData = ClipData.newPlainText("tab", tab.id),
+                            localState = source
+                        )
+                    })
                 )
 
                 // Favicon

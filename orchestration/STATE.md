@@ -3,7 +3,7 @@
 _Owner: Claude Code (orchestrator). Update at the end of every task._
 
 ## Current goal
-**v0.1: personal daily driver** (see `orchestration/MVP.md`). Current phase: **Phase 0b** (0.5 done; 0.6 done; 0.6b next).
+**v0.1: personal daily driver** (see `orchestration/MVP.md`). Current phase: **Phase 0b** (0.5 done; 0.6 and 0.6b done; Phase 0b complete, Phase 1 next).
 
 ## In flight
 | Task | Owner | Files locked | Status |
@@ -11,9 +11,16 @@ _Owner: Claude Code (orchestrator). Update at the end of every task._
 | — | — | — | — |
 
 ## Next steps
-1. 0.6b: Compose BOM 2026.12.00. Its compileSdk 37.1 requirement is already met (we are on 37.2, BUG-006), so the work is only the BOM bump and the material3 1.5 / Compose 1.13 source breaks.
+1. Phase 1, starting with 1.1 (address-bar search fallback and search-engine pref, F1). Write brief 006 from `TEMPLATE.md`; check the Codex quota first.
 
 ## Done
+- **0.6b (2026-12-12), brief 005, done by Claude:**
+  - Compose BOM 2024.08.00 → 2026.12.00 (Compose 1.13.1, material3 1.5.0).
+  - Java/JVM target 1.8 → **17**, user approved; Compose 1.13 needs JVM 11+.
+  - The drag-source API is migrated at `MainActivity.kt:543`.
+  - Verified: assemble `build-20261212-165435.log:75`; unit tests 2/2 `build-20261212-170322.log:58`.
+  - New deprecation: `ListItem(headlineContent=...)` (MainActivity, SettingsActivity).
+  - On-device smoke test passed (user, 2026-12-12): cold start, example.com, Settings and tab drag. APK installed via `adb install -r` at 17:18:22. 0.6b is fully accepted.
 - **0.6 (2026-12-12), brief 004, done by Claude:**
   - compileSdk **37.2** (`release(37) { minorApiLevel = 2 }`, BUG-006), targetSdk 37, GeckoView 162.0.20261204170453, Robolectric 4.18.1.
   - AAR checks re-enabled. Removed `suppressUnsupportedCompileSdk`, Jetifier, `mavenLocal()`, the dead zen-browser repo and two duplicate maven.mozilla.org entries.

@@ -100,7 +100,7 @@ Each task is one Codex implementation brief unless marked **[Claude]**. A phase 
   - Regenerate the wrapper scripts, which fixes `gradlew.bat` always exiting 1 (BUG-002).
   - If the combined step proves too big for one brief, split it as 0.5a (KSP on the current toolchain) and 0.5b (AGP/Gradle).
 - **0.6 DONE 2026-12-12, smoke steps 1–2 passed (`tasks/004-sdk37-geckoview162.md`, done by Claude; compileSdk 37.2, BUG-006)** Bump Robolectric to 4.18.1 (needed for SDK 37). Set compileSdk/targetSdk to 37, re-enable `check*AarMetadata`, and remove the obsolete suppress flags, Jetifier, `mavenLocal()` and the duplicate or dead repos. Bump GeckoView to 162.0.20261204170453. Build must stay green.
-- **0.6b** Compose BOM 2026.12.00. The compileSdk 37.1 requirement is already met by 0.6's 37.2; fix the material3 1.5 compile breaks. Split out of 0.6 (user decision, 2026-12-12).
+- **0.6b DONE 2026-12-12, smoke passed (`tasks/005-compose-bom-2026-12.md`; also Java 17, user approved)** Compose BOM 2026.12.00. The compileSdk 37.1 requirement is already met by 0.6's 37.2; fix the material3 1.5 compile breaks. Split out of 0.6 (user decision, 2026-12-12).
 
 ### Phase 1: basics
 - **1.1** Address-bar search fallback and the search-engine pref (F1).

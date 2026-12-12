@@ -1,5 +1,7 @@
 # Decisions (newest first)
 
+- **2026-12-12: Java/JVM target 1.8 → 17 in 0.6b** (user approved). This reverses brief 004's D3. Compose BOM 2026.12.00 (Compose 1.13) is built for JVM 11, so a 1.8 target fails with `INLINE_FROM_HIGHER_PLATFORM`. 17 was chosen over 11 because it also clears JDK 21's "obsolete" warning.
+
 - **2026-12-12: Brief 004 (roadmap 0.6) approved, with three scope decisions** (user). Claude does it, since the Codex quota is still low.
   - The Compose BOM is deferred to 0.6b: BOM 2026.12.00's ui/foundation 1.13.1 need compileSdk 37.1, which isn't installed, and it would bring material3 1.5 source breaks into the SDK/engine bump.
   - `android.enableJetifier` is removed in 0.6.
