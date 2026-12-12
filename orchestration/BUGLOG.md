@@ -42,3 +42,19 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: `verify-build.ps1` now runs `cd /d "<root>" && "<root>\gradlew.bat"`. It takes pass/fail from Gradle's `BUILD SUCCESSFUL|FAILED` line and prints a note when it overrides the raw exit code. `gradlew.bat` itself is NOT changed: it is the user's file, and the plan is to regenerate the wrapper with `gradle wrapper` in roadmap 0.5.
 - tried and failed: adding only `cd /d` (still "not recognized", because of the env var).
 - tags: tooling, windows, gradle-wrapper
+
+## BUG-003: Codex write runs time out on Gradle (sandbox has a cold cache, and approvals are rejected)
+- first seen / last seen: 2026-12-12 / 2026-12-12   (occurrences: 1)
+- symptom: `codex-task: timed out after 30 min`, with `result.json` empty. stderr shows 6× `exec_command failed: CreateProcess { message: "Rejected(\"approval request failed\")" }`.
+- where: run `orchestration/runs/20261212-123033-unit-test-scaffold` (brief 002), during its own `verify-build.ps1` call.
+- root cause (confirmed from the trace and env):
+  - (1) `GRADLE_USER_HOME=D:\.gradle` lies outside the workspace, so the workspace-write sandbox can't write there. Codex pointed Gradle at a fresh `D:\Zen-android\.gradle\zen-android-verify-356a14cf82` (3.85 GB), with `GRADLE_RO_DEP_CACHE=D:\.gradle\caches`. The cold build (transforms, Robolectric android-all, Kotlin daemon) didn't finish within 30 min.
+  - (2) The thread's approval policy asks a human. `codex exec` is non-interactive, so any command that needs escalation is rejected outright.
+- fix: open (process). For 002, the orchestrator ran the validation itself with the warm cache: `testGeckoviewDebugUnitTest` gave BUILD SUCCESSFUL (2/2 tests); assemble gave BUILD SUCCESSFUL. Options for future briefs:
+  - (a) Codex runs only fast compile tasks, and the orchestrator runs the full build/tests.
+  - (b) The wrapper raises the timeout.
+  - (c) Keep a persistent workspace-local Gradle home for Codex (warm after the first run, ~4 GB).
+
+  This needs a user decision. Do NOT pass danger/bypass flags.
+- tried and failed: nothing yet.
+- tags: codex, sandbox, gradle, tooling

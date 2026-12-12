@@ -1,4 +1,4 @@
-# Orchestration state
+﻿# Orchestration state
 
 _Owner: Claude Code (orchestrator). Update at the end of every task._
 
@@ -8,14 +8,15 @@ _Owner: Claude Code (orchestrator). Update at the end of every task._
 ## In flight
 | Task | Owner | Files locked | Status |
 |------|-------|--------------|--------|
-| 002-unit-test-scaffold (roadmap 0.3) | Codex (not started) | `app/build.gradle.kts`, `app/src/test/**` | Brief drafted; **awaiting user approval** |
+| 0.4 repo hygiene | Claude | repo root, `KaptRescue/`, `compiler-plugins/`, `*.bak` in `app/src/main` | Approved; in progress |
 
 ## Next steps
-1. Once the user approves, run `tasks/002-unit-test-scaffold.md` via the `codex-delegate` skill (`-Sandbox workspace-write`). Then review the diff, verify and commit.
-2. 0.4: repo hygiene. Present the exact delete/archive list to the user first.
+1. 0.4: repo hygiene. **List APPROVED by the user 2026-12-12** (groups A–D as presented in chat). Apply it after 002 is committed, as its own commit. Archive `ImportProfileActivity_fixed.kt` (don't delete it), and update the report paths cited in BUGLOG.
+2. User decision on BUG-003: how Codex write runs should handle Gradle (options a/b/c in BUGLOG). Settle it before the 0.5 brief, which is build-heavy.
 3. Phase 0b: write the 0.5 brief (AGP 9 + Gradle 9 + KSP; reuse 001).
 
 ## Done
+- **0.3 (2026-12-12), brief 002:** Codex wrote `app/src/test/java/app/zen/browser/db/TabDaoTest.kt` (Robolectric + in-memory Room, 2 tests) and added 4 approved testImplementation deps plus `testOptions` to `app/build.gradle.kts`. The Codex run TIMED OUT at 30 min without a result (BUG-003). The orchestrator reviewed the diff (scope OK) and verified it: `testGeckoviewDebugUnitTest` BUILD SUCCESSFUL, TabDaoTest 2/2 passed (`build-20261212-130207.log:51`); assemble BUILD SUCCESSFUL (`build-20261212-130800.log:52`).
 - **0.1 (2026-12-12):** KAPT and assemble are both green on the current pins (BUG-001 is stale and now marked fixed). Debug APK: `app/build/outputs/apk/geckoview/debug/app-geckoview-debug.apk`, 563 MB, which likely includes every GeckoView ABI (inference). Also fixed BUG-002 in `verify-build.ps1`: cmd cwd / `NoDefaultCurrentDirectoryInExePath`, and `gradlew.bat` always exiting 1.
 
 ## Notes

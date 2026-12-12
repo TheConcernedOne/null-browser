@@ -1,6 +1,6 @@
-# Task: Unit-test scaffold and first Room DAO test (roadmap 0.3)
+﻿# Task: Unit-test scaffold and first Room DAO test (roadmap 0.3)
 
-> Status: DRAFT, not run. Needs user approval.
+> Status: APPROVED 2026-12-12 by the user, including the four testImplementation libraries listed under Constraints.
 
 ## Goal
 The project has zero tests. `app/src/test` and `app/src/androidTest` don't exist (scouted 2026-12-12). The MVP quality gate (`orchestration/MVP.md`, "Technical decisions") needs `:app:testGeckoviewDebugUnitTest` green on every task. Phase 2 (workspaces, Room migrations) will lean on DAO tests. Add a minimal JVM unit-test setup and one real test of `TabDao` workspace filtering against an in-memory Room database.

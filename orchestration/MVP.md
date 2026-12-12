@@ -87,7 +87,7 @@ Each task is one Codex implementation brief unless marked **[Claude]**. A phase 
 ### Phase 0a: green build
 - **0.1 [Claude] DONE 2026-12-12.** KAPT and `assembleGeckoviewDebug` are already green on Room 2.7.2 / Hilt 2.55, so BUG-001 was stale. Fixed the wrapper (BUG-002). The Phase 0a "green build" goal is met; 0.2 becomes tech debt rather than a blocker.
 - **0.2 FOLDED into 0.5** (user decision, 2026-12-12). The KSP migration rides along with the AGP 9 upgrade; `tasks/001-ksp-migration.md` is kept as input for that brief.
-- **0.3 (`tasks/002-unit-test-scaffold.md`)** Add a unit-test scaffold (JUnit4, kotlinx-coroutines-test; Robolectric/Room-testing only if needed) and one sample DAO or ViewModel test. `testGeckoviewDebugUnitTest` must be green.
+- **0.3 DONE 2026-12-12 (`tasks/002-unit-test-scaffold.md`)** Add a unit-test scaffold (JUnit4, kotlinx-coroutines-test; Robolectric/Room-testing only if needed) and one sample DAO or ViewModel test. `testGeckoviewDebugUnitTest` must be green.
 - **0.4 [Claude]** Repo hygiene. The user approves the exact list first.
   - Delete the untracked dumps, `temp_jar/`, `org/`, `classes.jar` and the Gradle zip.
   - Move the reports to `docs/archive/kapt-investigation/`.

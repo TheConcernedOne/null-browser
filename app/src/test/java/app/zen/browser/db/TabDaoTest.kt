@@ -1,0 +1,63 @@
+package app.zen.browser.db
+
+import android.app.Application
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import app.zen.browser.model.Tab
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
+class TabDaoTest {
+    private lateinit var database: ZenDatabase
+    private lateinit var dao: TabDao
+
+    @Before
+    fun openDatabase() {
+        database = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(),
+            ZenDatabase::class.java,
+        ).allowMainThreadQueries().build()
+        dao = database.tabDao()
+    }
+
+    @After
+    fun closeDatabase() {
+        database.close()
+    }
+
+    @Test
+    fun getTabsByWorkspace_filtersAndOrdersBySortOrderThenMostRecentAccess() = runTest {
+        val later = Tab(id = "a3", workspaceId = "A", sortOrder = 2, lastAccessed = 300L)
+        val older = Tab(id = "a1", workspaceId = "A", sortOrder = 1, lastAccessed = 100L)
+        val newer = Tab(id = "a2", workspaceId = "A", sortOrder = 1, lastAccessed = 200L)
+        dao.insertTab(later)
+        dao.insertTab(Tab(id = "b1", workspaceId = "B"))
+        dao.insertTab(older)
+        dao.insertTab(newer)
+
+        assertEquals(listOf(newer, older, later), dao.getTabsByWorkspace("A").first())
+    }
+
+    @Test
+    fun deleteTabsByWorkspace_removesOnlyTabsInThatWorkspace() = runTest {
+        val otherTab = Tab(id = "b1", workspaceId = "B")
+        dao.insertTab(Tab(id = "a1", workspaceId = "A"))
+        dao.insertTab(otherTab)
+        dao.insertTab(Tab(id = "a2", workspaceId = "A"))
+
+        val deleted = dao.deleteTabsByWorkspace("A")
+
+        assertEquals(2, deleted)
+        assertEquals(emptyList<Tab>(), dao.getTabsByWorkspace("A").first())
+        assertEquals(listOf(otherTab), dao.getTabsByWorkspace("B").first())
+    }
+}
