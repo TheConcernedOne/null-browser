@@ -11,7 +11,7 @@ _Owner: Claude Code (orchestrator). Update at the end of every task._
 | — | — | — | — |
 
 ## Next steps
-1. Phase 1, starting with 1.1 (address-bar search fallback and search-engine pref, F1). Write brief 006 from `TEMPLATE.md`; check the Codex quota first.
+1. Approve and run brief `tasks/006-search-fallback.md` (roadmap 1.1, F1) through Codex (`-Sandbox workspace-write`) once the user's quota has reset (it was due to reset at about 17:35 on 2026-12-12). Codex owns the six files listed in the brief. The orchestrator builds, tests, reviews `git diff` and installs via adb for the phone checks.
 
 ## Done
 - **0.6b (2026-12-12), brief 005, done by Claude:**

@@ -103,7 +103,7 @@ Each task is one Codex implementation brief unless marked **[Claude]**. A phase 
 - **0.6b DONE 2026-12-12, smoke passed (`tasks/005-compose-bom-2026-12.md`; also Java 17, user approved)** Compose BOM 2026.12.00. The compileSdk 37.1 requirement is already met by 0.6's 37.2; fix the material3 1.5 compile breaks. Split out of 0.6 (user decision, 2026-12-12).
 
 ### Phase 1: basics
-- **1.1** Address-bar search fallback and the search-engine pref (F1).
+- **1.1 BRIEF DRAFTED 2026-12-12 (`tasks/006-search-fallback.md`, for Codex)** Address-bar search fallback and the search-engine pref (F1). Custom templates must be `https://` and contain `%s` (user decision).
 - **1.2** System back via `BackHandler` and always-visible back/forward (F1).
 - **1.3** Dev flag that hides stub screens and dead prefs (F7).
 - **1.4** Material 3 theme with light/dark and dynamic color (F8).
