@@ -83,6 +83,9 @@ class ZenGeckoSession(
 
     /** Android killed the content process while this tab was hidden; it is restored when shown. */
     private var killedInBackground = false
+
+    /** Set while [recover] reopens the session, until the restored page reports its location. */
+    private var restoring = false
         private set
 
     init {
@@ -125,6 +128,11 @@ class ZenGeckoSession(
                 hasUserGesture: Boolean,
             ) {
                 Log.d(tag, "onLocationChange url=${url?.take(80)}")
+                // A reopened session passes through about:blank before its restored page; keep showing the old URL.
+                if (restoring) {
+                    if (url == null || url == "about:blank") return
+                    restoring = false
+                }
                 // Our error page is a data: URI; keep reporting the URL that failed so the address bar stays meaningful.
                 val isErrorPage = url != null && url.startsWith(ERROR_PAGE_PREFIX)
                 val shown = if (isErrorPage) failedUrl ?: url else url
@@ -291,6 +299,7 @@ class ZenGeckoSession(
         val state = sessionState
         val url = currentUrl
         reopen()
+        restoring = state != null || url != null
         when {
             state != null -> session.restoreState(state)
             url != null -> loadUrl(url)
