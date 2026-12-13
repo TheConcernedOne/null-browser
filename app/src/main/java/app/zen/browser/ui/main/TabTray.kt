@@ -61,7 +61,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -554,7 +555,9 @@ private fun TrayItem(
 ) {
     val haptics = LocalHapticFeedback.current
     val dragging = drag.id == tab.id
-    val swipe = rememberSwipeToDismissBoxState()
+    // Plain remember, not the saveable default: the grid keeps saved state per tab id, so a tab brought back
+    // by Undo would otherwise return already swiped away and close itself again.
+    val swipe = remember(tab.id) { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, positionalThreshold = { it * 0.4f }) }
 
     val gestures = Modifier.pointerInput(tab.id) {
         awaitEachGesture {
