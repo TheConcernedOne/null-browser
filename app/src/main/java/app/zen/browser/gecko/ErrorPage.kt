@@ -4,8 +4,13 @@ import java.net.URLEncoder
 
 /** Why a page failed to load, in terms a person can act on. */
 enum class LoadFailure(val title: String, val hint: String) {
-    NETWORK("Can't reach this site", "Check your connection, then try again."),
+    OFFLINE("You're offline", "Connect to Wi-Fi or mobile data, then try again."),
+    NETWORK("Can't reach this site", "The site didn't respond. Check the address or try again in a moment."),
     SECURITY("Connection isn't secure", "A private connection to this site couldn't be established."),
+    HTTPS_ONLY(
+        "No secure version of this site",
+        "HTTPS-Only mode is on, and this site doesn't support HTTPS. You can turn the mode off in Settings, Privacy and security."
+    ),
     ADDRESS("That address doesn't look right", "Check the address for typos."),
     GENERIC("Can't open this page", "Something went wrong while loading it. Try again in a moment.")
 }
@@ -37,12 +42,12 @@ fun errorPageHtml(failedUrl: String?, failure: LoadFailure): String {
 <title>${failure.title.escapeHtml()}</title>
 <style>
 :root{color-scheme:light dark}
-body{font-family:sans-serif;margin:0;padding:48px 24px;background:#fbfaf9;color:#1c1b1f}
+body{font-family:sans-serif;margin:0;padding:48px 24px;background:#fbf8fd;color:#1b1b21}
 h1{font-size:1.4em;margin:0 0 12px}
 p{line-height:1.5;margin:0 0 12px}
-.url{color:#49454f;word-break:break-all;font-size:.9em}
-a{display:inline-block;margin-top:20px;padding:12px 24px;border-radius:24px;background:#6750a4;color:#fff;text-decoration:none;font-weight:600}
-@media (prefers-color-scheme:dark){body{background:#1c1b1f;color:#e6e1e5}.url{color:#cac4d0}a{background:#d0bcff;color:#381e72}}
+.url{color:#46464f;word-break:break-all;font-size:.9em}
+a{display:inline-block;margin-top:20px;padding:12px 24px;border-radius:24px;background:#4a56b5;color:#fff;text-decoration:none;font-weight:600}
+@media (prefers-color-scheme:dark){body{background:#131318;color:#e4e1e9}.url{color:#c7c5d0}a{background:#bcc2ff;color:#1c2683}}
 </style></head><body>
 <h1>${failure.title.escapeHtml()}</h1>
 <p>${failure.hint.escapeHtml()}</p>

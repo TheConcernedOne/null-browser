@@ -57,6 +57,8 @@ android {
             isMinifyEnabled = false
             isShrinkResources = false
             signingConfig = signingConfigs.getByName("debug")
+            // The daily-driver phone is arm64-v8a. Shipping every GeckoView ABI made the debug APK ~730 MB.
+            ndk { abiFilters += "arm64-v8a" }
         }
         release {
             isMinifyEnabled = true

@@ -23,4 +23,7 @@ interface PreferencesRepository {
      * @param value The new value
      */
     suspend fun <T> update(key: String, value: T)
+
+    /** Reads the current value once (for start-up configuration that must not wait for an observer). */
+    suspend fun <T> get(key: String, defaultValue: T): T
 }

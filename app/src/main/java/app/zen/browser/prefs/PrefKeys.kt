@@ -1,0 +1,45 @@
+package app.zen.browser.prefs
+
+/**
+ * Preference keys that the app actually reads. Every setting shown in Settings must be listed here and have
+ * a consumer; keys from the old desktop-mirroring list (PreferenceKeys.java) that nothing reads are not exposed.
+ */
+object PrefKeys {
+    // General
+    const val SEARCH_ENGINE = "zen.general.search_engine"
+    const val SEARCH_CUSTOM_TEMPLATE = "zen.general.search_custom_template"
+
+    // Appearance
+    /** "system" | "light" | "dark" */
+    const val THEME = "zen.general.theme"
+    /** "zen" | "dynamic" (Android 12+ wallpaper colours) */
+    const val PALETTE = "zen.appearance.palette"
+    /** "bottom" | "top" */
+    const val TOOLBAR_POSITION = "zen.appearance.toolbar_position"
+
+    // Tabs and workspaces
+    /** "select_previous" | "select_next" */
+    const val CLOSE_TAB_BEHAVIOR = "zen.tabs.close_behavior"
+    const val ACTIVE_WORKSPACE = "zen.workspaces.active"
+    /** Persistent sidebar on wide screens. */
+    const val VERTICAL_TABS = "zen.general.vertical_tabs"
+
+    // Privacy and security (applied to the GeckoRuntime by EngineSettings)
+    /** "standard" | "strict" */
+    const val TRACKING_PROTECTION = "zen.privacy.tracking_protection"
+    /** "isolate" (total cookie protection) | "block_third_party" | "allow_all" */
+    const val COOKIE_POLICY = "zen.privacy.cookie_policy"
+    const val HTTPS_ONLY = "zen.privacy.https_only_mode"
+    const val GLOBAL_PRIVACY_CONTROL = "zen.privacy.gpc"
+
+    // Accessibility (applied by EngineSettings)
+    /** Web content text scale in percent; ignored while FONT_FOLLOW_SYSTEM is on. */
+    const val FONT_SCALE_PERCENT = "zen.a11y.font_scale_percent"
+    const val FONT_FOLLOW_SYSTEM = "zen.a11y.font_follow_system"
+    const val FORCE_ZOOM = "zen.a11y.force_zoom"
+    /** App animations; the system "Remove animations" setting also turns them off. */
+    const val REDUCE_MOTION = "zen.a11y.reduce_motion"
+
+    // Advanced
+    const val REMOTE_DEBUGGING = "zen.developer.remote_debugging"
+}

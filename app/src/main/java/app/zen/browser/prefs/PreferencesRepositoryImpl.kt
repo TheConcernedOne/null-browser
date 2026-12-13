@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.asLiveData
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.zenPreferences by preferencesDataStore(name = "zen_preferences")
@@ -30,6 +31,9 @@ class PreferencesRepositoryImpl(context: Context) : PreferencesRepository {
         val preference = typedKey(key, value)
         dataStore.edit { it[preference] = value }
     }
+
+    override suspend fun <T> get(key: String, defaultValue: T): T =
+        dataStore.data.first()[typedKey(key, defaultValue)] ?: defaultValue
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> typedKey(name: String, value: T): Preferences.Key<T> {

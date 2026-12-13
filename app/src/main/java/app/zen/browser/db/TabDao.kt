@@ -68,6 +68,9 @@ interface TabDao {
     @Query("UPDATE tabs SET faviconUrl = :faviconUrl WHERE id = :id")
     suspend fun setTabFavicon(id: String, faviconUrl: String?): Int
 
+    @Query("UPDATE tabs SET isPinned = :pinned WHERE id = :id")
+    suspend fun setTabPinned(id: String, pinned: Boolean): Int
+
     @Query("UPDATE tabs SET isLoading = :loading WHERE id = :id")
     suspend fun setTabLoading(id: String, loading: Boolean): Int
 
@@ -149,6 +152,9 @@ interface WorkspaceDao {
 
     @Query("DELETE FROM workspaces WHERE id = :id")
     suspend fun deleteWorkspace(id: String): Int
+
+    @Query("UPDATE workspaces SET name = :name, icon = :icon WHERE id = :id")
+    suspend fun renameWorkspace(id: String, name: String, icon: String?): Int
 
     @Query("SELECT * FROM workspaces WHERE id = :id")
     fun getWorkspace(id: String): Flow<Workspace?>

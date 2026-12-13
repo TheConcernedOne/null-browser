@@ -5,9 +5,11 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import app.zen.browser.prefs.PreferencesRepositoryImpl
 import dagger.hilt.android.HiltAndroidApp
-import org.mozilla.geckoview.ContentBlocking
+import app.zen.browser.gecko.EngineConfig
+import app.zen.browser.gecko.EngineSettings
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.runBlocking
 import org.mozilla.geckoview.GeckoRuntime
-import org.mozilla.geckoview.GeckoRuntimeSettings
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -23,17 +25,12 @@ class ZenBrowserApp : Application(), Configuration.Provider {
 
     // Start Gecko on the first browser session. Its child service processes also run Application.onCreate().
     internal val geckoRuntime: GeckoRuntime by lazy {
-        val contentBlocking = ContentBlocking.Settings.Builder()
-            .antiTracking(ContentBlocking.AntiTracking.STRICT)
-            .enhancedTrackingProtectionLevel(ContentBlocking.EtpLevel.STRICT)
-            .cookieBehavior(ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY)
-            .cookieBehaviorPrivateMode(ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY)
-            .build()
-        val settings = GeckoRuntimeSettings.Builder()
-            .contentBlocking(contentBlocking)
-            .preferredColorScheme(GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM)
-            .build()
-        GeckoRuntime.create(this, settings)
+        // Privacy settings must be in force before the first page loads, so read them once up front
+        // (a small local DataStore file) instead of waiting for an observer.
+        val config = runBlocking { EngineConfig.load(preferencesRepository) }
+        GeckoRuntime.create(this, config.runtimeSettings()).also { runtime ->
+            EngineSettings.observe(runtime, preferencesRepository, MainScope())
+        }
     }
 
     override fun onCreate() {

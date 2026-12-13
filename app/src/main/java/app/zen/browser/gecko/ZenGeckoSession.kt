@@ -2,37 +2,52 @@ package app.zen.browser.gecko
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.util.Log
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleObserver
-import androidx.lifecycle.OnLifecycleEvent
 import app.zen.browser.ZenBrowserApp
 import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.NavigationDelegate.LoadRequest
 import org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission
+import org.mozilla.geckoview.GeckoSession.ProgressDelegate.SecurityInformation
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
-import org.mozilla.geckoview.StorageController.ClearFlags
-import org.mozilla.geckoview.WebExtension
-import org.mozilla.geckoview.WebExtensionController
 import org.mozilla.geckoview.WebRequestError
 import org.mozilla.geckoview.WebResponse
 import java.io.IOException
 import java.lang.ref.WeakReference
 
+/** What the address bar may claim about the current page, taken from Gecko's own security state. */
+data class SiteSecurity(
+    val isSecure: Boolean,
+    val host: String?,
+    /** Certificate issuer organisation, when Gecko provides a certificate. */
+    val issuer: String?,
+    /** Passive or active mixed content was loaded on a secure page. */
+    val mixedContent: Boolean,
+    /** The user accepted a certificate exception for this site. */
+    val isException: Boolean,
+)
+
+/**
+ * One tab's Gecko engine session plus the delegates the UI needs. The UI attaches it to a single shared
+ * [GeckoView] with [attachView]; only the visible session is marked active ([setVisible]).
+ */
 class ZenGeckoSession(
     context: Context,
     private val runtime: GeckoRuntime = (context.applicationContext as ZenBrowserApp).geckoRuntime,
     tabId: String,
     isIncognito: Boolean = false,
     userAgent: String? = null,
-) : LifecycleObserver {
+) {
 
-    private val tag = "ZenGeckoSession[$tabId]"
+    private val tag = "ZenGeckoSession[${tabId.take(8)}]"
+    private val appContext = context.applicationContext
 
     val session = GeckoSession(
         GeckoSessionSettings.Builder()
@@ -49,7 +64,6 @@ class ZenGeckoSession(
     var navigationListener: NavigationListener? = null
     var contentListener: ContentListener? = null
     var downloadListener: DownloadListener? = null
-    var crashListener: CrashListener? = null
 
     private var currentUrl: String? = null
     private var currentTitle: String? = null
@@ -59,13 +73,22 @@ class ZenGeckoSession(
     private var canGoForward = false
     private var sessionState: GeckoSession.SessionState? = null
     private var attachedView: WeakReference<GeckoView>? = null
+    private var trackersBlocked = 0
+
+    /** The content process for this tab crashed or was killed; [recover] brings it back. */
+    var crashed = false
+        private set
 
     init {
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
                 Log.d(tag, "onPageStart url=${url.take(80)}")
                 // Showing our own error page is not a new navigation; keep the failed state.
-                if (!url.startsWith(ERROR_PAGE_PREFIX)) loadAttemptFailed = false
+                if (!url.startsWith(ERROR_PAGE_PREFIX)) {
+                    loadAttemptFailed = false
+                    trackersBlocked = 0
+                    navigationListener?.onTrackersBlocked(0)
+                }
                 navigationListener?.onPageStart(url)
             }
 
@@ -77,6 +100,10 @@ class ZenGeckoSession(
 
             override fun onProgressChange(session: GeckoSession, progress: Int) {
                 progressListener?.onProgress(progress.toFloat())
+            }
+
+            override fun onSecurityChange(session: GeckoSession, securityInfo: SecurityInformation) {
+                navigationListener?.onSecurityChange(securityInfo.toSiteSecurity())
             }
 
             override fun onSessionStateChange(session: GeckoSession, state: GeckoSession.SessionState) {
@@ -104,8 +131,9 @@ class ZenGeckoSession(
                 uri: String?,
                 error: WebRequestError
             ): GeckoResult<String>? {
-                val failure = when (error.category) {
-                    WebRequestError.ERROR_CATEGORY_NETWORK, WebRequestError.ERROR_CATEGORY_PROXY -> LoadFailure.NETWORK
+                val failure = if (error.code == WebRequestError.ERROR_HTTPS_ONLY) LoadFailure.HTTPS_ONLY else when (error.category) {
+                    WebRequestError.ERROR_CATEGORY_NETWORK, WebRequestError.ERROR_CATEGORY_PROXY ->
+                        if (isOnline()) LoadFailure.NETWORK else LoadFailure.OFFLINE
                     WebRequestError.ERROR_CATEGORY_SECURITY -> LoadFailure.SECURITY
                     WebRequestError.ERROR_CATEGORY_URI -> LoadFailure.ADDRESS
                     else -> LoadFailure.GENERIC
@@ -114,11 +142,11 @@ class ZenGeckoSession(
                 failedUrl = uri
                 loadAttemptFailed = true
                 navigationListener?.onLoadFailed(true)
+                // The security error page has no "proceed anyway" path: certificate checks are never bypassed.
                 return GeckoResult.fromValue(errorPageDataUri(uri, failure))
             }
 
             override fun onLoadRequest(session: GeckoSession, request: LoadRequest): GeckoResult<AllowOrDeny>? {
-                Log.d(tag, "onLoadRequest uri=${request.uri} target=${request.target} redirect=${request.isRedirect}")
                 return if (isLocalFile(request.uri) || navigationListener?.onLoadRequest(request) == true) {
                     GeckoResult.deny()
                 } else {
@@ -131,13 +159,11 @@ class ZenGeckoSession(
             }
 
             override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
-                Log.d(tag, "onCanGoBack $canGoBack")
                 this@ZenGeckoSession.canGoBack = canGoBack
                 navigationListener?.onHistoryChange(canGoBack, canGoForward)
             }
 
             override fun onCanGoForward(session: GeckoSession, canGoForward: Boolean) {
-                Log.d(tag, "onCanGoForward $canGoForward")
                 this@ZenGeckoSession.canGoForward = canGoForward
                 navigationListener?.onHistoryChange(canGoBack, canGoForward)
             }
@@ -151,6 +177,10 @@ class ZenGeckoSession(
 
             override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
                 contentListener?.onFullscreenChange(fullScreen)
+            }
+
+            override fun onFirstContentfulPaint(session: GeckoSession) {
+                navigationListener?.onFirstContentfulPaint()
             }
 
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
@@ -167,13 +197,22 @@ class ZenGeckoSession(
             }
 
             override fun onCrash(session: GeckoSession) {
+                // Gecko closes the session after a content crash; recover() reopens it.
                 Log.w(tag, "onCrash")
-                crashListener?.onCrash()
+                markCrashed()
             }
 
             override fun onKill(session: GeckoSession) {
+                // The OS reclaimed the content process (usually memory pressure while in the background).
                 Log.w(tag, "onKill (content process killed)")
-                crashListener?.onCrash()
+                markCrashed()
+            }
+        }
+
+        session.contentBlockingDelegate = object : ContentBlocking.Delegate {
+            override fun onContentBlocked(session: GeckoSession, event: ContentBlocking.BlockEvent) {
+                trackersBlocked++
+                navigationListener?.onTrackersBlocked(trackersBlocked)
             }
         }
 
@@ -183,7 +222,9 @@ class ZenGeckoSession(
                 perm: ContentPermission,
             ): GeckoResult<Int>? {
                 contentListener?.onPermissionRequest(perm)
-                return super.onContentPermissionRequest(session, perm)
+                // There is no permission prompt yet, so site permissions (location, notifications, ...) are denied.
+                // Camera/microphone and Android runtime permissions are rejected by GeckoView's default delegate.
+                return GeckoResult.fromValue(ContentPermission.VALUE_DENY)
             }
         }
 
@@ -192,6 +233,7 @@ class ZenGeckoSession(
 
     fun loadUrl(url: String) {
         if (!isLocalFile(url)) {
+            if (crashed) reopen()
             // Gecko reports page start only once the request is under way; on a cold start that is seconds away.
             // Announce the load now so the UI can show activity (and Stop) straight away. onPageStop ends it.
             navigationListener?.onPageStart(url)
@@ -199,18 +241,9 @@ class ZenGeckoSession(
         }
     }
 
-    fun loadUri(uri: Uri) = loadUrl(uri.toString())
-
-    fun goBack() {
-        Log.d(tag, "goBack() canGoBack=$canGoBack", Throwable("goBack caller"))
-        session.goBack()
-    }
-
-    fun goForward() {
-        Log.d(tag, "goForward() canGoForward=$canGoForward")
-        session.goForward()
-    }
-    fun reload() = session.reload()
+    fun goBack() = session.goBack()
+    fun goForward() = session.goForward()
+    fun reload() = if (crashed) recover() else session.reload()
     fun stop() = session.stop()
 
     fun canGoBack(): Boolean = canGoBack
@@ -218,10 +251,18 @@ class ZenGeckoSession(
     fun getTitle(): String? = currentTitle
     fun getUrl(): String? = currentUrl
 
+    /**
+     * Only the tab on screen should render and get CPU priority; hidden tabs are throttled by Gecko.
+     */
+    fun setVisible(visible: Boolean) {
+        session.setActive(visible)
+        session.setPriorityHint(if (visible) GeckoSession.PRIORITY_HIGH else GeckoSession.PRIORITY_DEFAULT)
+    }
+
+    /** Shows this session in [view]. GeckoView releases whichever session it showed before. */
     fun attachView(view: GeckoView) {
-        val previousView = attachedView?.get()
-        if (previousView === view && view.session === session) return
-        previousView?.let(::detachView)
+        if (view.session === session) return
+        attachedView?.get()?.takeIf { it !== view }?.let(::detachView)
         view.setSession(session)
         attachedView = WeakReference(view)
     }
@@ -233,6 +274,29 @@ class ZenGeckoSession(
         if (attachedView?.get() === view) {
             attachedView = null
         }
+    }
+
+    /** Reopens a crashed session and restores its history, or reloads its last URL. */
+    fun recover() {
+        val state = sessionState
+        val url = currentUrl
+        reopen()
+        when {
+            state != null -> session.restoreState(state)
+            url != null -> loadUrl(url)
+        }
+    }
+
+    private fun reopen() {
+        if (!session.isOpen) session.open(runtime)
+        crashed = false
+        navigationListener?.onCrashChange(false)
+    }
+
+    private fun markCrashed() {
+        crashed = true
+        navigationListener?.onPageStop(false)
+        navigationListener?.onCrashChange(true)
     }
 
     fun captureBitmap(callback: (Bitmap?) -> Unit) {
@@ -261,41 +325,10 @@ class ZenGeckoSession(
         } else {
             GeckoSessionSettings.VIEWPORT_MODE_MOBILE
         }
+        session.reload()
     }
 
     fun isDesktopMode(): Boolean = session.settings.userAgentMode == GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
-
-    fun setTrackingProtection(enabled: Boolean) {
-        session.settings.useTrackingProtection = enabled
-    }
-
-    fun clearHistory() = session.purgeHistory()
-    fun clearCache(): GeckoResult<Void> = runtime.storageController.clearData(ClearFlags.ALL_CACHES)
-    fun clearCookies(): GeckoResult<Void> = runtime.storageController.clearData(ClearFlags.COOKIES)
-
-    /** Clears this session's history and the runtime's cache and cookies. */
-    fun clearAllData(): GeckoResult<Void> {
-        clearHistory()
-        return runtime.storageController.clearData(ClearFlags.ALL_CACHES or ClearFlags.COOKIES)
-    }
-
-    fun installExtension(location: String): GeckoResult<WebExtension> {
-        val controller = runtime.webExtensionController
-        if (controller.promptDelegate == null) {
-            return GeckoResult.fromException(IllegalStateException("Extension installation requires a consent prompt"))
-        }
-        return controller.install(location)
-    }
-
-    fun uninstallExtension(extension: WebExtension): GeckoResult<Void> = runtime.webExtensionController.uninstall(extension)
-
-    fun getInstalledExtensions(): GeckoResult<List<WebExtension>> = runtime.webExtensionController.list()
-
-    fun setExtensionEnabled(extension: WebExtension, enabled: Boolean): GeckoResult<WebExtension> {
-        val controller = runtime.webExtensionController
-        val source = WebExtensionController.EnableSource.USER
-        return if (enabled) controller.enable(extension, source) else controller.disable(extension, source)
-    }
 
     /** Returns the latest state delivered by Gecko's progress delegate. */
     fun saveState(): GeckoSession.SessionState? = sessionState
@@ -309,8 +342,11 @@ class ZenGeckoSession(
         }
     }
 
-    @OnLifecycleEvent(Lifecycle.Event.ON_DESTROY)
-    fun onDestroy() = destroy()
+    private fun isOnline(): Boolean {
+        val cm = appContext.getSystemService(ConnectivityManager::class.java) ?: return true
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
 
     private fun isLocalFile(url: String): Boolean {
         val scheme = Uri.parse(url.trim()).scheme
@@ -330,6 +366,10 @@ class ZenGeckoSession(
         fun onHistoryChange(canGoBack: Boolean, canGoForward: Boolean)
         /** The page failed to load (an error page is showing) or a later load cleared that state. */
         fun onLoadFailed(failed: Boolean) {}
+        fun onSecurityChange(security: SiteSecurity) {}
+        fun onTrackersBlocked(count: Int) {}
+        fun onFirstContentfulPaint() {}
+        fun onCrashChange(crashed: Boolean) {}
     }
 
     interface ContentListener {
@@ -340,22 +380,20 @@ class ZenGeckoSession(
     interface DownloadListener {
         fun onDownloadRequest(request: WebResponse)
     }
+}
 
-    interface CrashListener {
-        fun onCrash()
-    }
-
-    companion object {
-        fun create(
-            context: Context,
-            tabId: String,
-            isIncognito: Boolean = false,
-            userAgent: String? = null,
-        ): ZenGeckoSession = ZenGeckoSession(
-            context = context,
-            tabId = tabId,
-            isIncognito = isIncognito,
-            userAgent = userAgent,
-        )
-    }
+private fun SecurityInformation.toSiteSecurity(): SiteSecurity {
+    val issuerOrg = certificate?.issuerX500Principal?.name
+        ?.split(',')
+        ?.map { it.trim() }
+        ?.firstOrNull { it.startsWith("O=") }
+        ?.removePrefix("O=")
+    return SiteSecurity(
+        isSecure = isSecure,
+        host = host,
+        issuer = issuerOrg,
+        mixedContent = mixedModeActive == SecurityInformation.CONTENT_LOADED ||
+            mixedModePassive == SecurityInformation.CONTENT_LOADED,
+        isException = isException,
+    )
 }

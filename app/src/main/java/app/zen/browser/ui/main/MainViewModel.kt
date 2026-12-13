@@ -1,553 +1,511 @@
 package app.zen.browser.ui.main
 
+import android.app.ActivityManager
 import android.app.Application
-import android.graphics.Bitmap
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.LiveData
 import androidx.lifecycle.asFlow
-import kotlinx.coroutines.Job
-import org.mozilla.geckoview.GeckoSession
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import app.zen.browser.db.ZenDatabase
+import app.zen.browser.gecko.ExternalLink
+import app.zen.browser.gecko.LinkTarget
+import app.zen.browser.gecko.SiteSecurity
+import app.zen.browser.gecko.TrackingProtection
 import app.zen.browser.gecko.ZenGeckoSession
-import app.zen.browser.model.SplitViewState
-import app.zen.browser.model.SplitLayout
-import app.zen.browser.model.SplitPane
+import app.zen.browser.gecko.classifyLink
+import app.zen.browser.gecko.externalLinkFor
 import app.zen.browser.model.Tab
-import app.zen.browser.model.TabFolder
 import app.zen.browser.model.Workspace
+import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.WebResponse
+import java.io.IOException
+import javax.inject.Inject
 
+/** Per-tab state that only matters while the app runs (never persisted). */
+data class TabRuntime(
+    /** null while not loading; 0 = started, nothing reported yet. */
+    val progress: Int? = null,
+    val canGoBack: Boolean = false,
+    val canGoForward: Boolean = false,
+    val failed: Boolean = false,
+    val crashed: Boolean = false,
+    val security: SiteSecurity? = null,
+    val trackersBlocked: Int = 0,
+    val desktopMode: Boolean = false,
+) {
+    val isLoading: Boolean get() = progress != null
+}
+
+enum class ToolbarPosition(val pref: String) {
+    BOTTOM("bottom"), TOP("top");
+
+    companion object {
+        fun fromPref(value: String?) = entries.firstOrNull { it.pref == value } ?: BOTTOM
+    }
+}
+
+/** One-off things the screen must show or do. */
+sealed interface BrowserEvent {
+    data class OpenExternal(val link: ExternalLink, val host: String) : BrowserEvent
+    data class Message(val text: String) : BrowserEvent
+    data class TabClosed(val title: String) : BrowserEvent
+    /** A blank tab was opened: put the cursor in the address field. */
+    data object FocusAddress : BrowserEvent
+}
+
+const val NEW_TAB_URL = "about:blank"
+const val DEFAULT_WORKSPACE_ID = "default"
+
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class MainViewModel @Inject constructor(
     application: Application,
-    private val prefsRepository: PreferencesRepository
+    private val prefs: PreferencesRepository,
 ) : AndroidViewModel(application) {
 
     private val db = ZenDatabase.getInstance(application)
+    private val tabDao = db.tabDao()
+    private val workspaceDao = db.workspaceDao()
 
-    // Current state
-    private val _currentWorkspaceId = androidx.lifecycle.MutableLiveData<String>("default")
-    val currentWorkspaceId: LiveData<String> = _currentWorkspaceId
+    private val _currentWorkspaceId = MutableStateFlow(DEFAULT_WORKSPACE_ID)
+    val currentWorkspaceId: StateFlow<String> = _currentWorkspaceId.asStateFlow()
 
-    private val _currentTabId = androidx.lifecycle.MutableLiveData<String?>()
-    val currentTabId: LiveData<String?> = _currentTabId
+    val workspaces: StateFlow<List<Workspace>> = workspaceDao.getAllWorkspaces()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    private val _tabs = androidx.lifecycle.MutableLiveData<List<Tab>>(emptyList())
-    val tabs: LiveData<List<Tab>> = _tabs
+    /** Tabs of the current workspace, in sidebar order. Room is the source of truth. */
+    val tabs: StateFlow<List<Tab>> = _currentWorkspaceId
+        .flatMapLatest { tabDao.getTabsByWorkspace(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    private val _loadProgress = androidx.lifecycle.MutableLiveData<Map<String, Int>>(emptyMap())
-    val loadProgress: LiveData<Map<String, Int>> = _loadProgress
+    private val _currentTabId = MutableStateFlow<String?>(null)
+    val currentTabId: StateFlow<String?> = _currentTabId.asStateFlow()
 
-    /** Tabs currently showing a load-error page (in memory only). */
-    private val _failedTabs = androidx.lifecycle.MutableLiveData<Set<String>>(emptySet())
-    val failedTabs: LiveData<Set<String>> = _failedTabs
+    private val _currentSession = MutableStateFlow<ZenGeckoSession?>(null)
+    /** The engine session on screen; null for a new-tab page that hasn't loaded anything. */
+    val currentSession: StateFlow<ZenGeckoSession?> = _currentSession.asStateFlow()
 
-    private val _folders = androidx.lifecycle.MutableLiveData<List<TabFolder>>(emptyList())
-    val folders: LiveData<List<TabFolder>> = _folders
+    private val runtime = MutableStateFlow<Map<String, TabRuntime>>(emptyMap())
+    val currentRuntime: StateFlow<TabRuntime> = combine(runtime, _currentTabId) { map, id ->
+        id?.let { map[it] } ?: TabRuntime()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, TabRuntime())
 
-    private val _workspaces = androidx.lifecycle.MutableLiveData<List<Workspace>>(emptyList())
-    val workspaces: LiveData<List<Workspace>> = _workspaces
+    private val _fullscreen = MutableStateFlow(false)
+    val fullscreen: StateFlow<Boolean> = _fullscreen.asStateFlow()
 
-    private val _splitViewState = androidx.lifecycle.MutableLiveData<SplitViewState>(SplitViewState())
-    val splitViewState: LiveData<SplitViewState> = _splitViewState
+    private val _events = MutableSharedFlow<BrowserEvent>(extraBufferCapacity = 8)
+    val events: SharedFlow<BrowserEvent> = _events
 
-    private val _isIncognito = androidx.lifecycle.MutableLiveData<Boolean>(false)
-    val isIncognito: LiveData<Boolean> = _isIncognito
+    val searchEngine: StateFlow<String> = prefState(PrefKeys.SEARCH_ENGINE, "duckduckgo")
+    val searchCustomTemplate: StateFlow<String> = prefState(PrefKeys.SEARCH_CUSTOM_TEMPLATE, "")
+    val toolbarPosition: StateFlow<ToolbarPosition> = prefs.observe(PrefKeys.TOOLBAR_POSITION, ToolbarPosition.BOTTOM.pref)
+        .asFlow().map { ToolbarPosition.fromPref(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ToolbarPosition.BOTTOM)
+    /** Persistent sidebar on wide screens. */
+    val verticalTabs: StateFlow<Boolean> = prefState(PrefKeys.VERTICAL_TABS, true)
+    private val closeBehavior: StateFlow<String> = prefState(PrefKeys.CLOSE_TAB_BEHAVIOR, "select_previous")
+    val trackingProtection: StateFlow<TrackingProtection> = prefs.observe(PrefKeys.TRACKING_PROTECTION, TrackingProtection.DEFAULT.pref)
+        .asFlow().map { TrackingProtection.fromPref(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, TrackingProtection.DEFAULT)
 
-    private val _isCompactMode = androidx.lifecycle.MutableLiveData<Boolean>(false)
-    val isCompactMode: LiveData<Boolean> = _isCompactMode
+    // Live engine sessions in least-recently-used order. Hidden tabs beyond the budget are suspended:
+    // their history is kept in savedStates and the session is recreated when the tab is shown again.
+    private val sessions = LinkedHashMap<String, ZenGeckoSession>(16, 0.75f, true)
+    private val savedStates = mutableMapOf<String, GeckoSession.SessionState>()
+    private val maxLiveSessions: Int = run {
+        val am = application.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        if (am.isLowRamDevice) 2 else 5
+    }
 
-    private val _sidebarVisible = androidx.lifecycle.MutableLiveData<Boolean>(true)
-    val sidebarVisible: LiveData<Boolean> = _sidebarVisible
-
-    private val _toolbarVisible = androidx.lifecycle.MutableLiveData<Boolean>(true)
-    val toolbarVisible: LiveData<Boolean> = _toolbarVisible
-
-    val searchEngine: LiveData<String> = prefsRepository.observe("zen.general.search_engine", "duckduckgo")
-    val searchCustomTemplate: LiveData<String> = prefsRepository.observe("zen.general.search_custom_template", "")
-
-    // Tab context menu
-    private val _tabContextMenu = androidx.lifecycle.MutableLiveData<TabContextMenu?>(null)
-    val tabContextMenu: LiveData<TabContextMenu?> = _tabContextMenu
-
-    data class TabContextMenu(
-        val tabId: String,
-        val x: Float,
-        val y: Float
-    )
-
-    // Glance preview
-    private val _glancePreview = androidx.lifecycle.MutableLiveData<GlancePreview?>(null)
-    val glancePreview: LiveData<GlancePreview?> = _glancePreview
-
-    data class GlancePreview(
-        val tabId: String,
-        val bitmap: Bitmap,
-        val title: String,
-        val url: String
-    )
-
-    // GeckoSession per tab
-    private val sessions = mutableMapOf<String, ZenGeckoSession>()
-    private var workspaceJob: Job? = null
+    private var lastClosed: Pair<Tab, GeckoSession.SessionState?>? = null
+    private var autoSelectOnLoad = true
+    /** Restores the saved workspace and tab; anything that creates tabs waits for it. */
+    private val startup: Job
 
     init {
-        loadInitialData()
-        observePrefs()
-    }
-
-    private fun loadInitialData() {
-        loadWorkspaceTabs(_currentWorkspaceId.value ?: "default")
+        startup = viewModelScope.launch {
+            if (workspaceDao.getAllWorkspaces().first().isEmpty()) {
+                // First run, or an install from before workspaces had UI: existing tabs already use "default".
+                workspaceDao.insertWorkspace(
+                    Workspace(id = DEFAULT_WORKSPACE_ID, name = "Personal", icon = "🌿", isDefault = true)
+                )
+            }
+            val saved = prefs.get(PrefKeys.ACTIVE_WORKSPACE, DEFAULT_WORKSPACE_ID)
+            val all = workspaceDao.getAllWorkspaces().first()
+            _currentWorkspaceId.value = all.firstOrNull { it.id == saved }?.id ?: all.firstOrNull()?.id ?: DEFAULT_WORKSPACE_ID
+            selectMostRecentTab()
+        }
         viewModelScope.launch {
-            db.workspaceDao().getAllWorkspaces().collect { workspaces ->
-                _workspaces.value = workspaces
-                if (workspaces.isNotEmpty() && workspaces.none { it.id == _currentWorkspaceId.value }) {
-                    val workspaceId = workspaces.first().id
-                    _currentWorkspaceId.value = workspaceId
-                    loadWorkspaceTabs(workspaceId)
+            // If the selected tab disappears (closed elsewhere, workspace deleted) fall back to another one.
+            tabs.collect { list ->
+                val current = _currentTabId.value
+                if (current != null && list.none { it.id == current } && !autoSelectOnLoad &&
+                    tabDao.getTab(current).first()?.workspaceId != _currentWorkspaceId.value
+                ) {
+                    showTab(list.maxByOrNull { it.lastAccessed })
                 }
             }
         }
     }
 
-    private fun observePrefs() {
-        viewModelScope.launch {
-            prefsRepository.observe("zen.general.compact_mode", false)
-                .asFlow()
-                .distinctUntilChanged()
-                .collect { enabled ->
-                    _isCompactMode.postValue(enabled)
-                    updateCompactModeUI(enabled)
-                }
-        }
+    private fun <T> prefState(key: String, default: T): StateFlow<T> =
+        prefs.observe(key, default).asFlow().stateIn(viewModelScope, SharingStarted.Eagerly, default)
 
-        viewModelScope.launch {
-            prefsRepository.observe("zen.general.vertical_tabs", true)
-                .asFlow()
-                .distinctUntilChanged()
-                .collect { vertical ->
-                    _sidebarVisible.postValue(vertical)
-                }
+    private suspend fun selectMostRecentTab() {
+        val list = tabDao.getTabsByWorkspace(_currentWorkspaceId.value).first()
+        showTab(list.maxByOrNull { it.lastAccessed })
+        autoSelectOnLoad = false
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Tabs
+    // ---------------------------------------------------------------------------------------------------------
+
+    fun currentTab(): Tab? = _currentTabId.value?.let { id -> tabs.value.firstOrNull { it.id == id } }
+
+    /** Loads [url] in the current tab, or in a new one when the new-tab page shows no tab. */
+    fun loadUrl(url: String) {
+        val tab = currentTab()
+        if (tab == null) {
+            createNewTab(url)
+        } else {
+            val session = sessionFor(tab)
+            if (_currentSession.value !== session) {
+                session.setVisible(true)
+                _currentSession.value = session
+            }
+            session.loadUrl(url)
         }
     }
 
-    private fun loadWorkspaceTabs(workspaceId: String) {
-        workspaceJob?.cancel()
-        workspaceJob = viewModelScope.launch {
-            combine(
-                db.tabDao().getTabsByWorkspace(workspaceId),
-                db.folderDao().getAllFolders(workspaceId)
-            ) { tabs, folders -> tabs to folders }.collect { (tabs, folders) ->
-                _tabs.value = tabs
-                _folders.value = folders
-                if (tabs.none { it.id == _currentTabId.value }) {
-                    val active = tabs.firstOrNull { !it.isDiscarded } ?: tabs.firstOrNull()
-                    active?.let(::getOrCreateSession)
-                    _currentTabId.value = active?.id
-                }
+    fun createNewTab(url: String = NEW_TAB_URL, select: Boolean = true) {
+        viewModelScope.launch {
+            startup.join()
+            val workspaceId = _currentWorkspaceId.value
+            val list = tabDao.getTabsByWorkspace(workspaceId).first()
+            val tab = Tab(
+                workspaceId = workspaceId,
+                url = url,
+                title = if (url == NEW_TAB_URL) "New tab" else displayHost(url),
+                sortOrder = (list.maxOfOrNull { it.sortOrder } ?: -1) + 1,
+            )
+            tabDao.insertTab(tab)
+            if (select) {
+                showTab(tab)
+                if (url == NEW_TAB_URL) _events.tryEmit(BrowserEvent.FocusAddress)
             }
         }
-    }
-
-    fun onWorkspaceSelected(workspaceId: String) {
-        _currentWorkspaceId.postValue(workspaceId)
-        loadWorkspaceTabs(workspaceId)
-        viewModelScope.launch {
-            db.workspaceDao().updateLastAccessed(workspaceId, System.currentTimeMillis())
-        }
-    }
-
-    fun createNewTab(url: String = "about:blank", workspaceId: String? = null, isIncognito: Boolean = false): Tab {
-        val targetWorkspace = workspaceId ?: _currentWorkspaceId.value ?: "default"
-        val tab = Tab(
-            workspaceId = targetWorkspace,
-            url = url,
-            isIncognito = isIncognito,
-            sortOrder = getNextSortOrder(targetWorkspace),
-        )
-        viewModelScope.launch {
-            db.tabDao().insertTab(tab)
-            _tabs.value = _tabs.value?.plus(tab) ?: listOf(tab)
-            if (_currentTabId.value == null) {
-                selectTab(tab.id)
-            }
-        }
-        return tab
     }
 
     fun selectTab(tabId: String) {
-        val tab = _tabs.value?.find { it.id == tabId } ?: return
-        getOrCreateSession(tab)
-        _currentTabId.value = tabId
-        viewModelScope.launch {
-            db.tabDao().updateLastAccessed(tabId, System.currentTimeMillis())
+        val tab = tabs.value.firstOrNull { it.id == tabId } ?: return
+        showTab(tab)
+    }
+
+    private fun showTab(tab: Tab?) {
+        val previous = _currentTabId.value?.let { sessions[it] }
+        val next = tab?.let { t ->
+            // A new-tab page needs no engine session until something loads in it.
+            if (t.url == NEW_TAB_URL && t.id !in sessions && t.id !in savedStates) null else sessionFor(t)
         }
+        if (previous !== next) {
+            previous?.setVisible(false)
+            next?.setVisible(true)
+        }
+        _currentTabId.value = tab?.id
+        _currentSession.value = next
+        if (_fullscreen.value) _fullscreen.value = false
+        tab?.let { t -> viewModelScope.launch { tabDao.updateLastAccessed(t.id, System.currentTimeMillis()) } }
+        trimSessions()
     }
 
     fun closeTab(tabId: String) {
-        val tabs = _tabs.value?.toMutableList() ?: return
-        val index = tabs.indexOfFirst { it.id == tabId }
+        val list = tabs.value
+        val index = list.indexOfFirst { it.id == tabId }
         if (index == -1) return
+        val tab = list[index]
+        val state = sessions[tabId]?.saveState() ?: savedStates[tabId]
+        lastClosed = tab to state
+        sessions.remove(tabId)?.destroy()
+        savedStates.remove(tabId)
+        runtime.update { it - tabId }
 
-        val closedTab = tabs.removeAt(index)
-        sessions[tabId]?.destroy()
-        sessions.remove(tabId)
-        _loadProgress.value = _loadProgress.value.orEmpty() - tabId
-
-        viewModelScope.launch {
-            db.tabDao().deleteTab(tabId)
-        }
-
-        _tabs.postValue(tabs)
-
-        // Select next tab based on preference
         if (_currentTabId.value == tabId) {
-            val behavior = getCloseTabBehavior()
-            when (behavior) {
-                "select_previous" -> {
-                    val newIndex = if (index > 0) index - 1 else 0
-                    tabs.getOrNull(newIndex)?.let { selectTab(it.id) }
-                }
-                "select_next" -> {
-                    tabs.getOrNull(index)?.let { selectTab(it.id) }
-                }
-                "close_window" -> {
-                    if (tabs.isEmpty()) {
-                        _currentTabId.postValue(null)
-                    }
-                }
+            val remaining = list - tab
+            val nextIndex = when (closeBehavior.value) {
+                "select_next" -> index.coerceAtMost(remaining.lastIndex)
+                else -> (index - 1).coerceAtLeast(0)
             }
+            showTab(remaining.getOrNull(nextIndex))
+        }
+        viewModelScope.launch { tabDao.deleteTab(tabId) }
+        _events.tryEmit(BrowserEvent.TabClosed(tab.title))
+    }
+
+    /** Undo for the last [closeTab]: same id, place and history. */
+    fun restoreClosedTab() {
+        val (tab, state) = lastClosed ?: return
+        lastClosed = null
+        viewModelScope.launch {
+            state?.let { savedStates[tab.id] = it }
+            val restored = tab.copy(workspaceId = _currentWorkspaceId.value, lastAccessed = System.currentTimeMillis())
+            tabDao.insertTab(restored)
+            showTab(restored)
         }
     }
 
-    fun updateTabUrl(tabId: String, url: String) {
-        _tabs.value?.find { it.id == tabId }?.let { tab ->
-            val updated = tab.copy(url = url, lastAccessed = System.currentTimeMillis())
-            _tabs.value = _tabs.value?.map { if (it.id == tabId) updated else it }
-            viewModelScope.launch {
-                db.tabDao().setTabUrl(tabId, url, updated.lastAccessed)
-            }
-        }
+    fun duplicateTab(tabId: String) {
+        val tab = tabs.value.firstOrNull { it.id == tabId } ?: return
+        createNewTab(sessions[tabId]?.getUrl() ?: tab.url)
     }
 
-    fun updateTabTitle(tabId: String, title: String) {
-        _tabs.value?.find { it.id == tabId }?.let { tab ->
-            val updated = tab.copy(title = title)
-            _tabs.value = _tabs.value?.map { if (it.id == tabId) updated else it }
-            viewModelScope.launch {
-                db.tabDao().setTabTitle(tabId, title)
-            }
-        }
+    fun setPinned(tabId: String, pinned: Boolean) {
+        viewModelScope.launch { tabDao.setTabPinned(tabId, pinned) }
     }
 
-    fun updateTabFavicon(tabId: String, faviconUrl: String) {
-        _tabs.value?.find { it.id == tabId }?.let { tab ->
-            val updated = tab.copy(faviconUrl = faviconUrl)
-            _tabs.value = _tabs.value?.map { if (it.id == tabId) updated else it }
-            viewModelScope.launch {
-                db.tabDao().setTabFavicon(tabId, faviconUrl)
-            }
-        }
-    }
-
-    fun getOrCreateSession(tab: Tab): ZenGeckoSession {
-        return sessions.getOrPut(tab.id) {
-            ZenGeckoSession(
-                context = getApplication(),
-                tabId = tab.id,
-                isIncognito = tab.isIncognito,
-                userAgent = tab.userAgent,
-            ).apply {
-                navigationListener = object : ZenGeckoSession.NavigationListener {
-                    override fun onLocationChange(url: String) {
-                        updateTabUrl(tab.id, url)
-                    }
-
-                    override fun onTitleChange(title: String) {
-                        updateTabTitle(tab.id, title)
-                    }
-
-                    override fun onLoadRequest(request: GeckoSession.NavigationDelegate.LoadRequest): Boolean {
-                        return false
-                    }
-
-                    override fun onPageStart(url: String) {
-                        _loadProgress.value = _loadProgress.value.orEmpty() + (tab.id to 0)
-                        updateTabLoading(tab.id, true)
-                    }
-
-                    override fun onPageStop(success: Boolean) {
-                        updateTabLoading(tab.id, false)
-                        _loadProgress.value = _loadProgress.value.orEmpty() - tab.id
-                    }
-
-                    override fun onHistoryChange(canGoBack: Boolean, canGoForward: Boolean) {
-                        updateNavigationState(tab.id, canGoBack, canGoForward)
-                    }
-
-                    override fun onLoadFailed(failed: Boolean) {
-                        val current = _failedTabs.value.orEmpty()
-                        if ((tab.id in current) != failed) {
-                            _failedTabs.value = if (failed) current + tab.id else current - tab.id
-                        }
-                    }
-                }
-
-                contentListener = object : ZenGeckoSession.ContentListener {
-                    override fun onFullscreenChange(fullscreen: Boolean) {
-                        // Handle fullscreen
-                    }
-
-                    override fun onPermissionRequest(request: GeckoSession.PermissionDelegate.ContentPermission) {
-                        // Handle permissions
-                    }
-                }
-
-                progressListener = object : ZenGeckoSession.ProgressListener {
-                    override fun onProgress(progress: Float) {
-                        val current = _loadProgress.value.orEmpty()
-                        // Ignore late callbacks after a load ended or the tab closed.
-                        if (tab.id !in current) return
-                        _loadProgress.value = current + (tab.id to progress.toInt().coerceIn(0, 100))
-                    }
-                }
-
-                if (tab.url != "about:blank") {
-                    loadUrl(tab.url)
-                }
-            }
-        }
-    }
-
-    fun getSession(tabId: String): ZenGeckoSession? = sessions[tabId]
-
-    fun getCurrentSession(): ZenGeckoSession? {
-        _currentTabId.value?.let { return sessions[it] }
-        return null
-    }
-
-    fun updateTabLoading(tabId: String, loading: Boolean) {
-        _tabs.value?.find { it.id == tabId }?.let { tab ->
-            val updated = tab.copy(isLoading = loading)
-            _tabs.value = _tabs.value?.map { if (it.id == tabId) updated else it }
-            viewModelScope.launch {
-                db.tabDao().setTabLoading(tabId, loading)
-            }
-        }
-    }
-
-    fun updateNavigationState(tabId: String, canGoBack: Boolean, canGoForward: Boolean) {
-        _tabs.value?.find { it.id == tabId }?.let { tab ->
-            val updated = tab.copy(canGoBack = canGoBack, canGoForward = canGoForward)
-            _tabs.value = _tabs.value?.map { if (it.id == tabId) updated else it }
-            viewModelScope.launch {
-                db.tabDao().updateNavigationState(tabId, canGoBack, canGoForward)
-            }
-        }
-    }
-
-    fun updateScrollPosition(tabId: String, x: Int, y: Int) {
-        _tabs.value?.find { it.id == tabId }?.let { tab ->
-            val updated = tab.copy(scrollX = x, scrollY = y)
-            _tabs.value = _tabs.value?.map { if (it.id == tabId) updated else it }
-            viewModelScope.launch {
-                db.tabDao().updateScrollPosition(tabId, x, y)
-            }
-        }
-    }
-
-    fun pinTab(tabId: String, pinned: Boolean) {
-        _tabs.value?.find { it.id == tabId }?.let { tab ->
-            val updated = tab.copy(isPinned = pinned)
-            _tabs.value = _tabs.value?.map { if (it.id == tabId) updated else it }
-            viewModelScope.launch {
-                db.tabDao().updateTab(tab.copy(isPinned = pinned))
-            }
-        }
+    /** Moves [tabId] to [targetId]'s position within the same section (pinned or not). */
+    fun moveTab(tabId: String, targetId: String) {
+        val list = tabs.value
+        val dragged = list.firstOrNull { it.id == tabId } ?: return
+        val target = list.firstOrNull { it.id == targetId } ?: return
+        if (dragged.isPinned != target.isPinned || tabId == targetId) return
+        val ordered = reorderedTabs(list, dragged, target)
+        // One transaction, so the list observes a single reordering instead of one emission per row.
+        viewModelScope.launch { db.withTransaction { ordered.forEachIndexed { i, t -> tabDao.updateTabOrder(t.id, i) } } }
     }
 
     fun moveTabToWorkspace(tabId: String, workspaceId: String) {
-        _tabs.value?.find { it.id == tabId }?.let { tab ->
-            val updated = tab.copy(workspaceId = workspaceId)
-            _tabs.value = _tabs.value?.map { if (it.id == tabId) updated else it }
-            viewModelScope.launch {
-                db.tabDao().moveTabToWorkspace(tabId, workspaceId)
-            }
-        }
-    }
-
-    fun createWorkspace(name: String, icon: String? = null, color: String? = null): Workspace {
-        val workspace = Workspace(
-            id = java.util.UUID.randomUUID().toString(),
-            name = name,
-            icon = icon,
-            color = color,
-            sortOrder = (_workspaces.value?.size ?: 0),
-        )
+        if (workspaceId == _currentWorkspaceId.value) return
         viewModelScope.launch {
-            db.workspaceDao().insertWorkspace(workspace)
-            _workspaces.value = _workspaces.value?.plus(workspace) ?: listOf(workspace)
+            val order = (tabDao.getTabsByWorkspace(workspaceId).first().maxOfOrNull { it.sortOrder } ?: -1) + 1
+            tabDao.moveTabToWorkspace(tabId, workspaceId)
+            tabDao.updateTabOrder(tabId, order)
+            if (_currentTabId.value == tabId) {
+                sessions[tabId]?.setVisible(false)
+                val rest = tabs.value.filter { it.id != tabId }
+                showTab(rest.maxByOrNull { it.lastAccessed })
+            }
+            val name = workspaces.value.firstOrNull { it.id == workspaceId }?.name ?: "workspace"
+            _events.tryEmit(BrowserEvent.Message("Moved to $name"))
         }
-        return workspace
     }
 
+    // ---------------------------------------------------------------------------------------------------------
+    // Workspaces
+    // ---------------------------------------------------------------------------------------------------------
+
+    fun selectWorkspace(workspaceId: String) {
+        if (workspaceId == _currentWorkspaceId.value) return
+        _currentSession.value?.setVisible(false)
+        _currentWorkspaceId.value = workspaceId
+        viewModelScope.launch {
+            prefs.update(PrefKeys.ACTIVE_WORKSPACE, workspaceId)
+            workspaceDao.updateLastAccessed(workspaceId, System.currentTimeMillis())
+            autoSelectOnLoad = true
+            selectMostRecentTab()
+        }
+    }
+
+    fun createWorkspace(name: String, icon: String?) {
+        val clean = name.trim().ifEmpty { return }
+        viewModelScope.launch {
+            val workspace = Workspace(
+                id = java.util.UUID.randomUUID().toString(),
+                name = clean,
+                icon = icon?.takeIf { it.isNotBlank() },
+                sortOrder = (workspaces.value.maxOfOrNull { it.sortOrder } ?: 0) + 1,
+            )
+            workspaceDao.insertWorkspace(workspace)
+            selectWorkspace(workspace.id)
+        }
+    }
+
+    fun renameWorkspace(workspaceId: String, name: String, icon: String?) {
+        val clean = name.trim().ifEmpty { return }
+        viewModelScope.launch { workspaceDao.renameWorkspace(workspaceId, clean, icon?.takeIf { it.isNotBlank() }) }
+    }
+
+    /** Deletes a workspace and its tabs. The last remaining workspace can't be deleted. */
     fun deleteWorkspace(workspaceId: String) {
-        if (workspaceId == "default") return // Can't delete default
+        val all = workspaces.value
+        if (all.size <= 1) return
         viewModelScope.launch {
-            db.workspaceDao().deleteWorkspace(workspaceId)
-            db.tabDao().deleteTabsByWorkspace(workspaceId)
-            _workspaces.value = _workspaces.value?.filter { it.id != workspaceId }
+            val doomed = tabDao.getTabsByWorkspace(workspaceId).first()
+            doomed.forEach { tab ->
+                sessions.remove(tab.id)?.destroy()
+                savedStates.remove(tab.id)
+            }
+            runtime.update { map -> map - doomed.map { it.id }.toSet() }
             if (_currentWorkspaceId.value == workspaceId) {
-                _workspaces.value?.firstOrNull()?.let { onWorkspaceSelected(it.id) }
+                selectWorkspace(all.first { it.id != workspaceId }.id)
+            }
+            tabDao.deleteTabsByWorkspace(workspaceId)
+            workspaceDao.deleteWorkspace(workspaceId)
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Page actions
+    // ---------------------------------------------------------------------------------------------------------
+
+    fun goBack() = _currentSession.value?.goBack()
+    fun goForward() = _currentSession.value?.goForward()
+    fun reload() = _currentSession.value?.reload()
+    fun stop() = _currentSession.value?.stop()
+    fun exitFullscreen() = _currentSession.value?.session?.exitFullScreen()
+
+    fun currentUrl(): String? = currentTab()?.let { sessions[it.id]?.getUrl() ?: it.url }?.takeUnless { it == NEW_TAB_URL }
+
+    fun toggleDesktopMode() {
+        val tab = currentTab() ?: return
+        val session = sessions[tab.id] ?: return
+        val enabled = !session.isDesktopMode()
+        session.setDesktopMode(enabled)
+        updateRuntime(tab.id) { it.copy(desktopMode = enabled) }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Sessions
+    // ---------------------------------------------------------------------------------------------------------
+
+    private fun sessionFor(tab: Tab): ZenGeckoSession {
+        sessions[tab.id]?.let { return it }
+        val session = ZenGeckoSession(
+            context = getApplication(),
+            tabId = tab.id,
+            isIncognito = tab.isIncognito,
+            userAgent = tab.userAgent,
+        )
+        session.navigationListener = listenerFor(tab.id)
+        session.contentListener = object : ZenGeckoSession.ContentListener {
+            override fun onFullscreenChange(fullscreen: Boolean) {
+                if (_currentTabId.value == tab.id) _fullscreen.value = fullscreen
+            }
+
+            override fun onPermissionRequest(request: GeckoSession.PermissionDelegate.ContentPermission) = Unit
+        }
+        session.progressListener = object : ZenGeckoSession.ProgressListener {
+            override fun onProgress(progress: Float) {
+                updateRuntime(tab.id) { if (it.progress == null) it else it.copy(progress = progress.toInt().coerceIn(0, 100)) }
             }
         }
-    }
-
-    fun reorderTabs(tabIds: List<String>) {
-        viewModelScope.launch {
-            tabIds.forEachIndexed { index, id ->
-                db.tabDao().updateTabOrder(id, index)
-            }
-            // Update local list
-            val tabs = _tabs.value?.toMutableList() ?: return@launch
-            val reordered = tabIds.mapNotNull { id -> tabs.find { it.id == id } }
-            _tabs.postValue(reordered)
-        }
-    }
-
-    fun setSplitViewLayout(layout: SplitLayout) {
-        val current = _splitViewState.value ?: SplitViewState()
-        val updated = current.copy(layout = layout)
-        _splitViewState.postValue(updated)
-        saveSplitViewState(updated)
-    }
-
-    fun updateSplitViewPanes(panes: List<SplitPane>) {
-        val current = _splitViewState.value ?: SplitViewState()
-        val updated = current.copy(panes = panes)
-        _splitViewState.postValue(updated)
-        saveSplitViewState(updated)
-    }
-
-    fun setActiveSplitPane(index: Int) {
-        val current = _splitViewState.value ?: SplitViewState()
-        val updated = current.copy(activePaneIndex = index)
-        _splitViewState.postValue(updated)
-    }
-
-    private fun saveSplitViewState(state: SplitViewState) {
-        viewModelScope.launch {
-            val json = Json.encodeToString(SplitViewState.serializer(), state)
-            _currentWorkspaceId.value?.let { workspaceId ->
-                db.workspaceDao().updateWorkspaceSettings(workspaceId, json)
+        session.downloadListener = object : ZenGeckoSession.DownloadListener {
+            override fun onDownloadRequest(request: WebResponse) {
+                try {
+                    request.body?.close()
+                } catch (_: IOException) {
+                }
+                _events.tryEmit(BrowserEvent.Message("Downloads aren't supported yet"))
             }
         }
-    }
-
-    fun toggleCompactMode() {
-        val newValue = !(_isCompactMode.value ?: false)
-        _isCompactMode.postValue(newValue)
-        updateCompactModeUI(newValue)
-        viewModelScope.launch {
-            prefsRepository.update("zen.general.compact_mode", newValue)
+        sessions[tab.id] = session
+        val saved = savedStates.remove(tab.id)
+        when {
+            saved != null -> session.restoreState(saved)
+            tab.url != NEW_TAB_URL -> session.loadUrl(tab.url)
         }
+        return session
     }
 
-    fun toggleSidebar() {
-        val newValue = !(_sidebarVisible.value ?: true)
-        _sidebarVisible.postValue(newValue)
-        viewModelScope.launch {
-            prefsRepository.update("zen.general.vertical_tabs", newValue)
+    private fun listenerFor(tabId: String) = object : ZenGeckoSession.NavigationListener {
+        override fun onLocationChange(url: String) {
+            viewModelScope.launch { tabDao.setTabUrl(tabId, url, System.currentTimeMillis()) }
         }
-    }
 
-    fun setFolderExpanded(folderId: String, expanded: Boolean) {
-        viewModelScope.launch { db.folderDao().setFolderExpanded(folderId, expanded) }
-    }
-
-    fun setIncognito(enabled: Boolean) {
-        _isIncognito.postValue(enabled)
-    }
-
-    private fun updateCompactModeUI(enabled: Boolean) {
-        if (enabled) {
-            // Auto-hide toolbar and sidebar based on prefs
-            viewModelScope.launch {
-                val autoHideToolbar = prefsRepository.observe("zen.compact.auto_hide_toolbar", true).value ?: true
-                val autoHideSidebar = prefsRepository.observe("zen.compact.auto_hide_sidebar", false).value ?: false
-                _toolbarVisible.postValue(!autoHideToolbar)
-                _sidebarVisible.postValue(!autoHideSidebar)
-            }
-        } else {
-            _toolbarVisible.postValue(true)
-            // Restore the user's vertical-tabs choice rather than forcing the sidebar on.
-            viewModelScope.launch {
-                _sidebarVisible.postValue(prefsRepository.observe("zen.general.vertical_tabs", true).asFlow().first())
-            }
+        override fun onTitleChange(title: String) {
+            if (title.isNotBlank()) viewModelScope.launch { tabDao.setTabTitle(tabId, title) }
         }
-    }
 
-    private fun getNextSortOrder(workspaceId: String): Int {
-        return (_tabs.value?.filter { it.workspaceId == workspaceId }?.maxByOrNull { it.sortOrder }?.sortOrder ?: -1) + 1
-    }
-
-    private fun getCloseTabBehavior(): String {
-        return try {
-            prefsRepository.observe("zen.tabs.close_behavior", "select_previous").value ?: "select_previous"
-        } catch (e: Exception) {
-            "select_previous"
-        }
-    }
-
-    fun showTabContextMenu(tabId: String) {
-        _tabContextMenu.postValue(TabContextMenu(tabId, 0f, 0f))
-    }
-
-    fun dismissTabContextMenu() {
-        _tabContextMenu.postValue(null)
-    }
-
-    fun showGlancePreview(tabId: String) {
-        val session = sessions[tabId]
-        val tab = _tabs.value?.find { it.id == tabId }
-        session?.captureBitmap { bitmap ->
-            bitmap?.let { bmp ->
-                tab?.let { t ->
-                    _glancePreview.postValue(GlancePreview(tabId, bmp, t.title, t.url))
+        override fun onLoadRequest(request: GeckoSession.NavigationDelegate.LoadRequest): Boolean {
+            return when (classifyLink(request.uri)) {
+                LinkTarget.WEB -> false
+                LinkTarget.BLOCKED -> true
+                LinkTarget.EXTERNAL_APP -> {
+                    // Only a tap by the user may leave the browser; pages can't launch apps on their own.
+                    if (request.hasUserGesture && _currentTabId.value == tabId) {
+                        externalLinkFor(request.uri)?.let { link ->
+                            val host = currentTab()?.url?.let(::displayHost).orEmpty()
+                            _events.tryEmit(BrowserEvent.OpenExternal(link, host))
+                        }
+                    }
+                    true
                 }
             }
         }
+
+        override fun onPageStart(url: String) {
+            updateRuntime(tabId) { it.copy(progress = 0, security = null) }
+        }
+
+        override fun onPageStop(success: Boolean) {
+            updateRuntime(tabId) { it.copy(progress = null) }
+        }
+
+        override fun onHistoryChange(canGoBack: Boolean, canGoForward: Boolean) {
+            updateRuntime(tabId) { it.copy(canGoBack = canGoBack, canGoForward = canGoForward) }
+        }
+
+        override fun onLoadFailed(failed: Boolean) {
+            updateRuntime(tabId) { it.copy(failed = failed) }
+        }
+
+        override fun onSecurityChange(security: SiteSecurity) {
+            updateRuntime(tabId) { it.copy(security = security) }
+        }
+
+        override fun onTrackersBlocked(count: Int) {
+            updateRuntime(tabId) { it.copy(trackersBlocked = count) }
+        }
+
+        override fun onCrashChange(crashed: Boolean) {
+            updateRuntime(tabId) { it.copy(crashed = crashed) }
+        }
     }
 
-    fun dismissGlancePreview() {
-        _glancePreview.postValue(null)
+    private inline fun updateRuntime(tabId: String, crossinline change: (TabRuntime) -> TabRuntime) {
+        runtime.update { map -> map + (tabId to change(map[tabId] ?: TabRuntime())) }
     }
 
-    fun reorderTab(tabId: String, newIndex: Int) {
-        val tabs = _tabs.value?.toMutableList() ?: return
-        val currentIndex = tabs.indexOfFirst { it.id == tabId }
-        if (currentIndex == -1 || currentIndex == newIndex) return
+    /** Suspends the least recently used hidden sessions beyond the memory budget. */
+    private fun trimSessions() {
+        val current = _currentTabId.value
+        val excess = sessions.size - maxLiveSessions
+        if (excess <= 0) return
+        sessions.keys.filter { it != current }.take(excess).forEach { id ->
+            val session = sessions.remove(id) ?: return@forEach
+            session.saveState()?.let { savedStates[id] = it }
+            session.destroy()
+            runtime.update { map -> map[id]?.let { map + (id to it.copy(progress = null)) } ?: map }
+        }
+    }
 
-        val tab = tabs.removeAt(currentIndex)
-        tabs.add(newIndex, tab)
-
-        // Update sortOrder for all affected tabs
-        viewModelScope.launch {
-            tabs.forEachIndexed { index, t ->
-                if (t.workspaceId == _currentWorkspaceId.value) {
-                    db.tabDao().updateTabOrder(t.id, index)
-                }
+    /** Called when the system is low on memory: keep only the visible tab's engine session. */
+    fun onTrimMemory() {
+        val current = _currentTabId.value
+        sessions.keys.filter { it != current }.forEach { id ->
+            sessions.remove(id)?.let { session ->
+                session.saveState()?.let { savedStates[id] = it }
+                session.destroy()
             }
-            _tabs.postValue(tabs)
         }
     }
 
@@ -556,4 +514,19 @@ class MainViewModel @Inject constructor(
         sessions.values.forEach { it.destroy() }
         sessions.clear()
     }
+}
+
+/**
+ * Sidebar order after dragging [dragged] onto [target]: the tab takes the target's place within its own section
+ * (pinned tabs stay above the others). Pure, so it is unit-tested.
+ */
+fun reorderedTabs(list: List<Tab>, dragged: Tab, target: Tab): List<Tab> {
+    if (dragged.isPinned != target.isPinned || dragged.id == target.id) return list
+    val section = list.filter { it.isPinned == dragged.isPinned }.toMutableList()
+    val to = section.indexOfFirst { it.id == target.id }
+    section.removeAll { it.id == dragged.id }
+    section.add(to.coerceIn(0, section.size), dragged)
+    val pinned = if (dragged.isPinned) section else list.filter { it.isPinned }
+    val others = if (dragged.isPinned) list.filter { !it.isPinned } else section
+    return pinned + others
 }

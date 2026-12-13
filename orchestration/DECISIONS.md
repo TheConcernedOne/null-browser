@@ -46,3 +46,12 @@
 - **2026-12-12 — Delegation via `codex exec`.** Use the app-managed Codex CLI, resolved dynamically from `%LOCALAPPDATA%\OpenAI\Codex\bin\*`, with ChatGPT auth only. No MCP server, no API keys. Results come back in a strict JSON schema.
 - **2026-12-12 — Local git.** Ran `git init` with a baseline commit, `core.autocrlf=false` and a repo-local identity. It enables diff review, the read-only integrity check and worktrees. There is no remote.
 - **2026-12-12 — Skills.** Added one project skill (`codex-delegate`, Claude only). No third-party skills. Global Codex skills were left untouched; the audit found heavy redundancy (report only).
+
+- **2026-12-13 — V1 overhaul decisions (Claude, under the user's overhaul brief).**
+  - Debug builds ship only `arm64-v8a` (`app/build.gradle.kts`): the APK went from 732,783,621 to 229,695,902 bytes; the daily-driver phone is arm64.
+  - Bottom toolbar is the default; the top layout is a setting. Vertical tabs stay: a drawer on compact screens, a persistent sidebar at ≥840dp width.
+  - Tab icons are initial-letter avatars with a host-derived colour. No favicon fetching (no extra network requests to sites, no OkHttp path outside Gecko's privacy settings).
+  - Cookie default stays "block all third-party" (what the app shipped with); "isolate" (total cookie protection) is offered. Tracking protection default stays Strict.
+  - Site permissions: all requests are declined, stated plainly in Settings. Prompting is a later milestone.
+  - Removed split view, glance, folders UI and the stub Settings entry points (mods, extensions, sync, import). Their activities and DAOs stay in the tree, unreachable, for a later decision.
+  - Removed unused CAMERA, RECORD_AUDIO and storage permissions and the `mailto:`/`zen:` intent filters (no code handled them).

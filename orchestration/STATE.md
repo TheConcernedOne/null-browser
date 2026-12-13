@@ -11,7 +11,9 @@ _Owner: Claude Code (orchestrator). Update at the end of every task._
 | — | — | — | — |
 
 ## Next steps
-0. UI audit follow-ups: A.3 theme + dark mode (brief 009), A.4 dead-controls cleanup = 1.3 (brief 010) (address-bar items (a)-(d) are fixed, see Done). Then Phase B/C in the plan file.
+- **V1 overhaul (2026-12-13), build-verified, NOT device-verified.** `build-20261213-120101.log:71` BUILD SUCCESSFUL; unit tests 57/57 (new: EngineConfigTest 4, ExternalLinksTest 5, ReorderTabsTest 6; BackNavigationTest rewritten, 16). Phone install blocked: `INSTALL_FAILED_USER_RESTRICTED` (Xiaomi "Install via USB" needs re-enabling). Device checklist when it installs: (1) cold start shows surface colour, not black, then the page; (2) tab switch has no black flash; (3) a killed content process shows "This tab stopped working" + Reload; (4) drawer, drag reorder, undo close, pin; (5) workspace create/rename/delete; (6) keyboard: bottom toolbar rides above the IME, page inputs not covered; (7) a link from another app while running opens a new tab; (8) settings: HTTPS-Only shows the error page on an http-only site, theme and toolbar position switch live; (9) font scale 200%, rotation, TalkBack labels on toolbar and tab rows.
+- Known gaps: downloads unsupported (message shown); site permission prompts not implemented (all denied); split view/glance/folders/mods/extensions/sync UIs removed from reach (activities and DAOs still in tree); two deprecation warnings (value-based BasicTextField `ZenChrome.kt:214`, Slider `SettingsActivity.kt:362`).
+0. (Superseded by the overhaul) UI audit follow-ups: A.3 theme + dark mode (brief 009), A.4 dead-controls cleanup = 1.3 (brief 010) (address-bar items (a)-(d) are fixed, see Done). Then Phase B/C in the plan file.
 1. User: phone-check 1.2 (installed 18:30:09): system Back from a second page, the toolbar Back/Forward, Back collapsing the sidebar and closing glance, and Back on a tab with no history leaving the app.
 2. Then 1.3: a dev flag that hides stub screens and dead prefs (F7).
 

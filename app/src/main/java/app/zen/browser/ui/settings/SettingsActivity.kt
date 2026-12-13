@@ -1,78 +1,58 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package app.zen.browser.ui.settings
 
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddCircle
-import androidx.compose.material.icons.filled.Animation
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ColorLens
-import androidx.compose.material.icons.filled.Compress
-import androidx.compose.material.icons.filled.Cookie
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.DeveloperMode
-import androidx.compose.material.icons.filled.Dns
-import androidx.compose.material.icons.filled.DensityMedium
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.ImportExport
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PrivacyTip
-import androidx.compose.material.icons.filled.RoundedCorner
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Store
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.Tab
-import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Accessibility
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Tab
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -80,23 +60,40 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
-import dagger.hilt.android.AndroidEntryPoint
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.zen.browser.gecko.CookiePolicy
+import app.zen.browser.gecko.EngineConfig
+import app.zen.browser.gecko.TrackingProtection
+import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.ui.main.SearchEngine
-import app.zen.browser.ui.main.ZenBrowserTheme
+import app.zen.browser.ui.main.ToolbarPosition
 import app.zen.browser.ui.main.isValidCustomTemplate
-
-private const val UNAVAILABLE = "Unavailable in this build"
+import app.zen.browser.ui.theme.ThemeMode
+import app.zen.browser.ui.theme.ZenPalette
+import app.zen.browser.ui.theme.ZenSize
+import app.zen.browser.ui.theme.ZenSpacing
+import app.zen.browser.ui.theme.ZenTheme
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @AndroidEntryPoint
 class SettingsActivity : ComponentActivity() {
@@ -105,164 +102,436 @@ class SettingsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, true)
         setContent {
-            ZenBrowserTheme {
-                SettingsScreen(viewModel = viewModel, onBack = ::finish)
+            ZenTheme {
+                SettingsScreen(viewModel = viewModel, onClose = ::finish)
             }
         }
     }
 }
 
+/** Top-level settings categories. Only features that exist in this build are listed. */
+private enum class Section(val title: String, val summary: String, val icon: ImageVector) {
+    GENERAL("General", "Search engine, default browser", Icons.Outlined.Tune),
+    TABS("Tabs and workspaces", "Closing tabs, sidebar", Icons.Outlined.Tab),
+    APPEARANCE("Appearance", "Theme, colours, toolbar position", Icons.Outlined.Palette),
+    PRIVACY("Privacy and security", "Tracking protection, cookies, HTTPS-Only", Icons.Outlined.Security),
+    PERMISSIONS("Site permissions", "Location, camera, microphone, notifications", Icons.Outlined.VerifiedUser),
+    DATA("Browsing data", "Delete cookies, site data and cache", Icons.Outlined.DeleteSweep),
+    ACCESSIBILITY("Accessibility", "Text size, zoom, motion", Icons.Outlined.Accessibility),
+    ADVANCED("Advanced", "Remote debugging", Icons.Outlined.Code),
+    ABOUT("About Zen", "Version and engine", Icons.Outlined.Info),
+}
+
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
-    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text(text = "Settings") },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = Icons.Default.ArrowBack,
-                                contentDescription = "Back"
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    )
-                )
-            }
-        ) { padding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-            ) {
-                SettingsList(viewModel = viewModel)
+fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit) {
+    var section by rememberSaveable { mutableStateOf<Section?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    BackHandler(enabled = section != null) { section = null }
+
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBar = {
+            TopAppBar(
+                title = { Text(section?.title ?: "Settings") },
+                navigationIcon = {
+                    IconButton(onClick = { if (section != null) section = null else onClose() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                scrollBehavior = scrollBehavior,
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            val content = Modifier.widthIn(max = 640.dp).fillMaxWidth()
+            when (val current = section) {
+                null -> LazyColumn(content, contentPadding = PaddingValues(vertical = ZenSpacing.s)) {
+                    Section.entries.forEach { s ->
+                        item(key = s.name) { NavRow(s.icon, s.title, s.summary) { section = s } }
+                    }
+                }
+                else -> Column(content.verticalScroll(rememberScrollState()).padding(bottom = ZenSpacing.xl)) {
+                    when (current) {
+                        Section.GENERAL -> GeneralSettings(viewModel)
+                        Section.TABS -> TabsSettings(viewModel)
+                        Section.APPEARANCE -> AppearanceSettings(viewModel)
+                        Section.PRIVACY -> PrivacySettings(viewModel)
+                        Section.PERMISSIONS -> PermissionsSettings()
+                        Section.DATA -> DataSettings(viewModel, snackbar)
+                        Section.ACCESSIBILITY -> AccessibilitySettings(viewModel)
+                        Section.ADVANCED -> AdvancedSettings(viewModel)
+                        Section.ABOUT -> AboutSettings()
+                    }
+                }
             }
         }
     }
 }
 
+// -------------------------------------------------------------------------------------------------------------
+// Sections
+// -------------------------------------------------------------------------------------------------------------
+
 @Composable
-fun SettingsList(viewModel: SettingsViewModel) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        // General Section
-        item { SectionHeader(title = "General") }
-        item { GeneralSettings(viewModel = viewModel) }
+private fun GeneralSettings(viewModel: SettingsViewModel) {
+    val context = LocalContext.current
+    val enginePref by viewModel.searchEngine.collectAsStateWithLifecycle()
+    val template by viewModel.searchCustomTemplate.collectAsStateWithLifecycle()
+    val engine = SearchEngine.fromPref(enginePref)
+    var picker by rememberSaveable { mutableStateOf(false) }
 
-        // Workspaces Section
-        item { SectionHeader(title = "Workspaces") }
-        item { WorkspaceSettings(viewModel = viewModel) }
-
-        // Tabs Section
-        item { SectionHeader(title = "Tabs") }
-        item { TabSettings(viewModel = viewModel) }
-
-        // Appearance Section
-        item { SectionHeader(title = "Appearance") }
-        item { AppearanceSettings(viewModel = viewModel) }
-
-        // Privacy Section
-        item { SectionHeader(title = "Privacy & Security") }
-        item { PrivacySettings(viewModel = viewModel) }
-
-        // Extensions Section
-        item { SectionHeader(title = "Extensions") }
-        item { ExtensionSettings(viewModel = viewModel) }
-
-        // Mods Section
-        item { SectionHeader(title = "Mods & Boosts") }
-        item { ModsSettings(viewModel = viewModel) }
-
-        // Sync Section
-        item { SectionHeader(title = "Sync") }
-        item { SyncSettings() }
-
-        // Advanced Section
-        item { SectionHeader(title = "Advanced") }
-        item { AdvancedSettings(viewModel = viewModel) }
-
-        // About Section
-        item { SectionHeader(title = "About") }
-        item { AboutSettings() }
+    NavRow(null, "Search engine", engine.label) { picker = true }
+    NavRow(null, "Default browser app", "Choose Zen in Android's default apps settings") {
+        runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+    }
+    if (picker) {
+        SearchEngineDialog(
+            currentEngine = engine,
+            savedTemplate = template,
+            onDismiss = { picker = false },
+            onSave = { selected, newTemplate ->
+                if (selected == SearchEngine.CUSTOM) viewModel.set(PrefKeys.SEARCH_CUSTOM_TEMPLATE, newTemplate)
+                viewModel.set(PrefKeys.SEARCH_ENGINE, selected.prefValue)
+                picker = false
+            },
+        )
     }
 }
 
 @Composable
-fun SectionHeader(title: String) {
-    Text(
-        text = title.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp)
+private fun TabsSettings(viewModel: SettingsViewModel) {
+    val close by viewModel.closeTabBehavior.collectAsStateWithLifecycle()
+    val verticalTabs by viewModel.verticalTabs.collectAsStateWithLifecycle()
+    GroupLabel("After closing the current tab, show")
+    RadioGroup(
+        options = listOf(
+            SettingsViewModel.CLOSE_SELECT_PREVIOUS to "The tab above it",
+            SettingsViewModel.CLOSE_SELECT_NEXT to "The tab below it",
+        ),
+        selected = close,
+        onSelect = { viewModel.set(PrefKeys.CLOSE_TAB_BEHAVIOR, it) },
+    )
+    Divider()
+    SwitchRow(
+        title = "Sidebar on large screens",
+        summary = "Keeps your tabs beside the page on tablets and other wide screens. On phones, tabs open from the toolbar.",
+        checked = verticalTabs,
+        onChange = { viewModel.set(PrefKeys.VERTICAL_TABS, it) },
+    )
+    Note(
+        "Closed a tab by mistake? Tap Undo in the message that appears. Pinned tabs have no close button; " +
+            "close them from their actions (long-press the tab)."
     )
 }
 
 @Composable
-fun GeneralSettings(viewModel: SettingsViewModel) {
-    val enginePref by viewModel.searchEngine.observeAsState()
-    val savedTemplate by viewModel.searchCustomTemplate.observeAsState("")
-    val engine = SearchEngine.fromPref(enginePref)
-    var showEnginePicker by rememberSaveable { mutableStateOf(false) }
+private fun AppearanceSettings(viewModel: SettingsViewModel) {
+    val theme by viewModel.theme.collectAsStateWithLifecycle()
+    val palette by viewModel.palette.collectAsStateWithLifecycle()
+    val toolbar by viewModel.toolbarPosition.collectAsStateWithLifecycle()
+    GroupLabel("Theme")
+    RadioGroup(
+        options = ThemeMode.entries.map { it.pref to it.label },
+        selected = ThemeMode.fromPref(theme).pref,
+        onSelect = { viewModel.set(PrefKeys.THEME, it) },
+    )
+    Note("Websites get the same light or dark preference.")
+    Divider()
+    GroupLabel("Colours")
+    RadioGroup(
+        options = ZenPalette.entries
+            .filter { it != ZenPalette.DYNAMIC || ZenPalette.dynamicAvailable }
+            .map { it.pref to it.label },
+        selected = ZenPalette.fromPref(palette).pref,
+        onSelect = { viewModel.set(PrefKeys.PALETTE, it) },
+    )
+    Divider()
+    GroupLabel("Toolbar position")
+    RadioGroup(
+        options = listOf(ToolbarPosition.BOTTOM.pref to "Bottom (easier to reach)", ToolbarPosition.TOP.pref to "Top"),
+        selected = ToolbarPosition.fromPref(toolbar).pref,
+        onSelect = { viewModel.set(PrefKeys.TOOLBAR_POSITION, it) },
+    )
+}
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            SettingItem(
-                title = "Homepage",
-                subtitle = "Set your homepage URL",
-                icon = Icons.Default.Home,
-                onClick = { /* Show homepage dialog */ }
-            )
-            HorizontalDivider()
-            SettingItem(
-                title = "Search Engine",
-                subtitle = engine.label,
-                icon = Icons.Default.Search,
-                onClick = { showEnginePicker = true }
-            )
-            HorizontalDivider()
-            SettingItem(
-                title = "Default Browser",
-                subtitle = "Make Zen your default browser",
-                icon = Icons.Default.CheckCircle,
-                onClick = { /* Open default browser settings */ }
-            )
-        }
+@Composable
+private fun PrivacySettings(viewModel: SettingsViewModel) {
+    val tracking by viewModel.trackingProtection.collectAsStateWithLifecycle()
+    val cookies by viewModel.cookiePolicy.collectAsStateWithLifecycle()
+    val httpsOnly by viewModel.httpsOnly.collectAsStateWithLifecycle()
+    val gpc by viewModel.globalPrivacyControl.collectAsStateWithLifecycle()
+    GroupLabel("Tracking protection")
+    RadioGroup(
+        options = TrackingProtection.entries.map { it.pref to it.label },
+        summaries = TrackingProtection.entries.associate { it.pref to it.summary },
+        selected = TrackingProtection.fromPref(tracking).pref,
+        onSelect = { viewModel.set(PrefKeys.TRACKING_PROTECTION, it) },
+    )
+    Divider()
+    GroupLabel("Third-party cookies")
+    RadioGroup(
+        options = CookiePolicy.entries.map { it.pref to it.label },
+        summaries = CookiePolicy.entries.associate { it.pref to it.summary },
+        selected = CookiePolicy.fromPref(cookies).pref,
+        onSelect = { viewModel.set(PrefKeys.COOKIE_POLICY, it) },
+    )
+    Divider()
+    SwitchRow(
+        title = "HTTPS-Only mode",
+        summary = "Connects to every site securely. If a site doesn't support HTTPS, Zen explains that instead of loading it insecurely.",
+        checked = httpsOnly,
+        onChange = { viewModel.set(PrefKeys.HTTPS_ONLY, it) },
+    )
+    SwitchRow(
+        title = "Tell websites not to sell or share my data",
+        summary = "Sends the Global Privacy Control signal. Sites decide whether to honour it.",
+        checked = gpc,
+        onChange = { viewModel.set(PrefKeys.GLOBAL_PRIVACY_CONTROL, it) },
+    )
+    Note("Changes apply to pages you load from now on.")
+}
+
+@Composable
+private fun PermissionsSettings() {
+    GroupLabel("What websites can use")
+    Note(
+        "Zen doesn't give websites access to your location, camera, microphone, notifications or other device " +
+            "features. Requests are declined automatically, without asking you. Allowing them site by site isn't " +
+            "available yet."
+    )
+    Note("Pages can still play audio and video.")
+}
+
+@Composable
+private fun DataSettings(viewModel: SettingsViewModel, snackbar: SnackbarHostState) {
+    val scope = rememberCoroutineScope()
+    var confirm by remember { mutableStateOf<SettingsViewModel.ClearTarget?>(null) }
+    NavRow(null, "Delete cookies and site data", "Signs you out of websites and removes data they stored on this device") {
+        confirm = SettingsViewModel.ClearTarget.SITE_DATA
     }
+    NavRow(null, "Delete cached images and files", "Frees space. Pages may load more slowly the next time you visit") {
+        confirm = SettingsViewModel.ClearTarget.CACHE
+    }
+    Note("Open tabs and their back and forward history are kept. Close tabs to remove them.")
 
-    if (showEnginePicker) {
-        SearchEngineDialog(
-            currentEngine = engine,
-            savedTemplate = savedTemplate,
-            onDismiss = { showEnginePicker = false },
-            onSave = { selected, template ->
-                if (selected == SearchEngine.CUSTOM) viewModel.setSearchCustomTemplate(template)
-                viewModel.setSearchEngine(selected.prefValue)
-                showEnginePicker = false
-            }
+    confirm?.let { target ->
+        val what = if (target == SettingsViewModel.ClearTarget.SITE_DATA) "cookies and site data" else "cached images and files"
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text("Delete $what?") },
+            text = { Text("This applies to all websites and can't be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = null
+                    viewModel.clearData(target) { ok ->
+                        scope.launch { snackbar.showSnackbar(if (ok) "Deleted $what" else "Couldn't delete $what. Try again.") }
+                    }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
         )
     }
 }
+
+@Composable
+private fun AccessibilitySettings(viewModel: SettingsViewModel) {
+    val follow by viewModel.fontFollowSystem.collectAsStateWithLifecycle()
+    val scale by viewModel.fontScalePercent.collectAsStateWithLifecycle()
+    val forceZoom by viewModel.forceZoom.collectAsStateWithLifecycle()
+    val reduceMotion by viewModel.reduceMotion.collectAsStateWithLifecycle()
+
+    SwitchRow(
+        title = "Use Android's text size for websites",
+        summary = "Websites follow the font size in your device settings.",
+        checked = follow,
+        onChange = { viewModel.set(PrefKeys.FONT_FOLLOW_SYSTEM, it) },
+    )
+    if (!follow) {
+        var draft by remember(scale) { mutableFloatStateOf(scale.toFloat()) }
+        val percent = (draft / 10f).roundToInt() * 10
+        Column(Modifier.padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.s)) {
+            Text("Website text size: $percent%", style = MaterialTheme.typography.bodyLarge)
+            Slider(
+                value = draft,
+                onValueChange = { draft = it },
+                onValueChangeFinished = { viewModel.set(PrefKeys.FONT_SCALE_PERCENT, percent) },
+                valueRange = EngineConfig.MIN_FONT_PERCENT.toFloat()..EngineConfig.MAX_FONT_PERCENT.toFloat(),
+                steps = (EngineConfig.MAX_FONT_PERCENT - EngineConfig.MIN_FONT_PERCENT) / 10 - 1,
+                modifier = Modifier.semantics { stateDescription = "$percent percent" },
+            )
+            Text(
+                "The quick brown fox jumps over the lazy dog.",
+                fontSize = (16 * percent / 100f).sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    Divider()
+    SwitchRow(
+        title = "Allow zooming on all websites",
+        summary = "Pinch to zoom even where a site tries to prevent it.",
+        checked = forceZoom,
+        onChange = { viewModel.set(PrefKeys.FORCE_ZOOM, it) },
+    )
+    SwitchRow(
+        title = "Reduce motion",
+        summary = "Turns off Zen's animations. Android's \"Remove animations\" setting does this too.",
+        checked = reduceMotion,
+        onChange = { viewModel.set(PrefKeys.REDUCE_MOTION, it) },
+    )
+}
+
+@Composable
+private fun AdvancedSettings(viewModel: SettingsViewModel) {
+    val remote by viewModel.remoteDebugging.collectAsStateWithLifecycle()
+    SwitchRow(
+        title = "Remote debugging via USB",
+        summary = "Lets Firefox on a connected computer inspect pages open in Zen. Leave it off when you're not using it.",
+        checked = remote,
+        onChange = { viewModel.set(PrefKeys.REMOTE_DEBUGGING, it) },
+    )
+}
+
+@Composable
+private fun AboutSettings() {
+    val context = LocalContext.current
+    val version = remember(context) {
+        runCatching {
+            val pm = context.packageManager
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION") pm.getPackageInfo(context.packageName, 0)
+            }
+            info.versionName
+        }.getOrNull() ?: "unknown"
+    }
+    InfoRow("Zen for Android", "Version $version")
+    InfoRow("Web engine", "GeckoView ${org.mozilla.geckoview.BuildConfig.MOZILLA_VERSION}")
+    Note("Zen has no account and sends no usage data. Searches go to the search engine you choose.")
+}
+
+// -------------------------------------------------------------------------------------------------------------
+// Building blocks
+// -------------------------------------------------------------------------------------------------------------
+
+@Composable
+private fun NavRow(icon: ImageVector?, title: String, summary: String?, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.m),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.size(ZenSpacing.l))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            summary?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SwitchRow(title: String, summary: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.m),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = ZenSpacing.l)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            summary?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+@Composable
+private fun RadioGroup(
+    options: List<Pair<String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    summaries: Map<String, String> = emptyMap(),
+) {
+    Column(Modifier.selectableGroup()) {
+        options.forEach { (value, label) ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = ZenSize.touchTarget + ZenSpacing.s)
+                    .selectable(selected = value == selected, role = Role.RadioButton, onClick = { onSelect(value) })
+                    .padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.s),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = value == selected, onClick = null)
+                Column(Modifier.padding(start = ZenSpacing.l)) {
+                    Text(label, style = MaterialTheme.typography.bodyLarge)
+                    summaries[value]?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .padding(start = ZenSpacing.l, end = ZenSpacing.l, top = ZenSpacing.l, bottom = ZenSpacing.xs)
+            .semantics { heading() },
+    )
+}
+
+@Composable
+private fun Note(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.s),
+    )
+}
+
+@Composable
+private fun InfoRow(title: String, value: String) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.m)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun Divider() = HorizontalDivider(Modifier.padding(vertical = ZenSpacing.s))
 
 @Composable
 private fun SearchEngineDialog(
     currentEngine: SearchEngine,
     savedTemplate: String,
     onDismiss: () -> Unit,
-    onSave: (SearchEngine, String) -> Unit
+    onSave: (SearchEngine, String) -> Unit,
 ) {
     var selected by rememberSaveable(currentEngine) { mutableStateOf(currentEngine) }
     var template by rememberSaveable(savedTemplate) { mutableStateOf(savedTemplate) }
@@ -270,10 +539,10 @@ private fun SearchEngineDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Search Engine") },
+        title = { Text("Search engine") },
         text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Column(modifier = Modifier.selectableGroup()) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(ZenSpacing.xs)) {
+                Column(Modifier.selectableGroup()) {
                     SearchEngine.entries.forEach { engine ->
                         Row(
                             modifier = Modifier
@@ -281,479 +550,38 @@ private fun SearchEngineDialog(
                                 .selectable(
                                     selected = selected == engine,
                                     role = Role.RadioButton,
-                                    onClick = {
-                                        selected = engine
-                                        showError = false
-                                    }
+                                    onClick = { selected = engine; showError = false },
                                 )
-                                .heightIn(min = 48.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .heightIn(min = ZenSize.touchTarget),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(selected = selected == engine, onClick = null)
-                            Text(engine.label, modifier = Modifier.padding(start = 12.dp))
+                            Text(engine.label, modifier = Modifier.padding(start = ZenSpacing.m))
                         }
                     }
                 }
                 if (selected == SearchEngine.CUSTOM) {
                     OutlinedTextField(
                         value = template,
-                        onValueChange = {
-                            template = it
-                            showError = false
-                        },
+                        onValueChange = { template = it; showError = false },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        placeholder = {
-                            Text("https://example.com/search?q=%s", style = MaterialTheme.typography.bodySmall)
-                        },
+                        label = { Text("Search address") },
+                        placeholder = { Text("https://example.com/search?q=%s", style = MaterialTheme.typography.bodySmall) },
                         isError = showError,
-                        supportingText = if (showError) {
-                            { Text("Must start with https:// and contain %s") }
-                        } else null
+                        supportingText = {
+                            Text(if (showError) "Must start with https:// and contain %s" else "%s is replaced by what you type")
+                        },
                     )
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = {
-                if (selected == SearchEngine.CUSTOM && !isValidCustomTemplate(template)) {
-                    showError = true
-                } else {
-                    onSave(selected, template.trim())
-                }
+                if (selected == SearchEngine.CUSTOM && !isValidCustomTemplate(template)) showError = true
+                else onSave(selected, template.trim())
             }) { Text("Save") }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
-    )
-}
-
-@Composable
-fun WorkspaceSettings(viewModel: SettingsViewModel) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            SettingSwitch(
-                title = "Enable Workspaces",
-                subtitle = "Organize tabs into separate workspaces",
-                icon = Icons.Default.Dashboard,
-                checked = true, // viewModel.workspacesEnabled
-                onCheckedChange = { /* viewModel.setWorkspacesEnabled(it) */ }
-            )
-            HorizontalDivider()
-            SettingItem(
-                title = "Manage Workspaces",
-                subtitle = "Create, edit, and delete workspaces",
-                icon = Icons.Default.Edit,
-                onClick = { /* Open workspace manager */ }
-            )
-            HorizontalDivider()
-            SettingSwitch(
-                title = "Auto-create Workspace",
-                subtitle = "Automatically create workspace for new windows",
-                icon = Icons.Default.AddCircle,
-                checked = false,
-                onCheckedChange = { }
-            )
-        }
-    }
-}
-
-@Composable
-fun TabSettings(viewModel: SettingsViewModel) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            SettingSwitch(
-                title = "Vertical Tabs",
-                subtitle = "Show tabs in a vertical sidebar",
-                icon = Icons.Default.ViewList,
-                checked = true,
-                onCheckedChange = { }
-            )
-            HorizontalDivider()
-            SettingSwitch(
-                title = "Compact Mode",
-                subtitle = "Auto-hide UI elements when scrolling",
-                icon = Icons.Default.Compress,
-                checked = false,
-                onCheckedChange = { }
-            )
-            HorizontalDivider()
-            SettingItem(
-                title = "New Tab Behavior",
-                subtitle = "Choose where new tabs open",
-                icon = Icons.Default.Tab,
-                onClick = { }
-            )
-            HorizontalDivider()
-            SettingItem(
-                title = "Close Tab Behavior",
-                subtitle = "Choose which tab to select after closing",
-                icon = Icons.Default.Close,
-                onClick = { }
-            )
-        }
-    }
-}
-
-@Composable
-fun AppearanceSettings(viewModel: SettingsViewModel) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            SettingItem(
-                title = "Theme",
-                subtitle = "Light, Dark, System, or Zen",
-                icon = Icons.Default.Palette,
-                onClick = { }
-            )
-            HorizontalDivider()
-            SettingItem(
-                title = "Accent Color",
-                subtitle = "Customize the browser accent color",
-                icon = Icons.Default.ColorLens,
-                onClick = { }
-            )
-            HorizontalDivider()
-            SettingItem(
-                title = "Font Size",
-                subtitle = "Adjust text size",
-                icon = Icons.Default.TextFields,
-                onClick = { }
-            )
-            HorizontalDivider()
-            SettingSwitch(
-                title = "Rounded Corners",
-                subtitle = "Apply rounded corners to UI elements",
-                icon = Icons.Default.RoundedCorner,
-                checked = true,
-                onCheckedChange = { }
-            )
-            HorizontalDivider()
-            SettingSwitch(
-                title = "Animations",
-                subtitle = "Enable UI animations and transitions",
-                icon = Icons.Default.Animation,
-                checked = true,
-                onCheckedChange = { }
-            )
-            HorizontalDivider()
-            SettingItem(
-                title = "Density",
-                subtitle = "Compact, Normal, or Comfortable",
-                icon = Icons.Default.DensityMedium,
-                onClick = { }
-            )
-        }
-    }
-}
-
-@Composable
-fun PrivacySettings(viewModel: SettingsViewModel) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            SettingSwitch(
-                title = "Block Trackers",
-                subtitle = "Always enabled in this build",
-                icon = Icons.Default.Shield,
-                checked = true
-            )
-            HorizontalDivider()
-            SettingSwitch(
-                title = "Block Third-Party Cookies",
-                subtitle = "Always enabled in this build",
-                icon = Icons.Default.Cookie,
-                checked = true
-            )
-            HorizontalDivider()
-            SettingSwitch(
-                title = "HTTPS Only",
-                subtitle = UNAVAILABLE,
-                icon = Icons.Default.Lock,
-                checked = false
-            )
-            HorizontalDivider()
-            SettingItem(
-                title = "DNS over HTTPS",
-                subtitle = UNAVAILABLE,
-                icon = Icons.Default.Dns
-            )
-            HorizontalDivider()
-            SettingSwitch(
-                title = "Clear on Exit",
-                subtitle = UNAVAILABLE,
-                icon = Icons.Default.DeleteSweep,
-                checked = false
-            )
-        }
-    }
-}
-
-@Composable
-fun ExtensionSettings(viewModel: SettingsViewModel) {
-    val context = LocalContext.current
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            SettingSwitch(
-                title = "Enable Extensions",
-                subtitle = "Global switch unavailable in this build",
-                icon = Icons.Default.Extension,
-                checked = true
-            )
-            HorizontalDivider()
-            SettingSwitch(
-                title = "Allow Unknown Sources",
-                subtitle = UNAVAILABLE,
-                icon = Icons.Default.Security,
-                checked = false
-            )
-            HorizontalDivider()
-            SettingItem(
-                title = "Manage Extensions",
-                subtitle = UNAVAILABLE,
-                icon = Icons.Default.Settings
-            )
-            HorizontalDivider()
-            SettingItem(
-                title = "Browse Extension Store",
-                subtitle = "Discover extensions from AMO",
-                icon = Icons.Default.Store,
-                onClick = { context.startActivity(Intent(context, ExtensionStoreActivity::class.java)) }
-            )
-        }
-    }
-}
-
-@Composable
-fun ModsSettings(viewModel: SettingsViewModel) {
-    val context = LocalContext.current
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            SettingSwitch(
-                title = "Enable Mods",
-                subtitle = UNAVAILABLE,
-                icon = Icons.Default.Tune,
-                checked = false
-            )
-            HorizontalDivider()
-            SettingSwitch(
-                title = "Auto-update Mods",
-                subtitle = UNAVAILABLE,
-                icon = Icons.Default.SystemUpdate,
-                checked = false
-            )
-            HorizontalDivider()
-            SettingItem(
-                title = "Browse Mod Marketplace",
-                subtitle = "Discover community mods",
-                icon = Icons.Default.Explore,
-                onClick = { context.startActivity(Intent(context, ModMarketplaceActivity::class.java)) }
-            )
-            HorizontalDivider()
-            SettingSwitch(
-                title = "Enable Boosts",
-                subtitle = UNAVAILABLE,
-                icon = Icons.Default.Speed,
-                checked = false
-            )
-        }
-    }
-}
-
-@Composable
-fun SyncSettings() {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            SettingItem(
-                title = "Firefox Sync",
-                subtitle = UNAVAILABLE,
-                icon = Icons.Default.Sync
-            )
-        }
-    }
-}
-
-@Composable
-fun AdvancedSettings(viewModel: SettingsViewModel) {
-    val context = LocalContext.current
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            SettingSwitch(
-                title = "Developer Options",
-                subtitle = "Enable advanced developer features",
-                icon = Icons.Default.DeveloperMode,
-                checked = false,
-                onCheckedChange = { }
-            )
-            HorizontalDivider()
-            SettingSwitch(
-                title = "Remote Debugging",
-                subtitle = UNAVAILABLE,
-                icon = Icons.Default.BugReport,
-                checked = false
-            )
-            HorizontalDivider()
-            SettingSwitch(
-                title = "Show Performance",
-                subtitle = "Display performance metrics",
-                icon = Icons.Default.Speed,
-                checked = false,
-                onCheckedChange = { }
-            )
-            HorizontalDivider()
-            SettingItem(
-                title = "Custom User Agent",
-                subtitle = UNAVAILABLE,
-                icon = Icons.Default.Code
-            )
-            HorizontalDivider()
-            SettingItem(
-                title = "Import from Desktop",
-                subtitle = "Import bookmarks, history, and settings from Zen Desktop",
-                icon = Icons.Default.ImportExport,
-                onClick = { context.startActivity(Intent(context, ImportProfileActivity::class.java)) }
-            )
-        }
-    }
-}
-
-@Composable
-fun AboutSettings() {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            SettingItem(
-                title = "Version",
-                subtitle = "1.0.0-alpha",
-                icon = Icons.Default.Info,
-                onClick = { }
-            )
-            HorizontalDivider()
-            SettingItem(
-                title = "License",
-                subtitle = "Mozilla Public License 2.0",
-                icon = Icons.Default.Description,
-                onClick = { }
-            )
-            HorizontalDivider()
-            SettingItem(
-                title = "Privacy Policy",
-                subtitle = "View our privacy policy",
-                icon = Icons.Default.PrivacyTip,
-                onClick = { }
-            )
-            HorizontalDivider()
-            SettingItem(
-                title = "Report an Issue",
-                subtitle = "Help us improve Zen Browser",
-                icon = Icons.Default.BugReport,
-                onClick = { }
-            )
-        }
-    }
-}
-
-@Composable
-fun SettingItem(
-    title: String,
-    subtitle: String? = null,
-    icon: ImageVector? = null,
-    onClick: (() -> Unit)? = null
-) {
-    val interaction = if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)
-    ListItem(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .then(interaction),
-        leadingContent = icon?.let { image ->
-            { Icon(imageVector = image, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-        },
-        headlineContent = {
-            Text(text = title, style = MaterialTheme.typography.bodyLarge)
-        },
-        supportingContent = subtitle?.let {
-            { Text(text = it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        },
-        trailingContent = onClick?.let {
-            {
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                )
-            }
-        }
-    )
-}
-
-@Composable
-fun SettingSwitch(
-    title: String,
-    subtitle: String? = null,
-    icon: ImageVector? = null,
-    checked: Boolean,
-    onCheckedChange: ((Boolean) -> Unit)? = null
-) {
-    ListItem(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .toggleable(
-                value = checked,
-                enabled = onCheckedChange != null,
-                role = Role.Switch,
-                onValueChange = { onCheckedChange?.invoke(it) }
-            ),
-        leadingContent = icon?.let { image ->
-            { Icon(imageVector = image, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-        },
-        headlineContent = {
-            Text(text = title, style = MaterialTheme.typography.bodyLarge)
-        },
-        supportingContent = subtitle?.let {
-            { Text(text = it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        },
-        trailingContent = {
-            Switch(
-                checked = checked,
-                onCheckedChange = null,
-                enabled = onCheckedChange != null
-            )
-        }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

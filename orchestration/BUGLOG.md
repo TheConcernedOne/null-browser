@@ -85,3 +85,28 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-12 (user approved the SDK download). Installed `platforms;android-37.2` with `sdkmanager --sdk_root=%LOCALAPPDATA%\Android\Sdk`; without `--sdk_root` it fails with "Could not determine SDK root", because cmdline-tools isn't under `latest\`. Set `compileSdk { version = release(37) { minorApiLevel = 2 } }` in `app/build.gradle.kts`. The DSL was confirmed by `javap` on `gradle-common-api-9.5.3.jar`: `CompileSdkSpec.release(int, Function1<CompileSdkReleaseSpec>)`, `CompileSdkReleaseSpec.setMinorApiLevel(Integer)`. Verified: assemble BUILD SUCCESSFUL, with `checkGeckoviewDebugAarMetadata` executed (`build-20261212-160446.log:27,144`).
 - tried and failed: compileSdk = 37 (= 37.0).
 - tags: geckoview, aar-metadata, compileSdk, sdk
+## BUG-007: Black page area while the toolbar already shows the site's URL and title
+- first seen / last seen: 2026-12-12 / 2026-12-13   (occurrences: every cold start, every tab switch; permanently after a content-process kill)
+- symptom: the page area is black (dark theme) for several seconds after launch or a tab switch, while the address bar and title already show the page from Room. A tab whose content process died stayed blank for good.
+- where: `ui/main/MainActivity.kt` `GeckoViewContainer` (pre-overhaul), `gecko/ZenGeckoSession.kt` `onCrash`/`onKill`.
+- root cause (from code and GeckoView 162 bytecode; device confirmation pending): (1) `coverUntilFirstPaint` was never called, so GeckoView's SurfaceView shows its empty black surface until Gecko composites the first frame (~6s on a cold start); (2) `key(session)` recreated the GeckoView and its surface on every tab switch, restarting that wait; (3) `onCrash`/`onKill` were only logged, so a killed tab had no session and no recovery; (4) latent: a second view calling `setSession` (split view) silently left the main view without a session.
+- fix: 2026-12-13. One persistent GeckoView for the screen with sessions swapped in (`ui/main/BrowserViewport.kt` `PageViewport`), covered with the theme surface colour until first paint; `ZenGeckoSession.attachView` skips no-op re-attaches; crash/kill mark the tab crashed, show `CrashedPage` with Reload, and `recover()` reopens the session and restores state; hidden tabs get `setActive(false)` and a low priority hint.
+- tried and failed: n/a
+- tags: geckoview, rendering, surfaceview, crash-recovery
+
+## BUG-008: Links opened from other apps while Zen runs were ignored; new tabs didn't always open
+- first seen / last seen: 2026-12-13 / 2026-12-13   (found in the overhaul audit)
+- symptom: tapping a link in another app while Zen was running brought Zen to the front without opening the link; "New tab" sometimes stayed on the old tab.
+- where: `MainActivity` (`singleTask`, no `onNewIntent`); `MainViewModel.createNewTab` selected the new tab only when no tab was selected.
+- root cause (confirmed by code): `singleTask` delivers later VIEW intents to `onNewIntent`, which wasn't overridden; `createNewTab` only switched when `currentTabId == null`.
+- fix: 2026-12-13. `onNewIntent` opens http(s) VIEW links in a new tab (and `onCreate` only for a fresh launch); `createNewTab` always selects the new tab and waits for workspace restore first, so a launch link lands in the restored workspace.
+- tried and failed: n/a
+- tags: intents, tabs
+
+## BUG-009: Settings switches that changed nothing; unused dangerous permissions; fake handlers
+- first seen / last seen: 2026-12-13 / 2026-12-13   (found in the overhaul audit)
+- symptom: most Settings entries (homepage, glance, split view, mods, boosts, DoH, accent colour, font family, sync, extensions...) wrote prefs that nothing read; cookie/tracker/HTTPS switches were not wired to the engine. The manifest requested camera, microphone and all-files storage, and claimed `mailto:` and `zen:` links it couldn't handle.
+- root cause (confirmed by grep): the settings screen mirrored desktop prefs (`PreferenceKeys.java`) without consumers.
+- fix: 2026-12-13. New `prefs/PrefKeys.kt` lists only consumed keys; `gecko/EngineSettings.kt` applies privacy/accessibility prefs to the runtime at start-up and live; Settings rebuilt with nine sections that each change real behaviour (Site permissions states plainly that requests are declined). Unused permissions and the mailto/zen intent filters removed.
+- tried and failed: n/a
+- tags: settings, privacy, manifest, honesty
