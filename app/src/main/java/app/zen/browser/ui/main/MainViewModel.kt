@@ -44,6 +44,13 @@ class MainViewModel @Inject constructor(
     private val _tabs = androidx.lifecycle.MutableLiveData<List<Tab>>(emptyList())
     val tabs: LiveData<List<Tab>> = _tabs
 
+    private val _loadProgress = androidx.lifecycle.MutableLiveData<Map<String, Int>>(emptyMap())
+    val loadProgress: LiveData<Map<String, Int>> = _loadProgress
+
+    /** Tabs currently showing a load-error page (in memory only). */
+    private val _failedTabs = androidx.lifecycle.MutableLiveData<Set<String>>(emptySet())
+    val failedTabs: LiveData<Set<String>> = _failedTabs
+
     private val _folders = androidx.lifecycle.MutableLiveData<List<TabFolder>>(emptyList())
     val folders: LiveData<List<TabFolder>> = _folders
 
@@ -194,6 +201,7 @@ class MainViewModel @Inject constructor(
         val closedTab = tabs.removeAt(index)
         sessions[tabId]?.destroy()
         sessions.remove(tabId)
+        _loadProgress.value = _loadProgress.value.orEmpty() - tabId
 
         viewModelScope.launch {
             db.tabDao().deleteTab(tabId)
@@ -226,7 +234,7 @@ class MainViewModel @Inject constructor(
             val updated = tab.copy(url = url, lastAccessed = System.currentTimeMillis())
             _tabs.value = _tabs.value?.map { if (it.id == tabId) updated else it }
             viewModelScope.launch {
-                db.tabDao().updateTabInfo(tabId, updated.title, url, updated.faviconUrl)
+                db.tabDao().setTabUrl(tabId, url, updated.lastAccessed)
             }
         }
     }
@@ -236,7 +244,7 @@ class MainViewModel @Inject constructor(
             val updated = tab.copy(title = title)
             _tabs.value = _tabs.value?.map { if (it.id == tabId) updated else it }
             viewModelScope.launch {
-                db.tabDao().updateTabInfo(tabId, title, tab.url, tab.faviconUrl)
+                db.tabDao().setTabTitle(tabId, title)
             }
         }
     }
@@ -246,7 +254,7 @@ class MainViewModel @Inject constructor(
             val updated = tab.copy(faviconUrl = faviconUrl)
             _tabs.value = _tabs.value?.map { if (it.id == tabId) updated else it }
             viewModelScope.launch {
-                db.tabDao().updateTabInfo(tabId, tab.title, tab.url, faviconUrl)
+                db.tabDao().setTabFavicon(tabId, faviconUrl)
             }
         }
     }
@@ -273,15 +281,24 @@ class MainViewModel @Inject constructor(
                     }
 
                     override fun onPageStart(url: String) {
+                        _loadProgress.value = _loadProgress.value.orEmpty() + (tab.id to 0)
                         updateTabLoading(tab.id, true)
                     }
 
                     override fun onPageStop(success: Boolean) {
                         updateTabLoading(tab.id, false)
+                        _loadProgress.value = _loadProgress.value.orEmpty() - tab.id
                     }
 
                     override fun onHistoryChange(canGoBack: Boolean, canGoForward: Boolean) {
                         updateNavigationState(tab.id, canGoBack, canGoForward)
+                    }
+
+                    override fun onLoadFailed(failed: Boolean) {
+                        val current = _failedTabs.value.orEmpty()
+                        if ((tab.id in current) != failed) {
+                            _failedTabs.value = if (failed) current + tab.id else current - tab.id
+                        }
                     }
                 }
 
@@ -297,7 +314,10 @@ class MainViewModel @Inject constructor(
 
                 progressListener = object : ZenGeckoSession.ProgressListener {
                     override fun onProgress(progress: Float) {
-                        // Update progress UI
+                        val current = _loadProgress.value.orEmpty()
+                        // Ignore late callbacks after a load ended or the tab closed.
+                        if (tab.id !in current) return
+                        _loadProgress.value = current + (tab.id to progress.toInt().coerceIn(0, 100))
                     }
                 }
 

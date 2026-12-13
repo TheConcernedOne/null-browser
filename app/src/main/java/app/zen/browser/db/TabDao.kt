@@ -57,6 +57,17 @@ interface TabDao {
     @Query("UPDATE tabs SET title = :title, url = :url, faviconUrl = :faviconUrl WHERE id = :id")
     suspend fun updateTabInfo(id: String, title: String, url: String, faviconUrl: String?): Int
 
+    // Single-column writes: the in-memory tab list is replaced from the DB on every change,
+    // so a full-row write from a stale copy would clobber the other columns.
+    @Query("UPDATE tabs SET url = :url, lastAccessed = :time WHERE id = :id")
+    suspend fun setTabUrl(id: String, url: String, time: Long): Int
+
+    @Query("UPDATE tabs SET title = :title WHERE id = :id")
+    suspend fun setTabTitle(id: String, title: String): Int
+
+    @Query("UPDATE tabs SET faviconUrl = :faviconUrl WHERE id = :id")
+    suspend fun setTabFavicon(id: String, faviconUrl: String?): Int
+
     @Query("UPDATE tabs SET isLoading = :loading WHERE id = :id")
     suspend fun setTabLoading(id: String, loading: Boolean): Int
 

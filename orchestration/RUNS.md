@@ -7,3 +7,4 @@
 | 20261212-123033 | unit-test-scaffold | workspace-write | `01a26884-5bcf-7ec2-a4dc-66e919eafcfe` | exit -1 | - | CHANGED | n/a | orchestration\runs\20261212-123033-unit-test-scaffold |
 | 20261212-173115 | search-fallback | workspace-write | `01a26997-af00-7de3-bb9d-074546789e78` | exit 0 | done | CHANGED | 741575 in / 9434 out | orchestration\runs\20261212-173115-search-fallback |
 | 20261212-182240 | back-navigation | workspace-write | `01a269c6-c0b9-7512-9657-e296f2e89459` | exit 0 | done | CHANGED | 428061 in / 6629 out | orchestration\runs\20261212-182240-back-navigation |
+| 20261212-203757 | address-bar | workspace-write | `01a26a42-9a7e-7d02-bcba-51501be69c5a` | exit 0 | done | CHANGED | 764238 in / 11837 out | orchestration\runs\20261212-203757-address-bar |

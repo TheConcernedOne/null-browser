@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -36,33 +38,46 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,6 +88,8 @@ import app.zen.browser.ui.settings.SettingsActivity
  * Motion for the sidebar. This is a mobile-oriented approximation of Zen's sidebar easing
  * (a quick start and a long, soft settle), not a measured 1:1 copy of the desktop values.
  */
+private const val SELECT_ALL_GRACE_MS = 250L
+
 object ZenMotion {
     val Settle = CubicBezierEasing(0.1f, 0.9f, 0.2f, 1f)
     const val PanelMs = 300
@@ -185,32 +202,52 @@ fun SidebarHeader(onCollapse: () -> Unit, tabCount: Int) {
     }
 }
 
-/** Top bar with history controls, new tab, address field, settings and an address hint. */
+/** Top bar with history controls, address field, overflow menu and load progress. */
 @Composable
 fun ZenToolbar(
     viewModel: MainViewModel,
     currentTab: Tab?,
     canGoBack: Boolean,
     canGoForward: Boolean,
+    isLoading: Boolean,
+    progress: Int,
+    loadFailed: Boolean,
     onBack: () -> Unit,
     onForward: () -> Unit,
+    onReload: () -> Unit,
+    onStop: () -> Unit,
     onUrlClick: (String) -> Unit,
     onNewTab: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
+    val pageUrl = currentTab?.url.orEmpty().takeUnless { it == "about:blank" }.orEmpty()
     var address by remember(currentTab?.id, currentTab?.url) {
-        mutableStateOf(currentTab?.url.orEmpty().takeUnless { it == "about:blank" }.orEmpty())
+        mutableStateOf(TextFieldValue(pageUrl))
     }
     val enginePref by viewModel.searchEngine.observeAsState()
     val template by viewModel.searchCustomTemplate.observeAsState()
     val engine = SearchEngine.fromPref(enginePref)
     val keyboard = LocalSoftwareKeyboardController.current
-    val intent = classifyAddressInput(address, engine, template)
+    val focusManager = LocalFocusManager.current
+    val intent = classifyAddressInput(address.text, engine, template)
     val shownEngine = (intent as? AddressIntent.Search)?.engine ?: engine
     // The hint is for typing: hide it while the field shows the loaded page's own URL or isn't focused.
     var focused by remember { mutableStateOf(false) }
-    val editing = focused && address.trim() != currentTab?.url.orEmpty()
+    // The tap that focuses the field places the caret just after focus lands and would undo select-all.
+    // For a moment after focus, selection-only changes are therefore forced back to "select all".
+    var selectAllPending by remember { mutableStateOf(false) }
+    LaunchedEffect(focused) {
+        if (focused) {
+            selectAllPending = true
+            address = address.copy(selection = TextRange(0, address.text.length))
+            delay(SELECT_ALL_GRACE_MS)
+            selectAllPending = false
+        } else {
+            selectAllPending = false
+            if (address.text.isEmpty()) address = TextFieldValue(pageUrl)
+        }
+    }
+    val editing = focused && address.text.trim() != currentTab?.url.orEmpty()
     // Keep the last meaningful intent so the hint's exit animation doesn't flash empty text.
     var lastIntent by remember { mutableStateOf<AddressIntent>(AddressIntent.Empty) }
     if (intent !is AddressIntent.Empty) lastIntent = intent
@@ -234,33 +271,59 @@ fun ZenToolbar(
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Forward")
                     }
                 }
-                IconButton(onClick = onNewTab) {
-                    Icon(Icons.Default.Add, contentDescription = "New Tab")
-                }
-                TextField(
+                BasicTextField(
                     value = address,
-                    onValueChange = { address = it },
+                    onValueChange = { new ->
+                        val selectionOnly = new.text == address.text
+                        address = if (selectAllPending && selectionOnly) {
+                            new.copy(selection = TextRange(0, new.text.length))
+                        } else {
+                            new
+                        }
+                    },
                     modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
                     singleLine = true,
-                    shape = RoundedCornerShape(24.dp),
-                    placeholder = { Text("Search ${shownEngine.label} or enter address", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    colors = TextFieldDefaults.colors(
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        disabledIndicatorColor = Color.Transparent
-                    ),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = {
-                        val result = resolveAddressInput(address, engine, template)
+                        val result = resolveAddressInput(address.text, engine, template)
                         if (result != null) {
                             keyboard?.hide()
+                            focusManager.clearFocus()
                             onUrlClick(result)
                         }
-                    })
+                    }),
+                    decorationBox = { innerTextField ->
+                        AddressPill(
+                            pageUrl = pageUrl,
+                            text = address.text,
+                            focused = focused,
+                            placeholder = "Search ${shownEngine.label} or enter address",
+                            isLoading = isLoading,
+                            loadFailed = loadFailed,
+                            onClear = { address = TextFieldValue() },
+                            onReload = onReload,
+                            onStop = onStop,
+                            innerTextField = innerTextField
+                        )
+                    }
                 )
-                IconButton(onClick = { context.startActivity(Intent(context, SettingsActivity::class.java)) }) {
-                    Icon(Icons.Default.Menu, contentDescription = "Settings")
+                ToolbarMenu(onNewTab)
+            }
+            AnimatedVisibility(
+                visible = isLoading,
+                enter = fadeIn(ZenMotion.tab()),
+                exit = fadeOut(tween(ZenMotion.TabExitMs, easing = ZenMotion.Settle))
+            ) {
+                // 0 means "started, nothing reported yet" (cold start, DNS, connect): show motion, not an empty track.
+                if (progress <= 0) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp))
+                } else {
+                    LinearProgressIndicator(
+                        progress = { progress / 100f },
+                        modifier = Modifier.fillMaxWidth().height(2.dp)
+                    )
                 }
             }
             AnimatedVisibility(
@@ -271,6 +334,115 @@ fun ZenToolbar(
             ) {
                 AddressHint(lastIntent)
             }
+        }
+    }
+}
+
+@Composable
+private fun AddressPill(
+    pageUrl: String,
+    text: String,
+    focused: Boolean,
+    placeholder: String,
+    isLoading: Boolean,
+    loadFailed: Boolean,
+    onClear: () -> Unit,
+    onReload: () -> Unit,
+    onStop: () -> Unit,
+    innerTextField: @Composable () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val idle = !focused && (text == pageUrl || text.isEmpty())
+    val showingPage = pageUrl.isNotEmpty() && (idle || text == pageUrl)
+    // A page that failed to load was never secured, so it gets a warning instead of a lock.
+    val failed = showingPage && loadFailed
+    val secure = showingPage && !loadFailed && isSecureUrl(pageUrl)
+
+    Surface(
+        // The field's decoration keeps a 48dp touch target around the 40dp pill.
+        modifier = Modifier.padding(vertical = 4.dp).height(40.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = colors.surfaceContainerHighest
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = when {
+                    failed -> Icons.Default.Warning
+                    secure -> Icons.Default.Lock
+                    showingPage -> Icons.Default.Info
+                    else -> Icons.Default.Search
+                },
+                contentDescription = when {
+                    failed -> "Page failed to load"
+                    secure -> "HTTPS"
+                    showingPage -> "Not HTTPS"
+                    else -> null
+                },
+                tint = when {
+                    failed -> colors.error
+                    secure -> colors.primary
+                    else -> colors.onSurfaceVariant
+                },
+                modifier = Modifier.padding(end = 8.dp).size(18.dp)
+            )
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                // Keep the full URL in the editor, including while the host is visible.
+                Box(Modifier.alpha(if (idle) 0f else 1f)) { innerTextField() }
+                if (idle || text.isEmpty()) {
+                    val host = if (idle) displayHost(pageUrl) else ""
+                    Text(
+                        text = host.ifEmpty { placeholder },
+                        color = if (host.isEmpty()) colors.onSurfaceVariant else colors.onSurface,
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (focused && text.isNotEmpty()) {
+                IconButton(onClick = onClear, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "Clear address")
+                }
+            } else if (!focused && pageUrl.isNotEmpty()) {
+                IconButton(onClick = if (isLoading) onStop else onReload, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        imageVector = if (isLoading) Icons.Default.Close else Icons.Default.Refresh,
+                        contentDescription = if (isLoading) "Stop loading" else "Reload"
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolbarMenu(onNewTab: () -> Unit) {
+    val context = LocalContext.current
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(Icons.Default.MoreVert, contentDescription = "Menu")
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text("New tab") },
+                leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
+                onClick = {
+                    expanded = false
+                    onNewTab()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Settings") },
+                leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                onClick = {
+                    expanded = false
+                    context.startActivity(Intent(context, SettingsActivity::class.java))
+                }
+            )
         }
     }
 }

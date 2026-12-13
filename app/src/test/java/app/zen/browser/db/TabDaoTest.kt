@@ -48,6 +48,21 @@ class TabDaoTest {
     }
 
     @Test
+    fun singleColumnWrites_doNotClobberEachOther() = runTest {
+        dao.insertTab(Tab(id = "t", workspaceId = "A", url = "about:blank", title = "New Tab"))
+
+        dao.setTabUrl("t", "https://example.com/", 500L)
+        dao.setTabTitle("t", "Example")
+        dao.setTabFavicon("t", "https://example.com/favicon.ico")
+
+        val tab = dao.getTabsByWorkspace("A").first().single()
+        assertEquals("https://example.com/", tab.url)
+        assertEquals("Example", tab.title)
+        assertEquals("https://example.com/favicon.ico", tab.faviconUrl)
+        assertEquals(500L, tab.lastAccessed)
+    }
+
+    @Test
     fun deleteTabsByWorkspace_removesOnlyTabsInThatWorkspace() = runTest {
         val otherTab = Tab(id = "b1", workspaceId = "B")
         dao.insertTab(Tab(id = "a1", workspaceId = "A"))

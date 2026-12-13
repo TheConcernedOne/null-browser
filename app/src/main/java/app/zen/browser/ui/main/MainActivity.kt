@@ -213,13 +213,20 @@ fun BrowserScreen(viewModel: MainViewModel) {
         // Main content area: toolbar on top, then [rail | page], then the bottom bar (when there is no sidebar).
         Column(modifier = Modifier.fillMaxSize()) {
             if (toolbarVisible) {
+                val progressMap by viewModel.loadProgress.observeAsState(emptyMap())
+                val failedTabs by viewModel.failedTabs.observeAsState(emptySet())
                 ZenToolbar(
                     viewModel = viewModel,
                     currentTab = currentTab,
                     canGoBack = canGoBack,
                     canGoForward = canGoForward,
+                    isLoading = currentTab?.isLoading == true,
+                    progress = progressMap[currentTab?.id] ?: 0,
+                    loadFailed = currentTab?.id in failedTabs,
                     onBack = { currentSession?.goBack() },
                     onForward = { currentSession?.goForward() },
+                    onReload = { currentSession?.reload() },
+                    onStop = { currentSession?.stop() },
                     onUrlClick = { url ->
                         val session = viewModel.getCurrentSession()
                         if (session == null) viewModel.createNewTab(url) else session.loadUrl(url)

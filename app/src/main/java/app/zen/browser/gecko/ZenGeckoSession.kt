@@ -19,6 +19,7 @@ import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.StorageController.ClearFlags
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
+import org.mozilla.geckoview.WebRequestError
 import org.mozilla.geckoview.WebResponse
 import java.io.IOException
 import java.lang.ref.WeakReference
@@ -38,8 +39,8 @@ class ZenGeckoSession(
             .usePrivateMode(isIncognito)
             .allowJavascript(true)
             .useTrackingProtection(true)
-            .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_DESKTOP)
-            .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_DESKTOP)
+            .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
+            .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
             .apply { userAgent?.let { userAgentOverride(it) } }
             .build()
     )
@@ -52,6 +53,8 @@ class ZenGeckoSession(
 
     private var currentUrl: String? = null
     private var currentTitle: String? = null
+    private var failedUrl: String? = null
+    private var loadAttemptFailed = false
     private var canGoBack = false
     private var canGoForward = false
     private var sessionState: GeckoSession.SessionState? = null
@@ -60,10 +63,15 @@ class ZenGeckoSession(
     init {
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
+                Log.d(tag, "onPageStart url=${url.take(80)}")
+                // Showing our own error page is not a new navigation; keep the failed state.
+                if (!url.startsWith(ERROR_PAGE_PREFIX)) loadAttemptFailed = false
                 navigationListener?.onPageStart(url)
             }
 
             override fun onPageStop(session: GeckoSession, success: Boolean) {
+                Log.d(tag, "onPageStop success=$success failed=$loadAttemptFailed")
+                if (!loadAttemptFailed) navigationListener?.onLoadFailed(false)
                 navigationListener?.onPageStop(success)
             }
 
@@ -83,11 +91,34 @@ class ZenGeckoSession(
                 perms: List<ContentPermission>,
                 hasUserGesture: Boolean,
             ) {
-                currentUrl = url
-                url?.let { navigationListener?.onLocationChange(it) }
+                Log.d(tag, "onLocationChange url=${url?.take(80)}")
+                // Our error page is a data: URI; keep reporting the URL that failed so the address bar stays meaningful.
+                val isErrorPage = url != null && url.startsWith(ERROR_PAGE_PREFIX)
+                val shown = if (isErrorPage) failedUrl ?: url else url
+                currentUrl = shown
+                shown?.let { navigationListener?.onLocationChange(it) }
+            }
+
+            override fun onLoadError(
+                session: GeckoSession,
+                uri: String?,
+                error: WebRequestError
+            ): GeckoResult<String>? {
+                val failure = when (error.category) {
+                    WebRequestError.ERROR_CATEGORY_NETWORK, WebRequestError.ERROR_CATEGORY_PROXY -> LoadFailure.NETWORK
+                    WebRequestError.ERROR_CATEGORY_SECURITY -> LoadFailure.SECURITY
+                    WebRequestError.ERROR_CATEGORY_URI -> LoadFailure.ADDRESS
+                    else -> LoadFailure.GENERIC
+                }
+                Log.w(tag, "onLoadError uri=$uri category=${error.category} code=${error.code} -> $failure")
+                failedUrl = uri
+                loadAttemptFailed = true
+                navigationListener?.onLoadFailed(true)
+                return GeckoResult.fromValue(errorPageDataUri(uri, failure))
             }
 
             override fun onLoadRequest(session: GeckoSession, request: LoadRequest): GeckoResult<AllowOrDeny>? {
+                Log.d(tag, "onLoadRequest uri=${request.uri} target=${request.target} redirect=${request.isRedirect}")
                 return if (isLocalFile(request.uri) || navigationListener?.onLoadRequest(request) == true) {
                     GeckoResult.deny()
                 } else {
@@ -100,11 +131,13 @@ class ZenGeckoSession(
             }
 
             override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
+                Log.d(tag, "onCanGoBack $canGoBack")
                 this@ZenGeckoSession.canGoBack = canGoBack
                 navigationListener?.onHistoryChange(canGoBack, canGoForward)
             }
 
             override fun onCanGoForward(session: GeckoSession, canGoForward: Boolean) {
+                Log.d(tag, "onCanGoForward $canGoForward")
                 this@ZenGeckoSession.canGoForward = canGoForward
                 navigationListener?.onHistoryChange(canGoBack, canGoForward)
             }
@@ -134,6 +167,12 @@ class ZenGeckoSession(
             }
 
             override fun onCrash(session: GeckoSession) {
+                Log.w(tag, "onCrash")
+                crashListener?.onCrash()
+            }
+
+            override fun onKill(session: GeckoSession) {
+                Log.w(tag, "onKill (content process killed)")
                 crashListener?.onCrash()
             }
         }
@@ -153,14 +192,24 @@ class ZenGeckoSession(
 
     fun loadUrl(url: String) {
         if (!isLocalFile(url)) {
+            // Gecko reports page start only once the request is under way; on a cold start that is seconds away.
+            // Announce the load now so the UI can show activity (and Stop) straight away. onPageStop ends it.
+            navigationListener?.onPageStart(url)
             session.loadUri(url)
         }
     }
 
     fun loadUri(uri: Uri) = loadUrl(uri.toString())
 
-    fun goBack() = session.goBack()
-    fun goForward() = session.goForward()
+    fun goBack() {
+        Log.d(tag, "goBack() canGoBack=$canGoBack", Throwable("goBack caller"))
+        session.goBack()
+    }
+
+    fun goForward() {
+        Log.d(tag, "goForward() canGoForward=$canGoForward")
+        session.goForward()
+    }
     fun reload() = session.reload()
     fun stop() = session.stop()
 
@@ -279,6 +328,8 @@ class ZenGeckoSession(
         fun onPageStart(url: String)
         fun onPageStop(success: Boolean)
         fun onHistoryChange(canGoBack: Boolean, canGoForward: Boolean)
+        /** The page failed to load (an error page is showing) or a later load cleared that state. */
+        fun onLoadFailed(failed: Boolean) {}
     }
 
     interface ContentListener {
