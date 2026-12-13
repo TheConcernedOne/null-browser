@@ -77,6 +77,12 @@ class ZenGeckoSession(
 
     /** The content process for this tab crashed or was killed; [recover] brings it back. */
     var crashed = false
+
+    /** On screen ([setVisible]). */
+    private var visible = false
+
+    /** Android killed the content process while this tab was hidden; it is restored when shown. */
+    private var killedInBackground = false
         private set
 
     init {
@@ -203,9 +209,11 @@ class ZenGeckoSession(
             }
 
             override fun onKill(session: GeckoSession) {
-                // The OS reclaimed the content process (usually memory pressure while in the background).
-                Log.w(tag, "onKill (content process killed)")
-                markCrashed()
+                // Android reclaimed the content process to free memory, usually while the tab was in the
+                // background. That is not a fault of the page: restore it quietly, now if it is on screen,
+                // otherwise the next time it is shown. Only real crashes show the "stopped working" page.
+                Log.w(tag, "onKill (content process killed), visible=$visible")
+                if (visible) recover() else killedInBackground = true
             }
         }
 
@@ -233,7 +241,7 @@ class ZenGeckoSession(
 
     fun loadUrl(url: String) {
         if (!isLocalFile(url)) {
-            if (crashed) reopen()
+            if (crashed || killedInBackground) reopen()
             // Gecko reports page start only once the request is under way; on a cold start that is seconds away.
             // Announce the load now so the UI can show activity (and Stop) straight away. onPageStop ends it.
             navigationListener?.onPageStart(url)
@@ -255,6 +263,8 @@ class ZenGeckoSession(
      * Only the tab on screen should render and get CPU priority; hidden tabs are throttled by Gecko.
      */
     fun setVisible(visible: Boolean) {
+        this.visible = visible
+        if (visible && killedInBackground) recover()
         session.setActive(visible)
         session.setPriorityHint(if (visible) GeckoSession.PRIORITY_HIGH else GeckoSession.PRIORITY_DEFAULT)
     }
@@ -289,6 +299,7 @@ class ZenGeckoSession(
 
     private fun reopen() {
         if (!session.isOpen) session.open(runtime)
+        killedInBackground = false
         crashed = false
         navigationListener?.onCrashChange(false)
     }

@@ -205,7 +205,7 @@ fun TabsPanel(
 fun TabAvatar(tab: Tab, selected: Boolean, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val dark = colors.surface.luminance() < 0.5f
-    val source = if (tab.url == NEW_TAB_URL) tab.title else displayHost(tab.url).ifEmpty { tab.title }
+    val source = if (tab.url == NEW_TAB_URL) tab.title else avatarHost(displayHost(tab.url)).ifEmpty { tab.title }
     val letter = source.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "•"
     val hue = ((source.lowercase().hashCode().toLong() and 0xFFFFFFFFL) % 360).toFloat()
     val background = if (selected) colors.primary else Color.hsl(hue, 0.45f, if (dark) 0.32f else 0.86f)
@@ -585,3 +585,15 @@ private fun SheetItem(icon: ImageVector, label: String, onClick: () -> Unit) {
         Text(label, style = MaterialTheme.typography.bodyLarge)
     }
 }
+
+/**
+ * The part of a host that names the site, for the avatar letter: "en.wikipedia.org" and "m.wikipedia.org"
+ * both become "wikipedia.org". Drops www/m/mobile and two-letter language labels while more than two remain.
+ */
+internal fun avatarHost(host: String): String {
+    var labels = host.lowercase().split('.').filter { it.isNotEmpty() }
+    while (labels.size > 2 && (labels.first() in avatarPrefixes || labels.first().length == 2)) labels = labels.drop(1)
+    return labels.joinToString(".")
+}
+
+private val avatarPrefixes = setOf("www", "m", "mobile")
