@@ -224,7 +224,10 @@ fun BrowserScreen(viewModel: MainViewModel) {
         onSettings = ::openSettings,
     )
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(colors.surfaceContainer)) {
+    // A Surface, not a plain background: it sets the content colour, so text and icons that don't pick a
+    // colour themselves follow the theme instead of defaulting to black.
+    Surface(color = colors.surfaceContainer, contentColor = colors.onSurface) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val persistent = verticalTabs && !fullscreen && maxWidth >= ZenSize.persistentSidebarMinWidth
         LaunchedEffect(persistent) { if (persistent) drawerState.snapTo(DrawerValue.Closed) }
         val drawerWidth = minOf(ZenSize.sidebar, maxWidth * 0.85f)
@@ -307,6 +310,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
                 }
             }
         }
+    }
     }
 
     if (siteInfoOpen) {
