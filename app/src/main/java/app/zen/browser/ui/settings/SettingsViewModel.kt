@@ -41,7 +41,7 @@ class SettingsViewModel @Inject constructor(
 
     // Tabs and workspaces
     val closeTabBehavior = state(PrefKeys.CLOSE_TAB_BEHAVIOR, CLOSE_SELECT_PREVIOUS)
-    val verticalTabs = state(PrefKeys.VERTICAL_TABS, true)
+    val tabView = state(PrefKeys.TAB_VIEW, TAB_VIEW_GRID)
 
     // Appearance
     val theme = state(PrefKeys.THEME, ThemeMode.SYSTEM.pref)
@@ -82,5 +82,7 @@ class SettingsViewModel @Inject constructor(
     companion object {
         const val CLOSE_SELECT_PREVIOUS = "select_previous"
         const val CLOSE_SELECT_NEXT = "select_next"
+        const val TAB_VIEW_GRID = "grid"
+        const val TAB_VIEW_LIST = "list"
     }
 }

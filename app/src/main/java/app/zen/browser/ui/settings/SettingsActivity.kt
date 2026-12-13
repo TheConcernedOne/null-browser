@@ -98,13 +98,23 @@ import kotlin.math.roundToInt
 @AndroidEntryPoint
 class SettingsActivity : ComponentActivity() {
 
+    companion object {
+        /** Opens straight into one section, e.g. [SECTION_TABS] from the tab manager. */
+        const val EXTRA_SECTION = "section"
+        const val SECTION_TABS = "TABS"
+    }
+
     private val viewModel: SettingsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             ZenTheme {
-                SettingsScreen(viewModel = viewModel, onClose = ::finish)
+                SettingsScreen(
+                    viewModel = viewModel,
+                    onClose = ::finish,
+                    initialSection = intent.getStringExtra(EXTRA_SECTION),
+                )
             }
         }
     }
@@ -113,7 +123,7 @@ class SettingsActivity : ComponentActivity() {
 /** Top-level settings categories. Only features that exist in this build are listed. */
 private enum class Section(val title: String, val summary: String, val icon: ImageVector) {
     GENERAL("General", "Search engine, default browser", Icons.Outlined.Tune),
-    TABS("Tabs and workspaces", "Closing tabs, sidebar", Icons.Outlined.Tab),
+    TABS("Tabs", "Grid or list, closing tabs", Icons.Outlined.Tab),
     APPEARANCE("Appearance", "Theme, colours, toolbar position", Icons.Outlined.Palette),
     PRIVACY("Privacy and security", "Tracking protection, cookies, HTTPS-Only", Icons.Outlined.Security),
     PERMISSIONS("Site permissions", "Location, camera, microphone, notifications", Icons.Outlined.VerifiedUser),
@@ -124,11 +134,13 @@ private enum class Section(val title: String, val summary: String, val icon: Ima
 }
 
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit) {
-    var section by rememberSaveable { mutableStateOf<Section?>(null) }
+fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit, initialSection: String? = null) {
+    // Opened into a section from elsewhere (the tab manager's "Tab settings"): Back leaves Settings directly.
+    val deepLinked = remember { Section.entries.firstOrNull { it.name == initialSection } }
+    var section by rememberSaveable { mutableStateOf(deepLinked) }
     val snackbar = remember { SnackbarHostState() }
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-    BackHandler(enabled = section != null) { section = null }
+    BackHandler(enabled = section != null && deepLinked == null) { section = null }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -136,7 +148,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit) {
             TopAppBar(
                 title = { Text(section?.title ?: "Settings") },
                 navigationIcon = {
-                    IconButton(onClick = { if (section != null) section = null else onClose() }) {
+                    IconButton(onClick = { if (section != null && deepLinked == null) section = null else onClose() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -209,27 +221,31 @@ private fun GeneralSettings(viewModel: SettingsViewModel) {
 @Composable
 private fun TabsSettings(viewModel: SettingsViewModel) {
     val close by viewModel.closeTabBehavior.collectAsStateWithLifecycle()
-    val verticalTabs by viewModel.verticalTabs.collectAsStateWithLifecycle()
+    val view by viewModel.tabView.collectAsStateWithLifecycle()
+    GroupLabel("Tab view")
+    RadioGroup(
+        options = listOf(
+            SettingsViewModel.TAB_VIEW_GRID to "Grid",
+            SettingsViewModel.TAB_VIEW_LIST to "List",
+        ),
+        summaries = mapOf(
+            SettingsViewModel.TAB_VIEW_GRID to "A picture of each page",
+            SettingsViewModel.TAB_VIEW_LIST to "Compact rows with title and site",
+        ),
+        selected = view,
+        onSelect = { viewModel.set(PrefKeys.TAB_VIEW, it) },
+    )
+    Divider()
     GroupLabel("After closing the current tab, show")
     RadioGroup(
         options = listOf(
-            SettingsViewModel.CLOSE_SELECT_PREVIOUS to "The tab above it",
-            SettingsViewModel.CLOSE_SELECT_NEXT to "The tab below it",
+            SettingsViewModel.CLOSE_SELECT_PREVIOUS to "The previous tab",
+            SettingsViewModel.CLOSE_SELECT_NEXT to "The next tab",
         ),
         selected = close,
         onSelect = { viewModel.set(PrefKeys.CLOSE_TAB_BEHAVIOR, it) },
     )
-    Divider()
-    SwitchRow(
-        title = "Sidebar on large screens",
-        summary = "Keeps your tabs beside the page on tablets and other wide screens. On phones, tabs open from the toolbar.",
-        checked = verticalTabs,
-        onChange = { viewModel.set(PrefKeys.VERTICAL_TABS, it) },
-    )
-    Note(
-        "Closed a tab by mistake? Tap Undo in the message that appears. Pinned tabs have no close button; " +
-            "close them from their actions (long-press the tab)."
-    )
+    Note("Closed tabs by mistake? Tap Undo in the message that appears.")
 }
 
 @Composable

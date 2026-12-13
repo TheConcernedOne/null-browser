@@ -77,9 +77,6 @@ object ZenSize {
     val iconSmall = 18.dp
     val favicon = 28.dp
     val tabRow = 56.dp
-    val sidebar = 300.dp
-    /** Width from which the tab sidebar stays on screen instead of opening on demand. */
-    val persistentSidebarMinWidth = 840.dp
     val progress = 2.dp
 }
 
