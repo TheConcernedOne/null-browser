@@ -307,6 +307,9 @@ class MainViewModel @Inject constructor(
     fun captureThumbnail() {
         val tabId = _currentTabId.value ?: return
         val session = _currentSession.value ?: return
+        // A tab being restored passes through about:blank first; picturing that would replace the real page.
+        val url = session.getUrl()
+        if (url.isNullOrEmpty() || url == "about:blank") return
         session.captureBitmap { bitmap ->
             if (bitmap != null) viewModelScope.launch { thumbnails.save(tabId, bitmap) }
         }
