@@ -21,8 +21,8 @@ object PrefKeys {
     /** "select_previous" | "select_next" */
     const val CLOSE_TAB_BEHAVIOR = "zen.tabs.close_behavior"
     const val ACTIVE_WORKSPACE = "zen.workspaces.active"
-    /** Persistent sidebar on wide screens. */
-    const val VERTICAL_TABS = "zen.general.vertical_tabs"
+    /** Tab manager layout: "grid" (default, like Firefox) | "list" */
+    const val TAB_VIEW = "zen.tabs.view"
 
     // Privacy and security (applied to the GeckoRuntime by EngineSettings)
     /** "standard" | "strict" */

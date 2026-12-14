@@ -1,0 +1,74 @@
+package app.zen.browser.ui.main
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * Small page pictures for the tab tray's grid. Like Firefox, a tab's thumbnail is taken from what was on screen
+ * when the user last left it (opening the tray or switching tabs), so it can be stale but never blank. Kept in a
+ * memory cache and in the app's cache folder, which Android may clear; a missing one falls back to the tab's
+ * letter avatar.
+ */
+class ThumbnailStore(context: Context) {
+    private val dir = File(context.cacheDir, "thumbnails")
+    private val memory = object : LruCache<String, ImageBitmap>(MEMORY_BYTES) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+    }
+
+    /** Changes whenever a thumbnail is saved or deleted, so the tray reloads the ones it shows. */
+    private val _versions = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val versions: StateFlow<Map<String, Long>> = _versions.asStateFlow()
+
+    suspend fun save(tabId: String, page: Bitmap) = withContext(Dispatchers.IO) {
+        val scaled = scaleToWidth(page, WIDTH_PX)
+        memory.put(tabId, scaled.asImageBitmap())
+        runCatching {
+            dir.mkdirs()
+            val tmp = File(dir, "$tabId.tmp")
+            tmp.outputStream().use { scaled.compress(Bitmap.CompressFormat.WEBP_LOSSY, QUALITY, it) }
+            tmp.renameTo(fileFor(tabId))
+        }
+        _versions.update { it + (tabId to System.nanoTime()) }
+    }
+
+    suspend fun load(tabId: String): ImageBitmap? {
+        memory.get(tabId)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            val file = fileFor(tabId)
+            if (!file.exists()) return@withContext null
+            runCatching { BitmapFactory.decodeFile(file.path)?.asImageBitmap() }.getOrNull()
+                ?.also { memory.put(tabId, it) }
+        }
+    }
+
+    suspend fun delete(tabId: String) = withContext(Dispatchers.IO) {
+        memory.remove(tabId)
+        fileFor(tabId).delete()
+        _versions.update { it - tabId }
+    }
+
+    private fun fileFor(tabId: String) = File(dir, "$tabId.webp")
+
+    private fun scaleToWidth(source: Bitmap, width: Int): Bitmap {
+        if (source.width <= width) return source
+        val height = (source.height.toLong() * width / source.width).toInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(source, width, height, true)
+    }
+
+    private companion object {
+        const val WIDTH_PX = 360
+        const val QUALITY = 70
+        const val MEMORY_BYTES = 16 * 1024 * 1024
+    }
+}

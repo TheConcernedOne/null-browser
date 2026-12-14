@@ -22,6 +22,7 @@ import app.zen.browser.prefs.PreferencesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -68,12 +69,14 @@ sealed interface BrowserEvent {
     data class OpenExternal(val link: ExternalLink, val host: String) : BrowserEvent
     data class Message(val text: String) : BrowserEvent
     data class TabClosed(val title: String) : BrowserEvent
+    data class TabsClosed(val count: Int) : BrowserEvent
     /** A blank tab was opened: put the cursor in the address field. */
     data object FocusAddress : BrowserEvent
 }
 
 const val NEW_TAB_URL = "about:blank"
 const val DEFAULT_WORKSPACE_ID = "default"
+private const val THUMBNAIL_DELAY_MS = 600L
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -120,8 +123,8 @@ class MainViewModel @Inject constructor(
     val toolbarPosition: StateFlow<ToolbarPosition> = prefs.observe(PrefKeys.TOOLBAR_POSITION, ToolbarPosition.BOTTOM.pref)
         .asFlow().map { ToolbarPosition.fromPref(it) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, ToolbarPosition.BOTTOM)
-    /** Persistent sidebar on wide screens. */
-    val verticalTabs: StateFlow<Boolean> = prefState(PrefKeys.VERTICAL_TABS, true)
+    /** Tab manager layout, "grid" or "list". */
+    val tabView: StateFlow<String> = prefState(PrefKeys.TAB_VIEW, "grid")
     private val closeBehavior: StateFlow<String> = prefState(PrefKeys.CLOSE_TAB_BEHAVIOR, "select_previous")
     val trackingProtection: StateFlow<TrackingProtection> = prefs.observe(PrefKeys.TRACKING_PROTECTION, TrackingProtection.DEFAULT.pref)
         .asFlow().map { TrackingProtection.fromPref(it) }
@@ -136,7 +139,8 @@ class MainViewModel @Inject constructor(
         if (am.isLowRamDevice) 2 else 5
     }
 
-    private var lastClosed: Pair<Tab, GeckoSession.SessionState?>? = null
+    private var lastClosed: List<Pair<Tab, GeckoSession.SessionState?>> = emptyList()
+    private val thumbnails = ThumbnailStore(application)
     private var autoSelectOnLoad = true
     /** Restores the saved workspace and tab; anything that creates tabs waits for it. */
     private val startup: Job
@@ -238,38 +242,76 @@ class MainViewModel @Inject constructor(
         trimSessions()
     }
 
-    fun closeTab(tabId: String) {
-        val list = tabs.value
-        val index = list.indexOfFirst { it.id == tabId }
-        if (index == -1) return
-        val tab = list[index]
-        val state = sessions[tabId]?.saveState() ?: savedStates[tabId]
-        lastClosed = tab to state
-        sessions.remove(tabId)?.destroy()
-        savedStates.remove(tabId)
-        runtime.update { it - tabId }
+    fun closeTab(tabId: String) = closeTabs(setOf(tabId))
 
-        if (_currentTabId.value == tabId) {
-            val remaining = list - tab
-            val nextIndex = when (closeBehavior.value) {
-                "select_next" -> index.coerceAtMost(remaining.lastIndex)
-                else -> (index - 1).coerceAtLeast(0)
-            }
-            showTab(remaining.getOrNull(nextIndex))
+    /** Closes every tab in the current workspace (the tab manager's "Close all tabs"). Undo brings them back. */
+    fun closeAllTabs() = closeTabs(tabs.value.map { it.id }.toSet())
+
+    /** Closes [ids]; one Undo restores all of them with their history. */
+    fun closeTabs(ids: Set<String>) {
+        val list = tabs.value
+        val closing = list.filter { it.id in ids }
+        if (closing.isEmpty()) return
+        // Thumbnails of the previous batch are no longer needed once it can't be undone.
+        lastClosed.forEach { (tab, _) -> viewModelScope.launch { thumbnails.delete(tab.id) } }
+        lastClosed = closing.map { tab -> tab to (sessions[tab.id]?.saveState() ?: savedStates[tab.id]) }
+        closing.forEach { tab ->
+            sessions.remove(tab.id)?.destroy()
+            savedStates.remove(tab.id)
         }
-        viewModelScope.launch { tabDao.deleteTab(tabId) }
-        _events.tryEmit(BrowserEvent.TabClosed(tab.title))
+        runtime.update { it - ids }
+
+        val currentId = _currentTabId.value
+        if (currentId != null && currentId in ids) {
+            val index = list.indexOfFirst { it.id == currentId }
+            val remaining = list.filterNot { it.id in ids }
+            // The neighbour on the chosen side that stays open.
+            val next = when (closeBehavior.value) {
+                "select_next" -> list.drop(index + 1).firstOrNull { it.id !in ids } ?: remaining.lastOrNull()
+                else -> list.take(index).lastOrNull { it.id !in ids } ?: remaining.firstOrNull()
+            }
+            showTab(next)
+        }
+        viewModelScope.launch { db.withTransaction { closing.forEach { tabDao.deleteTab(it.id) } } }
+        _events.tryEmit(
+            if (closing.size == 1) BrowserEvent.TabClosed(closing.single().title) else BrowserEvent.TabsClosed(closing.size)
+        )
     }
 
-    /** Undo for the last [closeTab]: same id, place and history. */
+    /** Undo for the last [closeTabs]: same ids, places and history. */
     fun restoreClosedTab() {
-        val (tab, state) = lastClosed ?: return
-        lastClosed = null
+        val batch = lastClosed
+        if (batch.isEmpty()) return
+        lastClosed = emptyList()
         viewModelScope.launch {
-            state?.let { savedStates[tab.id] = it }
-            val restored = tab.copy(workspaceId = _currentWorkspaceId.value, lastAccessed = System.currentTimeMillis())
-            tabDao.insertTab(restored)
-            showTab(restored)
+            val restored = batch.map { (tab, state) ->
+                state?.let { savedStates[tab.id] = it }
+                tab.copy(workspaceId = _currentWorkspaceId.value)
+            }
+            db.withTransaction { restored.forEach { tabDao.insertTab(it) } }
+            // A single tab comes back on screen, as before; after "Close all" the one that was showing does.
+            val show = restored.singleOrNull() ?: restored.maxByOrNull { it.lastAccessed }
+            show?.let { showTab(it.copy(lastAccessed = System.currentTimeMillis())) }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Thumbnails (tab manager grid)
+    // ---------------------------------------------------------------------------------------------------------
+
+    val thumbnailVersions: StateFlow<Map<String, Long>> get() = thumbnails.versions
+
+    suspend fun thumbnail(tabId: String) = thumbnails.load(tabId)
+
+    /** Pictures the tab on screen, like Firefox does when the tab counter is tapped or a page finishes loading. */
+    fun captureThumbnail() {
+        val tabId = _currentTabId.value ?: return
+        val session = _currentSession.value ?: return
+        // A tab being restored passes through about:blank first; picturing that would replace the real page.
+        val url = session.getUrl()
+        if (url.isNullOrEmpty() || url == "about:blank") return
+        session.captureBitmap { bitmap ->
+            if (bitmap != null) viewModelScope.launch { thumbnails.save(tabId, bitmap) }
         }
     }
 
@@ -458,6 +500,11 @@ class MainViewModel @Inject constructor(
 
         override fun onPageStop(success: Boolean) {
             updateRuntime(tabId) { it.copy(progress = null) }
+            // Refresh the tab manager picture once the page has had a moment to paint.
+            if (success) viewModelScope.launch {
+                delay(THUMBNAIL_DELAY_MS)
+                if (_currentTabId.value == tabId) captureThumbnail()
+            }
         }
 
         override fun onHistoryChange(canGoBack: Boolean, canGoForward: Boolean) {

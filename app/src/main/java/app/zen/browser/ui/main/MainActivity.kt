@@ -2,6 +2,14 @@
 
 package app.zen.browser.ui.main
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -18,20 +26,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -39,8 +40,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -115,13 +114,14 @@ fun BrowserScreen(viewModel: MainViewModel) {
     val enginePref by viewModel.searchEngine.collectAsStateWithLifecycle()
     val customTemplate by viewModel.searchCustomTemplate.collectAsStateWithLifecycle()
     val position by viewModel.toolbarPosition.collectAsStateWithLifecycle()
-    val verticalTabs by viewModel.verticalTabs.collectAsStateWithLifecycle()
+    val tabView by viewModel.tabView.collectAsStateWithLifecycle()
+    val thumbnailVersions by viewModel.thumbnailVersions.collectAsStateWithLifecycle()
     val protection by viewModel.trackingProtection.collectAsStateWithLifecycle()
 
     val currentTab = tabs.firstOrNull { it.id == currentTabId }
     val engine = SearchEngine.fromPref(enginePref)
     val scope = rememberCoroutineScope()
-    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    var trayOpen by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val addressFocus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -151,7 +151,9 @@ fun BrowserScreen(viewModel: MainViewModel) {
         context.startActivity(Intent.createChooser(send, null))
     }
 
-    fun openSettings() = context.startActivity(Intent(context, SettingsActivity::class.java))
+    fun openSettings(section: String? = null) = context.startActivity(
+        Intent(context, SettingsActivity::class.java).apply { section?.let { putExtra(SettingsActivity.EXTRA_SECTION, it) } }
+    )
 
     fun openExternal(event: BrowserEvent.OpenExternal) {
         try {
@@ -175,6 +177,13 @@ fun BrowserScreen(viewModel: MainViewModel) {
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.restoreClosedTab()
                 }
+                is BrowserEvent.TabsClosed -> scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val result = snackbar.showSnackbar(
+                        "Tabs closed: ${event.count}", actionLabel = "Undo", duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.restoreClosedTab()
+                }
                 BrowserEvent.FocusAddress -> runCatching { addressFocus.requestFocus() }
             }
         }
@@ -195,15 +204,17 @@ fun BrowserScreen(viewModel: MainViewModel) {
         onDispose { }
     }
 
-    val tabsActions = TabsPanelActions(
-        onSelectTab = { id -> viewModel.selectTab(id); scope.launch { drawerState.close() } },
+    val trayActions = TabTrayActions(
+        onSelectTab = { id -> viewModel.selectTab(id); trayOpen = false },
         onCloseTab = viewModel::closeTab,
-        onNewTab = { scope.launch { drawerState.close() }; viewModel.createNewTab() },
+        onCloseTabs = viewModel::closeTabs,
+        onCloseAll = viewModel::closeAllTabs,
+        onNewTab = { trayOpen = false; viewModel.createNewTab() },
         onMoveTab = viewModel::moveTab,
-        onPin = viewModel::setPinned,
-        onDuplicate = viewModel::duplicateTab,
-        onCopyLink = ::copyLink,
-        onMoveToWorkspace = viewModel::moveTabToWorkspace,
+        onTabSettings = { openSettings(SettingsActivity.SECTION_TABS) },
+        onDismiss = { trayOpen = false },
+    )
+    val workspaceActions = WorkspaceActions(
         onSelectWorkspace = viewModel::selectWorkspace,
         onCreateWorkspace = viewModel::createWorkspace,
         onRenameWorkspace = viewModel::renameWorkspace,
@@ -215,43 +226,40 @@ fun BrowserScreen(viewModel: MainViewModel) {
         onForward = { viewModel.goForward() },
         onReload = { viewModel.reload() },
         onStop = { viewModel.stop() },
-        onShowTabs = { scope.launch { drawerState.open() } },
+        onShowTabs = {
+            // Like Firefox: picture the page as it is now, so the grid shows it.
+            viewModel.captureThumbnail()
+            focusManager.clearFocus()
+            trayOpen = true
+        },
         onNewTab = { viewModel.createNewTab() },
         onSiteInfo = { siteInfoOpen = true },
         onShare = { viewModel.currentUrl()?.let { share(it, currentTab?.title) } },
         onCopyLink = { viewModel.currentUrl()?.let(::copyLink) },
         onToggleDesktop = viewModel::toggleDesktopMode,
-        onSettings = ::openSettings,
+        onSettings = { openSettings() },
     )
 
     // A Surface, not a plain background: it sets the content colour, so text and icons that don't pick a
     // colour themselves follow the theme instead of defaulting to black.
     Surface(color = colors.surfaceContainer, contentColor = colors.onSurface) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val persistent = verticalTabs && !fullscreen && maxWidth >= ZenSize.persistentSidebarMinWidth
-        LaunchedEffect(persistent) { if (persistent) drawerState.snapTo(DrawerValue.Closed) }
-        val drawerWidth = minOf(ZenSize.sidebar, maxWidth * 0.85f)
-        val drawerOpen = drawerState.targetValue == DrawerValue.Open
-
+    Box(Modifier.fillMaxSize()) {
         val back = resolveBackAction(
             fullscreen = fullscreen,
-            tabsPanelOpen = !persistent && drawerOpen,
+            tabsPanelOpen = trayOpen,
             addressFocused = addressFocused,
             canGoBack = session != null && runtime.canGoBack,
         )
         BackHandler(enabled = back != BackAction.EXIT) {
             when (back) {
                 BackAction.EXIT_FULLSCREEN -> viewModel.exitFullscreen()
-                BackAction.CLOSE_TABS_PANEL -> scope.launch { drawerState.close() }
+                BackAction.CLOSE_TABS_PANEL -> trayOpen = false
                 BackAction.CLEAR_ADDRESS_FOCUS -> focusManager.clearFocus()
                 BackAction.PAGE_BACK -> viewModel.goBack()
                 BackAction.EXIT -> Unit
             }
         }
 
-        val panel: @Composable (Modifier) -> Unit = { modifier ->
-            TabsPanel(workspaces, workspaceId, tabs, currentTabId, tabsActions, modifier)
-        }
         val toolbar: @Composable () -> Unit = {
             BrowserToolbar(
                 tab = currentTab,
@@ -261,33 +269,14 @@ fun BrowserScreen(viewModel: MainViewModel) {
                 engine = engine,
                 customTemplate = customTemplate,
                 position = position,
-                showTabsButton = !persistent,
+                showTabsButton = true,
                 focusRequester = addressFocus,
                 onFocusChange = { addressFocused = it },
                 actions = toolbarActions,
             )
         }
 
-        ModalNavigationDrawer(
-            drawerState = drawerState,
-            // Edge swipes belong to the page; the drawer opens from the tab button and closes by swipe or scrim.
-            gesturesEnabled = drawerOpen,
-            drawerContent = {
-                if (!persistent) {
-                    ModalDrawerSheet(modifier = Modifier.width(drawerWidth), drawerContainerColor = colors.surfaceContainerLow) {
-                        panel(Modifier)
-                    }
-                }
-            },
-        ) {
-            Row(Modifier.fillMaxSize().then(if (fullscreen) Modifier else Modifier.safeDrawingPadding())) {
-                if (persistent) {
-                    Surface(color = colors.surfaceContainerLow, modifier = Modifier.width(ZenSize.sidebar).fillMaxHeight()) {
-                        panel(Modifier)
-                    }
-                    VerticalDivider(color = colors.outlineVariant)
-                }
-                Column(Modifier.weight(1f).fillMaxHeight()) {
+        Column(Modifier.fillMaxSize().then(if (fullscreen) Modifier else Modifier.safeDrawingPadding())) {
                     if (!fullscreen && position == ToolbarPosition.TOP) toolbar()
                     Box(Modifier.weight(1f).fillMaxWidth().background(colors.surface)) {
                         PageViewport(session)
@@ -304,10 +293,33 @@ fun BrowserScreen(viewModel: MainViewModel) {
                             )
                             runtime.crashed -> CrashedPage(onReload = { viewModel.reload() })
                         }
-                        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+                        if (!trayOpen) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
                     }
                     if (!fullscreen && position == ToolbarPosition.BOTTOM) toolbar()
-                }
+        }
+
+        // The tab manager covers the whole screen, as in Firefox. The page stays composed underneath, so
+        // returning to it is instant.
+        val motion = ZenTheme.motion
+        AnimatedVisibility(
+            visible = trayOpen && !fullscreen,
+            enter = slideInVertically(motion.emphasized()) { it / 8 } + fadeIn(motion.standard()),
+            exit = slideOutVertically(motion.exit()) { it / 8 } + fadeOut(motion.exit()),
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                TabTray(
+                    tabs = tabs,
+                    currentTabId = currentTabId,
+                    gridView = tabView != "list",
+                    thumbnailVersions = thumbnailVersions,
+                    loadThumbnail = viewModel::thumbnail,
+                    actions = trayActions,
+                    headerActions = { WorkspaceSwitcher(workspaces, workspaceId, workspaceActions) },
+                )
+                SnackbarHost(
+                    snackbar,
+                    Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 88.dp),
+                )
             }
         }
     }
