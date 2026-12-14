@@ -31,7 +31,7 @@ A **personal daily-driver** Gecko browser for Android: a solid basic browser plu
 | F1 | **Search + navigation** | Non-URL input searches with the selected engine (DuckDuckGo default; list: DDG, Google, Startpage, Brave, plus a custom `%s` template). Bare domains (`example.com`) load as URLs. System back closes open sheets/menus/sidebar → goes back in page history → leaves the app (order settled with the user, 2026-12-12). Back/forward buttons are always visible. |
 | F2 | **Downloads** | Tapping a download link asks first, then saves the file through `DownloadService` to Downloads (streamed from Gecko, not re-fetched). A notification appears on completion, and the file opens from it. |
 | F3 | **Workspaces** | A default workspace exists on first run, and existing tabs are migrated into it. The user can create, rename and delete workspaces (name plus emoji/color). Switching shows only that workspace's tabs. The active workspace and its tabs survive killing the app. A tab can be moved to another workspace from its long-press menu. |
-| F4 | **Containers** | Each workspace has its own Gecko `contextId`. Logging into a site in workspace A leaves it logged out in workspace B. Moving a tab reloads it in the target container. |
+| F4 | **Containers** (DROPPED for v0.1, user 2026-12-14) | Each workspace has its own Gecko `contextId`. Logging into a site in workspace A leaves it logged out in workspace B. Moving a tab reloads it in the target container. |
 | F5 | **History** | Visits in normal tabs are recorded via `HistoryDelegate` into Room. A history screen lists them newest first, with search, open and delete-entry. Private tabs record nothing. |
 | F6 | **Private tabs + clear data** | A private tab can be opened, is visibly marked, and is never persisted (gone after the app is killed). A clear-data screen clears cookies, cache and history, globally or per workspace, via `StorageController`. |
 | F7 | **Honest UI** | Unfinished entry points and dead prefs are hidden unless a dev flag (BuildConfig field) is on. |
@@ -76,7 +76,7 @@ A **personal daily-driver** Gecko browser for Android: a solid basic browser plu
 - **KSP/Kotlin pairing:** KSP must match Kotlin 2.1.21 exactly. Hilt 2.55 / Room 2.7.2 KSP support is assumed from the scouting, not verified.
 - **APK size:** the debug APK is 563 MB, probably because it bundles every GeckoView ABI (inference). An `abiFilters "arm64-v8a"` setting for the user's phone would cut it sharply; that is a small task to slot into Phase 1.
 - **GeckoView churn:** monthly releases can raise compileSdk or AGP requirements again.
-- **Containers vs existing tabs:** tabs persisted before F4 have no contextId. The migration must assign them to the default workspace's container.
+- **(Moot: F4 dropped for v0.1.) Containers vs existing tabs:** tabs persisted before F4 have no contextId. The migration must assign them to the default workspace's container.
 - **Memory:** many live GeckoSessions risk OOM. Task 4.1 (session suspension) addresses it.
 - **Trademark:** the name "Zen" is a problem only if the app ever goes public.
 - **Bus factor / time:** at under 5 h/week, a long toolchain fight can stall everything. Each task is sized to fit one sitting.
@@ -111,13 +111,13 @@ Each task is one Codex implementation brief unless marked **[Claude]**. A phase 
 
 ### Phase 2: workspaces → tab groups (re-planned 2026-12-13/14)
 - **SUPERSEDED.** The user replaced workspaces with Firefox-style tab groups and the sidebar with a full-screen tab manager (DECISIONS 2026-12-13, 2026-12-14). Done in git batches 1–4: tab manager (grid/list, swipe close + Undo, multi-select, drag reorder), tab groups (9 colours, Edit/Ungroup/Delete, workspaces converted), tablet tab strip.
-- **2.5 OPEN, needs a user decision** Containers (F4) were per workspace. Workspaces are gone and Firefox for Android has no containers: decide whether tab groups get their own `contextId` or F4 is dropped.
+- **2.5 DROPPED for v0.1 (user, 2026-12-14).** Was:  Containers (F4) were per workspace. Workspaces are gone and Firefox for Android has no containers: decide whether tab groups get their own `contextId` or F4 is dropped.
 
 ### Phase 3: privacy and history
 - **3.1** Private-tab toggle and indicator; private tabs are never persisted (F6).
-- **3.2** Clear-data screen, global and per workspace (F6).
-- **3.3** History capture through `HistoryDelegate` into Room, with a migration (F5).
-- **3.4** History screen with search, open and delete (F5).
+- **3.2** Clear-data screen, global (per-workspace clearing went with workspaces and containers) (F6).
+- **3.3 DONE 2026-12-14 (`tasks/009-history.md`, Codex + Claude; phone-checked)** History capture through `HistoryDelegate` into Room, with a migration (F5).
+- **3.4 DONE 2026-12-14 (same brief; phone-checked)** History screen with search, open and delete (F5).
 
 ### Phase 4: v0.1 hardening
 - **4.1** Suspend inactive GeckoSessions (keep N live) to reach the 30-tab target.
