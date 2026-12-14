@@ -65,6 +65,7 @@ import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -74,6 +75,8 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab as ModeTab
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
@@ -81,13 +84,16 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -134,8 +140,8 @@ class TabTrayActions(
     val onSelectTab: (String) -> Unit,
     val onCloseTab: (String) -> Unit,
     val onCloseTabs: (Set<String>) -> Unit,
-    val onCloseAll: () -> Unit,
-    val onNewTab: () -> Unit,
+    val onCloseAll: (isPrivate: Boolean) -> Unit,
+    val onNewTab: (isPrivate: Boolean) -> Unit,
     val onMoveTab: (tabId: String, targetId: String) -> Unit,
     val onTabSettings: () -> Unit,
     val onDismiss: () -> Unit,
@@ -156,7 +162,8 @@ class TabTrayActions(
  */
 @Composable
 fun TabTray(
-    tabs: List<Tab>,
+    normalTabs: List<Tab>,
+    privateTabs: List<Tab>,
     groups: List<TabFolder>,
     currentTabId: String?,
     gridView: Boolean,
@@ -166,14 +173,18 @@ fun TabTray(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    var selecting by remember { mutableStateOf(false) }
-    var selection by remember { mutableStateOf(emptySet<String>()) }
-    var confirmCloseAll by remember { mutableStateOf(false) }
-    var openGroupId by rememberSaveable { mutableStateOf<String?>(null) }
-    var groupDialog by remember { mutableStateOf<GroupDialog?>(null) }
-    val drag = remember { TrayDrag() }
+    var privateMode by remember { mutableStateOf(privateTabs.any { it.id == currentTabId }) }
+    val tabs = if (privateMode) privateTabs else normalTabs
+    var selecting by remember(privateMode) { mutableStateOf(false) }
+    var selection by remember(privateMode) { mutableStateOf(emptySet<String>()) }
+    var confirmCloseAll by remember(privateMode) { mutableStateOf(false) }
+    var openGroupId by rememberSaveable(privateMode) { mutableStateOf<String?>(null) }
+    var groupDialog by remember(privateMode) { mutableStateOf<GroupDialog?>(null) }
+    val drag = remember(privateMode) { TrayDrag() }
     val scope = rememberCoroutineScope()
-    val entries = remember(tabs, groups) { trayEntries(tabs, groups) }
+    val entries = remember(tabs, groups, privateMode) {
+        if (privateMode) tabs.map { TrayEntry.Single(it) } else trayEntries(tabs, groups)
+    }
     val groupMenu = GroupMenuActions(
         onEdit = { group -> groupDialog = GroupDialog.Edit(group) },
         onUngroup = { group -> actions.onUngroup(group.id) },
@@ -202,13 +213,17 @@ fun TabTray(
             }
         },
         onSelectStart = { tab ->
-            selecting = true
-            selection = selection + tab.id
+            if (!privateMode) {
+                selecting = true
+                selection = selection + tab.id
+            }
         },
         onClose = { tab -> actions.onCloseTab(tab.id) },
         onMove = { tabId, target ->
             // Dropped on a group card: join the group, as in Firefox. Otherwise take the target's place.
-            groupIdFromKey(target)?.let { actions.onAddToGroup(setOf(tabId), it) } ?: actions.onMoveTab(tabId, target)
+            if (!privateMode) {
+                groupIdFromKey(target)?.let { actions.onAddToGroup(setOf(tabId), it) } ?: actions.onMoveTab(tabId, target)
+            }
         },
         onOpenGroup = { group -> if (!selecting) openGroupId = group.id },
         groupMenu = groupMenu,
@@ -229,6 +244,10 @@ fun TabTray(
     Surface(modifier.fillMaxSize(), color = colors.surface, contentColor = colors.onSurface) {
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
             Column(Modifier.fillMaxSize()) {
+                PrimaryTabRow(selectedTabIndex = if (privateMode) 1 else 0) {
+                    ModeTab(selected = !privateMode, onClick = { privateMode = false }, text = { Text("Tabs") })
+                    ModeTab(selected = privateMode, onClick = { privateMode = true }, text = { Text("Private") })
+                }
                 if (selecting) {
                     SelectionBar(
                         count = selection.size,
@@ -243,24 +262,31 @@ fun TabTray(
                         },
                     )
                 } else {
-                    TrayTopBar(count = tabs.size, onBack = actions.onDismiss)
+                    TrayTopBar(count = tabs.size, isPrivate = privateMode, onBack = actions.onDismiss)
                 }
-                when {
-                    tabs.isEmpty() -> EmptyTray(Modifier.weight(1f))
-                    gridView -> TabGrid(
-                        entries, currentTabId, selecting, selection, drag, thumbnailVersions, loadThumbnail, callbacks,
-                        Modifier.weight(1f),
-                    )
-                    else -> TabList(entries, currentTabId, selecting, selection, drag, callbacks, Modifier.weight(1f))
+                CompositionLocalProvider(
+                    LocalSaveableStateRegistry provides if (privateMode) null else LocalSaveableStateRegistry.current,
+                ) {
+                    key(privateMode) {
+                        when {
+                            tabs.isEmpty() -> EmptyTray(isPrivate = privateMode, modifier = Modifier.weight(1f))
+                            gridView -> TabGrid(
+                                entries, currentTabId, selecting, selection, drag, thumbnailVersions, loadThumbnail, callbacks,
+                                Modifier.weight(1f),
+                            )
+                            else -> TabList(entries, currentTabId, selecting, selection, drag, callbacks, Modifier.weight(1f))
+                        }
+                    }
                 }
             }
             if (!selecting) {
                 TrayBottomBar(
+                    isPrivate = privateMode,
                     hasTabs = tabs.isNotEmpty(),
                     onSelectTabs = { selecting = true },
                     onTabSettings = actions.onTabSettings,
                     onCloseAll = { confirmCloseAll = true },
-                    onNewTab = actions.onNewTab,
+                    onNewTab = { actions.onNewTab(privateMode) },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
@@ -270,12 +296,12 @@ fun TabTray(
     if (confirmCloseAll) {
         AlertDialog(
             onDismissRequest = { confirmCloseAll = false },
-            title = { Text("Close all tabs?") },
-            text = { Text("All ${tabs.size} tabs here will close. You can undo this right after.") },
+            title = { Text(if (privateMode) "Close all private tabs?" else "Close all tabs?") },
+            text = { Text("All ${tabs.size} ${if (privateMode) "private tabs" else "tabs"} here will close. You can undo this right after.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmCloseAll = false
-                    actions.onCloseAll()
+                    actions.onCloseAll(privateMode)
                 }) { Text("Close all", color = colors.error) }
             },
             dismissButton = { TextButton(onClick = { confirmCloseAll = false }) { Text("Cancel") } },
@@ -347,7 +373,7 @@ private sealed interface GroupDialog {
 // -------------------------------------------------------------------------------------------------------------
 
 @Composable
-private fun TrayTopBar(count: Int, onBack: () -> Unit) {
+private fun TrayTopBar(count: Int, isPrivate: Boolean, onBack: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = ZenSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -356,7 +382,8 @@ private fun TrayTopBar(count: Int, onBack: () -> Unit) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to page")
         }
         Text(
-            if (count == 1) "1 tab" else "$count tabs",
+            if (isPrivate) { if (count == 1) "1 private tab" else "$count private tabs" }
+            else if (count == 1) "1 tab" else "$count tabs",
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.weight(1f).padding(start = ZenSpacing.xs),
         )
@@ -398,6 +425,7 @@ private fun SelectionBar(
 
 @Composable
 private fun TrayBottomBar(
+    isPrivate: Boolean,
     hasTabs: Boolean,
     onSelectTabs: () -> Unit,
     onTabSettings: () -> Unit,
@@ -406,7 +434,7 @@ private fun TrayBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    var menuOpen by remember { mutableStateOf(false) }
+    var menuOpen by remember(isPrivate) { mutableStateOf(false) }
     Row(
         modifier = modifier.fillMaxWidth().padding(ZenSpacing.l),
         verticalAlignment = Alignment.CenterVertically,
@@ -421,7 +449,7 @@ private fun TrayBottomBar(
                     Icon(Icons.Default.MoreVert, contentDescription = "Tab manager menu")
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
+                    if (!isPrivate) DropdownMenuItem(
                         text = { Text("Select tabs") },
                         leadingIcon = { Icon(Icons.Outlined.CheckBox, contentDescription = null) },
                         enabled = hasTabs,
@@ -433,7 +461,7 @@ private fun TrayBottomBar(
                         onClick = { menuOpen = false; onTabSettings() },
                     )
                     DropdownMenuItem(
-                        text = { Text("Close all tabs", color = if (hasTabs) colors.error else colors.onSurfaceVariant) },
+                        text = { Text(if (isPrivate) "Close all private tabs" else "Close all tabs", color = if (hasTabs) colors.error else colors.onSurfaceVariant) },
                         leadingIcon = {
                             Icon(Icons.Outlined.DeleteSweep, contentDescription = null, tint = if (hasTabs) colors.error else colors.onSurfaceVariant)
                         },
@@ -445,13 +473,13 @@ private fun TrayBottomBar(
         }
         Spacer(Modifier.weight(1f))
         FloatingActionButton(onClick = onNewTab) {
-            Icon(Icons.Default.Add, contentDescription = "New tab")
+            Icon(Icons.Default.Add, contentDescription = if (isPrivate) "New private tab" else "New tab")
         }
     }
 }
 
 @Composable
-private fun EmptyTray(modifier: Modifier = Modifier) {
+private fun EmptyTray(isPrivate: Boolean, modifier: Modifier = Modifier) {
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     Column(
         modifier = modifier.fillMaxWidth().padding(horizontal = ZenSpacing.xl),
@@ -460,14 +488,15 @@ private fun EmptyTray(modifier: Modifier = Modifier) {
     ) {
         if (!landscape) Spacer(Modifier.height(EMPTY_TOP_SPACE))
         Icon(
-            Icons.Outlined.Tab,
+            if (isPrivate) Icons.Outlined.VisibilityOff else Icons.Outlined.Tab,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(48.dp),
         )
         Spacer(Modifier.height(ZenSpacing.l))
         Text(
-            "Create a new tab to start searching",
+            if (isPrivate) "Private tabs aren't saved and don't keep history. They close when Zen is closed."
+            else "Create a new tab to start searching",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -716,7 +745,9 @@ private fun TrayItem(
     // by Undo would otherwise return already swiped away and close itself again.
     val swipe = remember(tab.id) { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, positionalThreshold = { it * 0.4f }) }
 
-    val gestures = Modifier.pointerInput(tab.id) {
+    val gestures = if (tab.isIncognito) {
+        Modifier.clickable(onClickLabel = "Switch to tab") { callbacks.onTap(tab) }
+    } else Modifier.pointerInput(tab.id) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             val longPress = awaitLongPressOrCancellation(down.id)
@@ -760,10 +791,12 @@ private fun TrayItem(
         selected = if (selecting) checked else current
         if (current && !selecting) stateDescription = "Current tab"
         onClick(label = if (selecting) "Select" else "Switch to tab") { callbacks.onTap(tab); true }
-        onLongClick(label = "Select tabs") { callbacks.onSelectStart(tab); true }
+        if (!tab.isIncognito) onLongClick(label = "Select tabs") { callbacks.onSelectStart(tab); true }
         customActions = buildList {
-            earlierId?.let { add(CustomAccessibilityAction("Move earlier") { callbacks.onMove(tab.id, it); true }) }
-            laterId?.let { add(CustomAccessibilityAction("Move later") { callbacks.onMove(tab.id, it); true }) }
+            if (!tab.isIncognito) {
+                earlierId?.let { add(CustomAccessibilityAction("Move earlier") { callbacks.onMove(tab.id, it); true }) }
+                laterId?.let { add(CustomAccessibilityAction("Move later") { callbacks.onMove(tab.id, it); true }) }
+            }
             add(CustomAccessibilityAction("Close tab") { callbacks.onClose(tab); true })
         }
     }
@@ -913,7 +946,9 @@ private fun TrailingControl(tab: Tab, selecting: Boolean, checked: Boolean, onCl
 /** The page as the user last saw it, or the site's letter when there's no picture yet. */
 @Composable
 private fun Thumbnail(tab: Tab, version: Long?, load: suspend (String) -> ImageBitmap?, modifier: Modifier) {
-    val image by produceState<ImageBitmap?>(null, tab.id, version) { value = load(tab.id) }
+    val image by produceState<ImageBitmap?>(null, tab.id, version) {
+        value = if (tab.isIncognito) null else load(tab.id)
+    }
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest), contentAlignment = Alignment.Center) {
         val bitmap = image
         if (bitmap != null && tab.url != NEW_TAB_URL) {

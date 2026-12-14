@@ -132,6 +132,38 @@ enum class ZenPalette(val pref: String, val label: String) {
     }
 }
 
+/** Fixed private colours retain readable contrast even when the regular theme uses wallpaper colours. */
+object ZenPrivateColors {
+    val Surface = Color(0xFF21132F)
+    val Toolbar = Color(0xFF30203F)
+    val Address = Color(0xFF483258)
+    val AddressFocused = Color(0xFF59416B)
+    val OnSurface = Color(0xFFF5EDFF)
+    val OnSurfaceVariant = Color(0xFFDDCBEA)
+    val Accent = Color(0xFFDDB8FF)
+}
+
+val ZenPrivateColorScheme: ColorScheme = darkColorScheme(
+    primary = ZenPrivateColors.Accent,
+    onPrimary = Color(0xFF3D1B58),
+    primaryContainer = Color(0xFF55346E),
+    onPrimaryContainer = ZenPrivateColors.OnSurface,
+    secondaryContainer = ZenPrivateColors.AddressFocused,
+    onSecondaryContainer = ZenPrivateColors.OnSurface,
+    tertiaryContainer = ZenPrivateColors.Address,
+    onTertiaryContainer = ZenPrivateColors.OnSurface,
+    background = ZenPrivateColors.Surface,
+    onBackground = ZenPrivateColors.OnSurface,
+    surface = ZenPrivateColors.Surface,
+    onSurface = ZenPrivateColors.OnSurface,
+    onSurfaceVariant = ZenPrivateColors.OnSurfaceVariant,
+    surfaceContainerLowest = ZenPrivateColors.Surface,
+    surfaceContainerLow = ZenPrivateColors.Toolbar,
+    surfaceContainer = ZenPrivateColors.Toolbar,
+    surfaceContainerHigh = ZenPrivateColors.Address,
+    surfaceContainerHighest = ZenPrivateColors.AddressFocused,
+)
+
 val ZenLightColors: ColorScheme = lightColorScheme(
     primary = Color(0xFF4A56B5),
     onPrimary = Color(0xFFFFFFFF),

@@ -43,6 +43,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import app.zen.browser.gecko.ZenGeckoSession
 import app.zen.browser.model.Tab
 import app.zen.browser.ui.theme.ZenSize
+import app.zen.browser.ui.theme.ZenPrivateColorScheme
 import app.zen.browser.ui.theme.ZenSpacing
 import org.mozilla.geckoview.GeckoView
 
@@ -143,9 +144,11 @@ fun NewTabPage(
     engineLabel: String,
     onSearch: () -> Unit,
     onOpenTab: (String) -> Unit,
+    isPrivate: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val colors = if (isPrivate) ZenPrivateColorScheme else MaterialTheme.colorScheme
+    val recent = if (isPrivate) emptyList() else recentTabs.filterNot { it.isIncognito }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -161,7 +164,7 @@ fun NewTabPage(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(ZenSpacing.xxl))
-            ZenMark()
+            if (!isPrivate) ZenMark()
             Spacer(Modifier.height(ZenSpacing.l))
             Spacer(Modifier.height(ZenSpacing.xl))
             Surface(
@@ -188,7 +191,14 @@ fun NewTabPage(
                 }
             }
             Spacer(Modifier.height(ZenSpacing.xxl))
-            if (recentTabs.isNotEmpty()) {
+            if (isPrivate) {
+                Text(
+                    "Private tab: Zen won't save history or this tab.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            } else if (recent.isNotEmpty()) {
                 Text(
                     "Recent tabs",
                     style = MaterialTheme.typography.labelLarge,
@@ -198,7 +208,7 @@ fun NewTabPage(
                         .padding(bottom = ZenSpacing.s)
                         .semantics { heading() },
                 )
-                recentTabs.forEach { tab ->
+                recent.forEach { tab ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
