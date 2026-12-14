@@ -29,7 +29,7 @@ A **personal daily-driver** Gecko browser for Android: a solid basic browser plu
 | # | Feature | Acceptance criteria (all must hold on the user's phone) |
 |---|---|---|
 | F1 | **Search + navigation** | Non-URL input searches with the selected engine (DuckDuckGo default; list: DDG, Google, Startpage, Brave, plus a custom `%s` template). Bare domains (`example.com`) load as URLs. System back closes open sheets/menus/sidebar → goes back in page history → leaves the app (order settled with the user, 2026-12-12). Back/forward buttons are always visible. |
-| F2 | **Downloads** | Tapping a download link saves the file through `DownloadService` / DownloadManager to Downloads. A notification appears on completion, and the file opens from it. |
+| F2 | **Downloads** | Tapping a download link asks first, then saves the file through `DownloadService` to Downloads (streamed from Gecko, not re-fetched). A notification appears on completion, and the file opens from it. |
 | F3 | **Workspaces** | A default workspace exists on first run, and existing tabs are migrated into it. The user can create, rename and delete workspaces (name plus emoji/color). Switching shows only that workspace's tabs. The active workspace and its tabs survive killing the app. A tab can be moved to another workspace from its long-press menu. |
 | F4 | **Containers** | Each workspace has its own Gecko `contextId`. Logging into a site in workspace A leaves it logged out in workspace B. Moving a tab reloads it in the target container. |
 | F5 | **History** | Visits in normal tabs are recorded via `HistoryDelegate` into Room. A history screen lists them newest first, with search, open and delete-entry. Private tabs record nothing. |
@@ -107,7 +107,7 @@ Each task is one Codex implementation brief unless marked **[Claude]**. A phase 
 - **1.2 DONE 2026-12-12, phone check pending (`tasks/007-back-navigation.md`, done by Codex)** System back via `BackHandler` and always-visible back/forward (F1).
 - **1.3 COVERED 2026-12-13 (V1 overhaul)** Instead of a dev flag, the stub entry points (split view, glance, folders, mods, extensions, sync, import) were removed from reach; their code stays in the tree (DECISIONS 2026-12-13) (F7).
 - **1.4 DONE 2026-12-13 (V1 overhaul)** Material 3 theme with light/dark/system and dynamic color on Android 12+ (`ui/theme/ZenTheme.kt:246`) (F8).
-- **1.5 NEXT (`tasks/HANDOFF-1.5-downloads.md`)** Save Gecko downloads to the Downloads folder with progress and completion notifications; open the file from the notification (F2).
+- **1.5 DONE 2026-12-14 (`tasks/HANDOFF-1.5-downloads.md`, branch `feat/downloads`; phone-checked)** Save Gecko downloads to the Downloads folder with progress and completion notifications; open the file from the notification (F2).
 
 ### Phase 2: workspaces → tab groups (re-planned 2026-12-13/14)
 - **SUPERSEDED.** The user replaced workspaces with Firefox-style tab groups and the sidebar with a full-screen tab manager (DECISIONS 2026-12-13, 2026-12-14). Done in git batches 1–4: tab manager (grid/list, swipe close + Undo, multi-select, drag reorder), tab groups (9 colours, Edit/Ungroup/Delete, workspaces converted), tablet tab strip.

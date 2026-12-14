@@ -147,3 +147,12 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: none in the app (environment). For device tests that need old data: copy `databases/zen_browser.db` out with `run-as` before installing, then write it back with `adb exec-in run-as app.zen.browser sh -c "cat > databases/zen_browser.db"` after deleting the `-wal`/`-shm` files, while the app is stopped.
 - tried and failed: writing back only the main file while the new empty `-wal` was still there: the stale journal won and the restore was empty.
 - tags: install, miui, test-environment, data-loss
+
+## BUG-014: PDF page turned black after the download prompts
+- first seen / last seen: 2026-12-14 / 2026-12-14   (1 occurrence, Xiaomi)
+- symptom: a PDF shown in Gecko's built-in pdf.js viewer went black (toolbar and "Download" bar still drawn) after the "Download file?" dialog and the system notification-permission prompt; still black after the download finished.
+- where: unconfirmed; GeckoView rendering of the pdf.js page after the activity was paused by the system prompt.
+- root cause: unconfirmed: the page's canvas is not repainted after the pause. Not tested whether the in-app dialog alone (no system prompt) also triggers it.
+- fix: open. Workaround: reload the tab.
+- tried and failed: n/a (not investigated; outside 1.5 scope).
+- tags: geckoview, pdfjs, rendering
