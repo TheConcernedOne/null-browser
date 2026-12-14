@@ -2,6 +2,23 @@
 
 package app.zen.browser.ui.main
 
+import app.zen.browser.model.TabFolder
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material.icons.outlined.FolderOff
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.clickable
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -122,30 +139,46 @@ class TabTrayActions(
     val onMoveTab: (tabId: String, targetId: String) -> Unit,
     val onTabSettings: () -> Unit,
     val onDismiss: () -> Unit,
+    val onCreateGroup: (name: String, color: GroupColor, tabIds: Set<String>) -> Unit,
+    val onAddToGroup: (tabIds: Set<String>, groupId: String) -> Unit,
+    val onRemoveFromGroup: (tabId: String) -> Unit,
+    val onEditGroup: (groupId: String, name: String, color: GroupColor) -> Unit,
+    val onUngroup: (groupId: String) -> Unit,
+    val onDeleteGroup: (groupId: String) -> Unit,
 )
 
 /**
  * The tab manager, modelled on Firefox for Android's: a full-screen page opened from the tab counter and closed
  * with Back. Tabs show as a grid of page pictures (or a list, in Settings). Tap to switch, swipe to close,
  * long-press to select several, long-press and drag to reorder. A floating bar holds the menu and New tab.
+ * Tab groups show as one card; tapping it opens the group's tabs in a sheet. Selected tabs can be added to a group,
+ * and dropping a dragged tab on a group card adds it there.
  */
 @Composable
 fun TabTray(
     tabs: List<Tab>,
+    groups: List<TabFolder>,
     currentTabId: String?,
     gridView: Boolean,
     thumbnailVersions: Map<String, Long>,
     loadThumbnail: suspend (String) -> ImageBitmap?,
     actions: TabTrayActions,
     modifier: Modifier = Modifier,
-    headerActions: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     var selecting by remember { mutableStateOf(false) }
     var selection by remember { mutableStateOf(emptySet<String>()) }
     var confirmCloseAll by remember { mutableStateOf(false) }
+    var openGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+    var groupDialog by remember { mutableStateOf<GroupDialog?>(null) }
     val drag = remember { TrayDrag() }
     val scope = rememberCoroutineScope()
+    val entries = remember(tabs, groups) { trayEntries(tabs, groups) }
+    val groupMenu = GroupMenuActions(
+        onEdit = { group -> groupDialog = GroupDialog.Edit(group) },
+        onUngroup = { group -> actions.onUngroup(group.id) },
+        onDelete = { group -> actions.onDeleteGroup(group.id) },
+    )
 
     fun exitSelection() {
         selecting = false
@@ -173,7 +206,12 @@ fun TabTray(
             selection = selection + tab.id
         },
         onClose = { tab -> actions.onCloseTab(tab.id) },
-        onMove = actions.onMoveTab,
+        onMove = { tabId, target ->
+            // Dropped on a group card: join the group, as in Firefox. Otherwise take the target's place.
+            groupIdFromKey(target)?.let { actions.onAddToGroup(setOf(tabId), it) } ?: actions.onMoveTab(tabId, target)
+        },
+        onOpenGroup = { group -> if (!selecting) openGroupId = group.id },
+        groupMenu = groupMenu,
         onDropped = { moved ->
             if (moved) {
                 drag.committed = true
@@ -195,22 +233,25 @@ fun TabTray(
                     SelectionBar(
                         count = selection.size,
                         onDone = ::exitSelection,
-                        onSelectAll = { selection = tabs.mapTo(HashSet()) { it.id } },
+                        onSelectAll = {
+                            selection = entries.filterIsInstance<TrayEntry.Single>().mapTo(HashSet()) { it.tab.id }
+                        },
+                        onAddToGroup = { groupDialog = GroupDialog.Pick(selection) },
                         onClose = {
                             actions.onCloseTabs(selection)
                             exitSelection()
                         },
                     )
                 } else {
-                    TrayTopBar(count = tabs.size, onBack = actions.onDismiss, headerActions = headerActions)
+                    TrayTopBar(count = tabs.size, onBack = actions.onDismiss)
                 }
                 when {
                     tabs.isEmpty() -> EmptyTray(Modifier.weight(1f))
                     gridView -> TabGrid(
-                        tabs, currentTabId, selecting, selection, drag, thumbnailVersions, loadThumbnail, callbacks,
+                        entries, currentTabId, selecting, selection, drag, thumbnailVersions, loadThumbnail, callbacks,
                         Modifier.weight(1f),
                     )
-                    else -> TabList(tabs, currentTabId, selecting, selection, drag, callbacks, Modifier.weight(1f))
+                    else -> TabList(entries, currentTabId, selecting, selection, drag, callbacks, Modifier.weight(1f))
                 }
             }
             if (!selecting) {
@@ -240,6 +281,65 @@ fun TabTray(
             dismissButton = { TextButton(onClick = { confirmCloseAll = false }) { Text("Cancel") } },
         )
     }
+
+    // The open group's sheet follows the data: it closes by itself once the group has no tabs left.
+    val openGroup = entries.filterIsInstance<TrayEntry.Group>().firstOrNull { it.group.id == openGroupId }
+    LaunchedEffect(openGroup == null) { if (openGroup == null) openGroupId = null }
+    openGroup?.let { entry ->
+        GroupSheet(
+            entry = entry,
+            currentTabId = currentTabId,
+            onSelectTab = { id -> openGroupId = null; actions.onSelectTab(id) },
+            onCloseTab = actions.onCloseTab,
+            onRemoveFromGroup = actions.onRemoveFromGroup,
+            menu = groupMenu,
+            onDismiss = { openGroupId = null },
+        )
+    }
+
+    when (val dialog = groupDialog) {
+        null -> Unit
+        is GroupDialog.Pick -> AddToGroupDialog(
+            groups = entries.filterIsInstance<TrayEntry.Group>().map { it.group },
+            onNewGroup = { groupDialog = GroupDialog.Create(dialog.tabIds) },
+            onPick = { group ->
+                actions.onAddToGroup(dialog.tabIds, group.id)
+                groupDialog = null
+                exitSelection()
+            },
+            onDismiss = { groupDialog = null },
+        )
+        is GroupDialog.Create -> GroupEditDialog(
+            title = "New tab group",
+            confirmLabel = "Create",
+            initialName = nextGroupName(groups),
+            initialColor = GroupColor.Default,
+            onConfirm = { name, color ->
+                actions.onCreateGroup(name, color, dialog.tabIds)
+                groupDialog = null
+                exitSelection()
+            },
+            onDismiss = { groupDialog = null },
+        )
+        is GroupDialog.Edit -> GroupEditDialog(
+            title = "Edit tab group",
+            confirmLabel = "Save",
+            initialName = dialog.group.title,
+            initialColor = GroupColor.fromStored(dialog.group.color),
+            onConfirm = { name, color ->
+                actions.onEditGroup(dialog.group.id, name, color)
+                groupDialog = null
+            },
+            onDismiss = { groupDialog = null },
+        )
+    }
+}
+
+private sealed interface GroupDialog {
+    /** Choose a group (or a new one) for the selected tabs. */
+    data class Pick(val tabIds: Set<String>) : GroupDialog
+    data class Create(val tabIds: Set<String>) : GroupDialog
+    data class Edit(val group: TabFolder) : GroupDialog
 }
 
 // -------------------------------------------------------------------------------------------------------------
@@ -247,7 +347,7 @@ fun TabTray(
 // -------------------------------------------------------------------------------------------------------------
 
 @Composable
-private fun TrayTopBar(count: Int, onBack: () -> Unit, headerActions: @Composable RowScope.() -> Unit) {
+private fun TrayTopBar(count: Int, onBack: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = ZenSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -260,13 +360,18 @@ private fun TrayTopBar(count: Int, onBack: () -> Unit, headerActions: @Composabl
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.weight(1f).padding(start = ZenSpacing.xs),
         )
-        headerActions()
         Spacer(Modifier.width(ZenSpacing.s))
     }
 }
 
 @Composable
-private fun SelectionBar(count: Int, onDone: () -> Unit, onSelectAll: () -> Unit, onClose: () -> Unit) {
+private fun SelectionBar(
+    count: Int,
+    onDone: () -> Unit,
+    onSelectAll: () -> Unit,
+    onAddToGroup: () -> Unit,
+    onClose: () -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = ZenSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -281,6 +386,9 @@ private fun SelectionBar(count: Int, onDone: () -> Unit, onSelectAll: () -> Unit
         )
         IconButton(onClick = onSelectAll) {
             Icon(Icons.Outlined.SelectAll, contentDescription = "Select all")
+        }
+        IconButton(onClick = onAddToGroup, enabled = count > 0) {
+            Icon(Icons.Outlined.CreateNewFolder, contentDescription = "Add to group")
         }
         IconButton(onClick = onClose, enabled = count > 0) {
             Icon(Icons.Default.Close, contentDescription = "Close selected tabs")
@@ -375,8 +483,11 @@ private class ItemCallbacks(
     val onTap: (Tab) -> Unit,
     val onSelectStart: (Tab) -> Unit,
     val onClose: (Tab) -> Unit,
-    val onMove: (tabId: String, targetId: String) -> Unit,
+    /** [target] is a tab id, or a group card's key (see [groupKey]). */
+    val onMove: (tabId: String, target: String) -> Unit,
     val onDropped: (moved: Boolean) -> Unit,
+    val onOpenGroup: (TabFolder) -> Unit,
+    val groupMenu: GroupMenuActions,
 )
 
 /** The tab being dragged. It is drawn at [start] + [offset] until the new order arrives. */
@@ -410,9 +521,24 @@ internal fun trayColumns(widthDp: Int, landscape: Boolean): Int = if (landscape)
     }
 }
 
+/** For TalkBack's "Move earlier/later": the tab next to entry [index], at the near edge of a group. */
+private fun neighbourTab(entries: List<TrayEntry>, index: Int, earlier: Boolean): String? =
+    when (val next = entries.getOrNull(if (earlier) index - 1 else index + 1)) {
+        is TrayEntry.Single -> next.tab.id
+        is TrayEntry.Group -> if (earlier) next.tabs.first().id else next.tabs.last().id
+        null -> null
+    }
+
+private fun currentIndex(entries: List<TrayEntry>, currentTabId: String?): Int = entries.indexOfFirst { entry ->
+    when (entry) {
+        is TrayEntry.Single -> entry.tab.id == currentTabId
+        is TrayEntry.Group -> entry.tabs.any { it.id == currentTabId }
+    }
+}
+
 @Composable
 private fun TabGrid(
-    tabs: List<Tab>,
+    entries: List<TrayEntry>,
     currentTabId: String?,
     selecting: Boolean,
     selection: Set<String>,
@@ -426,7 +552,7 @@ private fun TabGrid(
     val state = rememberLazyGridState()
     val motion = ZenTheme.motion
     LaunchedEffect(Unit) {
-        tabs.indexOfFirst { it.id == currentTabId }.takeIf { it >= 0 }?.let { state.scrollToItem(it) }
+        currentIndex(entries, currentTabId).takeIf { it >= 0 }?.let { state.scrollToItem(it) }
     }
     val bounds = {
         state.layoutInfo.visibleItemsInfo.map {
@@ -445,34 +571,51 @@ private fun TabGrid(
             verticalArrangement = Arrangement.spacedBy(ZenSpacing.m),
             modifier = Modifier.fillMaxSize(),
         ) {
-            itemsIndexed(tabs, key = { _, t -> t.id }) { index, tab ->
-                TrayItem(
-                    tab = tab,
-                    index = index,
-                    tabs = tabs,
-                    current = tab.id == currentTabId,
-                    selecting = selecting,
-                    checked = tab.id in selection,
-                    drag = drag,
-                    bounds = bounds,
-                    callbacks = callbacks,
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = motion.standard(),
-                        placementSpec = if (tab.id == drag.id) null else motion.standard(),
-                        fadeOutSpec = motion.exit(),
-                    ),
-                ) { itemModifier ->
-                    GridCard(
-                        tab = tab,
-                        current = tab.id == currentTabId,
+            itemsIndexed(entries, key = { _, e -> e.key }) { index, entry ->
+                val itemMotion = Modifier.animateItem(
+                    fadeInSpec = motion.standard(),
+                    placementSpec = if (entry.key == drag.id) null else motion.standard(),
+                    fadeOutSpec = motion.exit(),
+                )
+                when (entry) {
+                    is TrayEntry.Group -> GroupCard(
+                        entry = entry,
+                        current = entry.tabs.any { it.id == currentTabId },
                         selecting = selecting,
-                        checked = tab.id in selection,
-                        thumbnailVersion = thumbnailVersions[tab.id],
+                        thumbnailVersions = thumbnailVersions,
                         loadThumbnail = loadThumbnail,
                         landscape = landscape,
-                        onClose = { callbacks.onClose(tab) },
-                        modifier = itemModifier,
+                        onOpen = { callbacks.onOpenGroup(entry.group) },
+                        menu = callbacks.groupMenu,
+                        modifier = itemMotion,
                     )
+                    is TrayEntry.Single -> {
+                        val tab = entry.tab
+                        TrayItem(
+                            tab = tab,
+                            earlierId = neighbourTab(entries, index, earlier = true),
+                            laterId = neighbourTab(entries, index, earlier = false),
+                            current = tab.id == currentTabId,
+                            selecting = selecting,
+                            checked = tab.id in selection,
+                            drag = drag,
+                            bounds = bounds,
+                            callbacks = callbacks,
+                            modifier = itemMotion,
+                        ) { itemModifier ->
+                            GridCard(
+                                tab = tab,
+                                current = tab.id == currentTabId,
+                                selecting = selecting,
+                                checked = tab.id in selection,
+                                thumbnailVersion = thumbnailVersions[tab.id],
+                                loadThumbnail = loadThumbnail,
+                                landscape = landscape,
+                                onClose = { callbacks.onClose(tab) },
+                                modifier = itemModifier,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -481,7 +624,7 @@ private fun TabGrid(
 
 @Composable
 private fun TabList(
-    tabs: List<Tab>,
+    entries: List<TrayEntry>,
     currentTabId: String?,
     selecting: Boolean,
     selection: Set<String>,
@@ -492,7 +635,7 @@ private fun TabList(
     val state = rememberLazyListState()
     val motion = ZenTheme.motion
     LaunchedEffect(Unit) {
-        tabs.indexOfFirst { it.id == currentTabId }.takeIf { it >= 0 }?.let { state.scrollToItem(it) }
+        currentIndex(entries, currentTabId).takeIf { it >= 0 }?.let { state.scrollToItem(it) }
     }
     val bounds = {
         state.layoutInfo.visibleItemsInfo.map {
@@ -505,31 +648,45 @@ private fun TabList(
         verticalArrangement = Arrangement.spacedBy(ZenSpacing.xs),
         modifier = modifier.fillMaxWidth(),
     ) {
-        itemsIndexed(tabs, key = { _, t -> t.id }) { index, tab ->
-            TrayItem(
-                tab = tab,
-                index = index,
-                tabs = tabs,
-                current = tab.id == currentTabId,
-                selecting = selecting,
-                checked = tab.id in selection,
-                drag = drag,
-                bounds = bounds,
-                callbacks = callbacks,
-                modifier = Modifier.animateItem(
-                    fadeInSpec = motion.standard(),
-                    placementSpec = if (tab.id == drag.id) null else motion.standard(),
-                    fadeOutSpec = motion.exit(),
-                ),
-            ) { itemModifier ->
-                ListRow(
-                    tab = tab,
-                    current = tab.id == currentTabId,
+        itemsIndexed(entries, key = { _, e -> e.key }) { index, entry ->
+            val itemMotion = Modifier.animateItem(
+                fadeInSpec = motion.standard(),
+                placementSpec = if (entry.key == drag.id) null else motion.standard(),
+                fadeOutSpec = motion.exit(),
+            )
+            when (entry) {
+                is TrayEntry.Group -> GroupRow(
+                    entry = entry,
+                    current = entry.tabs.any { it.id == currentTabId },
                     selecting = selecting,
-                    checked = tab.id in selection,
-                    onClose = { callbacks.onClose(tab) },
-                    modifier = itemModifier,
+                    onOpen = { callbacks.onOpenGroup(entry.group) },
+                    menu = callbacks.groupMenu,
+                    modifier = itemMotion,
                 )
+                is TrayEntry.Single -> {
+                    val tab = entry.tab
+                    TrayItem(
+                        tab = tab,
+                        earlierId = neighbourTab(entries, index, earlier = true),
+                        laterId = neighbourTab(entries, index, earlier = false),
+                        current = tab.id == currentTabId,
+                        selecting = selecting,
+                        checked = tab.id in selection,
+                        drag = drag,
+                        bounds = bounds,
+                        callbacks = callbacks,
+                        modifier = itemMotion,
+                    ) { itemModifier ->
+                        ListRow(
+                            tab = tab,
+                            current = tab.id == currentTabId,
+                            selecting = selecting,
+                            checked = tab.id in selection,
+                            onClose = { callbacks.onClose(tab) },
+                            modifier = itemModifier,
+                        )
+                    }
+                }
             }
         }
     }
@@ -542,8 +699,8 @@ private fun TabList(
 @Composable
 private fun TrayItem(
     tab: Tab,
-    index: Int,
-    tabs: List<Tab>,
+    earlierId: String?,
+    laterId: String?,
     current: Boolean,
     selecting: Boolean,
     checked: Boolean,
@@ -605,8 +762,8 @@ private fun TrayItem(
         onClick(label = if (selecting) "Select" else "Switch to tab") { callbacks.onTap(tab); true }
         onLongClick(label = "Select tabs") { callbacks.onSelectStart(tab); true }
         customActions = buildList {
-            if (index > 0) add(CustomAccessibilityAction("Move earlier") { callbacks.onMove(tab.id, tabs[index - 1].id); true })
-            if (index < tabs.lastIndex) add(CustomAccessibilityAction("Move later") { callbacks.onMove(tab.id, tabs[index + 1].id); true })
+            earlierId?.let { add(CustomAccessibilityAction("Move earlier") { callbacks.onMove(tab.id, it); true }) }
+            laterId?.let { add(CustomAccessibilityAction("Move later") { callbacks.onMove(tab.id, it); true }) }
             add(CustomAccessibilityAction("Close tab") { callbacks.onClose(tab); true })
         }
     }
@@ -771,6 +928,323 @@ private fun Thumbnail(tab: Tab, version: Long?, load: suspend (String) -> ImageB
             TabAvatar(tab, selected = false, modifier = Modifier.size(36.dp))
         }
     }
+}
+
+// -------------------------------------------------------------------------------------------------------------
+// Tab groups
+// -------------------------------------------------------------------------------------------------------------
+
+/** The group menu, shared by the card's ⋮ and the open group's sheet: Firefox's Edit, Ungroup and Delete. */
+class GroupMenuActions(
+    val onEdit: (TabFolder) -> Unit,
+    val onUngroup: (TabFolder) -> Unit,
+    val onDelete: (TabFolder) -> Unit,
+)
+
+@Composable
+private fun GroupMenuButton(group: TabFolder, menu: GroupMenuActions, tint: Color) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Default.MoreVert, contentDescription = "Menu for ${group.title}", tint = tint)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text("Edit group") },
+                leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
+                onClick = { open = false; menu.onEdit(group) },
+            )
+            DropdownMenuItem(
+                text = { Text("Ungroup") },
+                leadingIcon = { Icon(Icons.Outlined.FolderOff, contentDescription = null) },
+                onClick = { open = false; menu.onUngroup(group) },
+            )
+            DropdownMenuItem(
+                text = { Text("Delete group", color = MaterialTheme.colorScheme.error) },
+                leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                onClick = { open = false; menu.onDelete(group) },
+            )
+        }
+    }
+}
+
+private fun groupSemantics(entry: TrayEntry.Group, menu: GroupMenuActions, onOpen: () -> Unit) = Modifier.semantics {
+    role = Role.Button
+    contentDescription = "Tab group ${entry.group.title}, ${tabCount(entry.tabs.size)}"
+    onClick(label = "Open group") { onOpen(); true }
+    customActions = listOf(
+        CustomAccessibilityAction("Edit group") { menu.onEdit(entry.group); true },
+        CustomAccessibilityAction("Ungroup") { menu.onUngroup(entry.group); true },
+        CustomAccessibilityAction("Delete group") { menu.onDelete(entry.group); true },
+    )
+}
+
+private fun tabCount(n: Int) = if (n == 1) "1 tab" else "$n tabs"
+
+/** A group in the grid: a coloured title bar and the first four tabs' pictures, as in Firefox. */
+@Composable
+private fun GroupCard(
+    entry: TrayEntry.Group,
+    current: Boolean,
+    selecting: Boolean,
+    thumbnailVersions: Map<String, Long>,
+    loadThumbnail: suspend (String) -> ImageBitmap?,
+    landscape: Boolean,
+    onOpen: () -> Unit,
+    menu: GroupMenuActions,
+    modifier: Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val color = GroupColor.fromStored(entry.group.color)
+    val shape = RoundedCornerShape(ZenRadius.l)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surfaceContainerHigh)
+            .then(if (current) Modifier.border(CURRENT_BORDER, colors.primary, shape) else Modifier)
+            .graphicsLayer { alpha = if (selecting) 0.5f else 1f }
+            .clickable(enabled = !selecting, onClick = onOpen)
+            .then(groupSemantics(entry, menu, onOpen)),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(40.dp).background(color.fill).padding(start = ZenSpacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                entry.group.title,
+                style = MaterialTheme.typography.labelLarge,
+                color = GroupColor.OnFill,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                entry.tabs.size.toString(),
+                style = MaterialTheme.typography.labelMedium,
+                color = GroupColor.OnFill,
+            )
+            if (selecting) Spacer(Modifier.width(ZenSpacing.m)) else GroupMenuButton(entry.group, menu, GroupColor.OnFill)
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(if (landscape) 1f else 0.8f)
+                .padding(ZenSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(ZenSpacing.xs),
+        ) {
+            val shown = entry.tabs.take(4)
+            for (row in 0 until 2) {
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ZenSpacing.xs)) {
+                    for (col in 0 until 2) {
+                        val tab = shown.getOrNull(row * 2 + col)
+                        val cell = Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(ZenRadius.s))
+                        if (tab != null) {
+                            Thumbnail(tab, thumbnailVersions[tab.id], loadThumbnail, cell)
+                        } else {
+                            Box(cell.background(colors.surfaceContainerLowest))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A group in the list view: colour, name and count. */
+@Composable
+private fun GroupRow(
+    entry: TrayEntry.Group,
+    current: Boolean,
+    selecting: Boolean,
+    onOpen: () -> Unit,
+    menu: GroupMenuActions,
+    modifier: Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val color = GroupColor.fromStored(entry.group.color)
+    val shape = RoundedCornerShape(ZenRadius.l)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clip(shape)
+            .background(colors.surfaceContainerLow)
+            .then(if (current) Modifier.border(CURRENT_BORDER, colors.primary, shape) else Modifier)
+            .graphicsLayer { alpha = if (selecting) 0.5f else 1f }
+            .clickable(enabled = !selecting, onClick = onOpen)
+            .then(groupSemantics(entry, menu, onOpen))
+            .padding(start = ZenSpacing.m),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(ZenSize.favicon).clip(RoundedCornerShape(ZenRadius.s)).background(color.fill))
+        Spacer(Modifier.width(ZenSpacing.m))
+        Column(Modifier.weight(1f)) {
+            Text(entry.group.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(tabCount(entry.tabs.size), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+        if (!selecting) GroupMenuButton(entry.group, menu, colors.onSurfaceVariant)
+    }
+}
+
+/** An open group: its tabs, each can be opened, closed or taken out of the group. */
+@Composable
+private fun GroupSheet(
+    entry: TrayEntry.Group,
+    currentTabId: String?,
+    onSelectTab: (String) -> Unit,
+    onCloseTab: (String) -> Unit,
+    onRemoveFromGroup: (String) -> Unit,
+    menu: GroupMenuActions,
+    onDismiss: () -> Unit,
+) {
+    val color = GroupColor.fromStored(entry.group.color)
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = ZenSpacing.l, end = ZenSpacing.xs, bottom = ZenSpacing.s),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(16.dp).clip(CircleShape).background(color.fill))
+            Spacer(Modifier.width(ZenSpacing.m))
+            Column(Modifier.weight(1f)) {
+                Text(entry.group.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    tabCount(entry.tabs.size),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            GroupMenuButton(entry.group, menu, MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        LazyColumn(
+            contentPadding = PaddingValues(start = ZenSpacing.m, end = ZenSpacing.m, bottom = ZenSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(ZenSpacing.xs),
+        ) {
+            items(entry.tabs, key = { it.id }) { tab ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ListRow(
+                        tab = tab,
+                        current = tab.id == currentTabId,
+                        selecting = false,
+                        checked = false,
+                        onClose = { onCloseTab(tab.id) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(onClickLabel = "Switch to tab") { onSelectTab(tab.id) },
+                    )
+                    IconButton(onClick = { onRemoveFromGroup(tab.id) }) {
+                        Icon(Icons.Outlined.FolderOff, contentDescription = "Remove ${tab.title} from group")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** "Add to group": a new group, or one of the existing ones. */
+@Composable
+private fun AddToGroupDialog(
+    groups: List<TabFolder>,
+    onNewGroup: () -> Unit,
+    onPick: (TabFolder) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add to group") },
+        text = {
+            Column {
+                DialogChoice(onClick = onNewGroup) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Spacer(Modifier.width(ZenSpacing.m))
+                    Text("New group")
+                }
+                groups.forEach { group ->
+                    DialogChoice(onClick = { onPick(group) }) {
+                        Box(
+                            Modifier.size(20.dp).clip(CircleShape)
+                                .background(GroupColor.fromStored(group.color).fill),
+                        )
+                        Spacer(Modifier.width(ZenSpacing.m))
+                        Text(group.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun DialogChoice(onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = ZenSize.touchTarget)
+            .clip(RoundedCornerShape(ZenRadius.s))
+            .clickable(onClick = onClick)
+            .padding(horizontal = ZenSpacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+/** Name and colour of a group, for New tab group and Edit group. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GroupEditDialog(
+    title: String,
+    confirmLabel: String,
+    initialName: String,
+    initialColor: GroupColor,
+    onConfirm: (String, GroupColor) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf(initialName) }
+    var color by rememberSaveable { mutableStateOf(initialColor) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(ZenSpacing.l)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(40) },
+                    label = { Text("Name") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(ZenSpacing.s),
+                    verticalArrangement = Arrangement.spacedBy(ZenSpacing.s),
+                ) {
+                    GroupColor.entries.forEach { option ->
+                        val chosen = option == color
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(option.fill)
+                                .then(
+                                    if (chosen) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                    else Modifier
+                                )
+                                .selectable(selected = chosen, role = Role.RadioButton, onClick = { color = option })
+                                .semantics { contentDescription = option.label },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (chosen) Icon(Icons.Default.Check, contentDescription = null, tint = GroupColor.OnFill)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = { onConfirm(name, color) }) { Text(confirmLabel) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 // -------------------------------------------------------------------------------------------------------------

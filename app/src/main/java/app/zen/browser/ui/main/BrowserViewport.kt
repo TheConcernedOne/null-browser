@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.zen.browser.gecko.ZenGeckoSession
 import app.zen.browser.model.Tab
-import app.zen.browser.model.Workspace
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
 import org.mozilla.geckoview.GeckoView
@@ -135,12 +134,11 @@ private fun PageMessage(
 }
 
 /**
- * New-tab page: a search entry, the workspace you're in, and the tabs you used most recently in it.
+ * New-tab page: a search entry and the tabs you used most recently.
  * No feeds, no suggestions from the network.
  */
 @Composable
 fun NewTabPage(
-    workspace: Workspace?,
     recentTabs: List<Tab>,
     engineLabel: String,
     onSearch: () -> Unit,
@@ -165,13 +163,6 @@ fun NewTabPage(
             Spacer(Modifier.height(ZenSpacing.xxl))
             ZenMark()
             Spacer(Modifier.height(ZenSpacing.l))
-            workspace?.let {
-                Text(
-                    text = listOfNotNull(it.icon, it.name).joinToString("  "),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.onSurfaceVariant,
-                )
-            }
             Spacer(Modifier.height(ZenSpacing.xl))
             Surface(
                 onClick = onSearch,
@@ -199,7 +190,7 @@ fun NewTabPage(
             Spacer(Modifier.height(ZenSpacing.xxl))
             if (recentTabs.isNotEmpty()) {
                 Text(
-                    "Recent in this workspace",
+                    "Recent tabs",
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.onSurfaceVariant,
                     modifier = Modifier
