@@ -47,6 +47,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -55,17 +56,20 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -93,6 +97,7 @@ import androidx.compose.ui.unit.dp
 import app.zen.browser.model.Tab
 import app.zen.browser.ui.theme.AddressTextStyle
 import app.zen.browser.ui.theme.ZenRadius
+import app.zen.browser.ui.theme.ZenPrivateColorScheme
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTheme
@@ -100,6 +105,18 @@ import kotlinx.coroutines.delay
 
 /** The tap that focuses the address field moves the caret just after focus lands and would undo select-all. */
 private const val SELECT_ALL_GRACE_MS = 250L
+
+/** Private chrome must not save UI state (including lazy-layout tab ids) into Android's instance-state bundle. */
+@Composable
+fun BrowserModeTheme(isPrivate: Boolean, content: @Composable () -> Unit) {
+    val registry = LocalSaveableStateRegistry.current
+    CompositionLocalProvider(
+        LocalSaveableStateRegistry provides if (isPrivate) null else registry,
+        LocalContentColor provides if (isPrivate) ZenPrivateColorScheme.onSurface else LocalContentColor.current,
+    ) {
+        MaterialTheme(colorScheme = if (isPrivate) ZenPrivateColorScheme else MaterialTheme.colorScheme, content = content)
+    }
+}
 
 class ToolbarActions(
     val onNavigate: (String) -> Unit,
@@ -109,6 +126,7 @@ class ToolbarActions(
     val onStop: () -> Unit,
     val onShowTabs: () -> Unit,
     val onNewTab: () -> Unit,
+    val onNewPrivateTab: () -> Unit,
     val onHistory: () -> Unit,
     val onSiteInfo: () -> Unit,
     val onShare: () -> Unit,
@@ -231,6 +249,7 @@ fun BrowserToolbar(
                     keyboardActions = KeyboardActions(onGo = { submit() }),
                     decorationBox = { inner ->
                         AddressPill(
+                            isPrivate = tab?.isIncognito == true,
                             pageUrl = pageUrl,
                             text = address.text,
                             focused = focused,
@@ -250,7 +269,7 @@ fun BrowserToolbar(
                     exit = shrinkHorizontally(motion.exit()) + fadeOut(motion.exit()),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (showTabsButton) TabCountButton(tabCount, actions.onShowTabs)
+                        if (showTabsButton) TabCountButton(tabCount, tab?.isIncognito == true, actions.onShowTabs)
                         ToolbarMenu(hasPage = pageUrl.isNotEmpty(), hasSession = hasSession, runtime = runtime, actions = actions)
                     }
                 }
@@ -283,6 +302,7 @@ private fun ProgressLine(runtime: TabRuntime) {
 
 @Composable
 private fun AddressPill(
+    isPrivate: Boolean,
     pageUrl: String,
     text: String,
     focused: Boolean,
@@ -305,6 +325,14 @@ private fun AddressPill(
         color = if (focused) colors.surfaceContainerHighest else colors.surfaceContainerHigh,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (isPrivate) {
+                Icon(
+                    Icons.Outlined.VisibilityOff,
+                    contentDescription = "Private tab",
+                    tint = colors.primary,
+                    modifier = Modifier.padding(start = ZenSpacing.m).size(ZenSize.iconSmall),
+                )
+            }
             if (showingPage) {
                 IconButton(onClick = onSiteInfo, modifier = Modifier.size(ZenSize.addressBar)) {
                     Icon(
@@ -379,12 +407,14 @@ private fun siteIndicator(pageUrl: String, runtime: TabRuntime): SiteIndicator {
 }
 
 @Composable
-private fun TabCountButton(count: Int, onClick: () -> Unit) {
+private fun TabCountButton(count: Int, isPrivate: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val label = if (count > 99) "∞" else count.toString()
     // Fixed size: the count lives in a 22dp frame and must not overflow at large font scales.
     val fontSize = with(LocalDensity.current) { 12.dp.toSp() }
-    IconButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = "Tabs, $count open" }) {
+    IconButton(onClick = onClick, modifier = Modifier.semantics {
+        contentDescription = if (isPrivate) "Private tabs, $count open" else "Tabs, $count open"
+    }) {
         Box(
             modifier = Modifier
                 .size(22.dp)
@@ -413,6 +443,11 @@ private fun ToolbarMenu(hasPage: Boolean, hasSession: Boolean, runtime: TabRunti
                 text = { Text("New tab") },
                 leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
                 onClick = { run(actions.onNewTab) },
+            )
+            DropdownMenuItem(
+                text = { Text("New private tab") },
+                leadingIcon = { Icon(Icons.Outlined.VisibilityOff, contentDescription = null) },
+                onClick = { run(actions.onNewPrivateTab) },
             )
             DropdownMenuItem(
                 text = { Text("History") },

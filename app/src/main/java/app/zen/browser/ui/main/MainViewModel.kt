@@ -119,9 +119,13 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    /** All open tabs, in tab manager order. Room is the source of truth. */
+    /** Normal tabs, in tab manager order. Room remains their source of truth. */
     val tabs: StateFlow<List<Tab>> = tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Private tabs and their metadata live only in this ViewModel, never in a DAO or saved instance state. */
+    private val _privateTabs = MutableStateFlow<List<Tab>>(emptyList())
+    val privateTabs: StateFlow<List<Tab>> = _privateTabs.asStateFlow()
 
     /** Tab groups (see TabGroups.kt). One without tabs is hidden by the tab manager. */
     val groups: StateFlow<List<TabFolder>> = folderDao.getAllFolders(DEFAULT_WORKSPACE_ID)
@@ -165,6 +169,9 @@ class MainViewModel @Inject constructor(
     // their history is kept in savedStates and the session is recreated when the tab is shown again.
     private val sessions = LinkedHashMap<String, ZenGeckoSession>(16, 0.75f, true)
     private val savedStates = mutableMapOf<String, GeckoSession.SessionState>()
+    // Holds the cookie jar if closing loaded private tabs leaves only suspended/blank private tabs.
+    // It has no page, listeners or saved state, so blank tabs still show the private new-tab page.
+    private var privateCookieKeeper: ZenGeckoSession? = null
     private val maxLiveSessions: Int = run {
         val am = application.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         if (am.isLowRamDevice) 2 else 5
@@ -192,7 +199,8 @@ class MainViewModel @Inject constructor(
             // If the selected tab disappears from the database (closed elsewhere) fall back to another one.
             tabs.collect { list ->
                 val current = _currentTabId.value
-                if (current != null && list.none { it.id == current } && !autoSelectOnLoad &&
+                if (current != null && _privateTabs.value.none { it.id == current } &&
+                    list.none { it.id == current } && !autoSelectOnLoad &&
                     tabDao.getTab(current).first() == null
                 ) {
                     showTab(list.maxByOrNull { it.lastAccessed })
@@ -214,7 +222,18 @@ class MainViewModel @Inject constructor(
     // Tabs
     // ---------------------------------------------------------------------------------------------------------
 
-    fun currentTab(): Tab? = _currentTabId.value?.let { id -> tabs.value.firstOrNull { it.id == id } }
+    private fun openTab(tabId: String?): Tab? = findOpenTab(tabs.value, _privateTabs.value, tabId)
+
+    private fun normalTab(tabId: String): Tab? = tabs.value.firstOrNull { it.id == tabId && !it.isIncognito }
+
+    private fun normalIds(ids: Set<String>): Set<String> =
+        tabs.value.filter { it.id in ids && !it.isIncognito }.mapTo(HashSet()) { it.id }
+
+    private fun updatePrivateTab(tabId: String, change: (Tab) -> Tab) {
+        _privateTabs.update { list -> list.map { if (it.id == tabId) change(it) else it } }
+    }
+
+    fun currentTab(): Tab? = openTab(_currentTabId.value)
 
     /** Loads [url] in the current tab, or in a new one when the new-tab page shows no tab. */
     fun loadUrl(url: String) {
@@ -231,17 +250,18 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun createNewTab(url: String = NEW_TAB_URL, select: Boolean = true) {
+    fun createNewTab(url: String = NEW_TAB_URL, select: Boolean = true, isPrivate: Boolean = false) {
         viewModelScope.launch {
             startup.join()
-            val list = tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID).first()
+            val list = if (isPrivate) _privateTabs.value else tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID).first()
             val tab = Tab(
                 workspaceId = DEFAULT_WORKSPACE_ID,
                 url = url,
-                title = if (url == NEW_TAB_URL) "New tab" else displayHost(url),
+                title = if (url == NEW_TAB_URL) { if (isPrivate) "New private tab" else "New tab" } else displayHost(url),
+                isIncognito = isPrivate,
                 sortOrder = (list.maxOfOrNull { it.sortOrder } ?: -1) + 1,
             )
-            tabDao.insertTab(tab)
+            if (isPrivate) _privateTabs.update { it + tab } else tabDao.insertTab(tab)
             if (select) {
                 showTab(tab)
                 if (url == NEW_TAB_URL) _events.tryEmit(BrowserEvent.FocusAddress)
@@ -250,7 +270,7 @@ class MainViewModel @Inject constructor(
     }
 
     fun selectTab(tabId: String) {
-        val tab = tabs.value.firstOrNull { it.id == tabId } ?: return
+        val tab = openTab(tabId) ?: return
         showTab(tab)
     }
 
@@ -267,41 +287,58 @@ class MainViewModel @Inject constructor(
         _currentTabId.value = tab?.id
         _currentSession.value = next
         if (_fullscreen.value) _fullscreen.value = false
-        tab?.let { t -> viewModelScope.launch { tabDao.updateLastAccessed(t.id, System.currentTimeMillis()) } }
+        tab?.let { t ->
+            val now = System.currentTimeMillis()
+            if (t.isIncognito) updatePrivateTab(t.id) { it.copy(lastAccessed = now) }
+            else viewModelScope.launch { tabDao.updateLastAccessed(t.id, now) }
+        }
         trimSessions()
     }
 
     fun closeTab(tabId: String) = closeTabs(setOf(tabId))
 
-    /** Closes every tab (the tab manager's "Close all tabs"). Undo brings them back. */
-    fun closeAllTabs() = closeTabs(tabs.value.map { it.id }.toSet())
+    /** Closes the shown mode; the tray can show a different mode from the current page. */
+    fun closeAllTabs(isPrivate: Boolean = currentTab()?.isIncognito == true) =
+        closeTabs((if (isPrivate) _privateTabs.value else tabs.value).mapTo(HashSet()) { it.id })
 
     /** Closes [ids]; one Undo restores all of them with their history. */
     fun closeTabs(ids: Set<String>) {
-        val list = tabs.value
+        val normal = tabs.value
+        val privateList = _privateTabs.value
+        val list = normal + privateList
         val closing = list.filter { it.id in ids }
         if (closing.isEmpty()) return
+        val currentId = _currentTabId.value
+        val next = tabAfterClosing(normal, privateList, currentId, ids, closeBehavior.value == "select_next")
         // Thumbnails of the previous batch are no longer needed once it can't be undone.
-        lastClosed.forEach { (tab, _) -> viewModelScope.launch { thumbnails.delete(tab.id) } }
+        lastClosed.filterNot { it.first.isIncognito }.forEach { (tab, _) ->
+            viewModelScope.launch { thumbnails.delete(tab.id) }
+        }
         lastClosed = closing.map { tab -> tab to (sessions[tab.id]?.saveState() ?: savedStates[tab.id]) }
+        val remainingPrivate = privateList.filterNot { it.id in ids }
+        _privateTabs.value = remainingPrivate
+        // Keep the jar before destroying the last live private session. Do not load a hidden page just for this.
+        if (privateCookieKeeper == null && needsPrivateCookieKeeper(
+                privateList.mapTo(HashSet()) { it.id }, remainingPrivate.mapTo(HashSet()) { it.id }, sessions.keys,
+            )
+        ) privateCookieKeeper = ZenGeckoSession(getApplication(), tabId = "private-cookie-keeper", isIncognito = true)
         closing.forEach { tab ->
             sessions.remove(tab.id)?.destroy()
             savedStates.remove(tab.id)
         }
+        if (remainingPrivate.isEmpty()) {
+            privateCookieKeeper?.destroy()
+            privateCookieKeeper = null
+        }
         runtime.update { it - ids }
 
-        val currentId = _currentTabId.value
         if (currentId != null && currentId in ids) {
-            val index = list.indexOfFirst { it.id == currentId }
-            val remaining = list.filterNot { it.id in ids }
-            // The neighbour on the chosen side that stays open.
-            val next = when (closeBehavior.value) {
-                "select_next" -> list.drop(index + 1).firstOrNull { it.id !in ids } ?: remaining.lastOrNull()
-                else -> list.take(index).lastOrNull { it.id !in ids } ?: remaining.firstOrNull()
-            }
             showTab(next)
         }
-        viewModelScope.launch { db.withTransaction { closing.forEach { tabDao.deleteTab(it.id) } } }
+        val persistent = closing.filterNot { it.isIncognito }
+        if (persistent.isNotEmpty()) viewModelScope.launch {
+            db.withTransaction { persistent.forEach { tabDao.deleteTab(it.id) } }
+        }
         _events.tryEmit(
             if (closing.size == 1) BrowserEvent.TabClosed(closing.single().title) else BrowserEvent.TabsClosed(closing.size)
         )
@@ -317,7 +354,9 @@ class MainViewModel @Inject constructor(
                 state?.let { savedStates[tab.id] = it }
                 tab.copy(workspaceId = DEFAULT_WORKSPACE_ID)
             }
-            db.withTransaction { restored.forEach { tabDao.insertTab(it) } }
+            _privateTabs.update { (it + restored.filter { tab -> tab.isIncognito }).sortedBy { tab -> tab.sortOrder } }
+            val persistent = restored.filterNot { it.isIncognito }
+            if (persistent.isNotEmpty()) db.withTransaction { persistent.forEach { tabDao.insertTab(it) } }
             // A single tab comes back on screen, as before; after "Close all" the one that was showing does.
             val show = restored.singleOrNull() ?: restored.maxByOrNull { it.lastAccessed }
             show?.let { showTab(it.copy(lastAccessed = System.currentTimeMillis())) }
@@ -330,11 +369,12 @@ class MainViewModel @Inject constructor(
 
     val thumbnailVersions: StateFlow<Map<String, Long>> get() = thumbnails.versions
 
-    suspend fun thumbnail(tabId: String) = thumbnails.load(tabId)
+    suspend fun thumbnail(tabId: String) = normalTab(tabId)?.let { thumbnails.load(it.id) }
 
     /** Pictures the tab on screen, like Firefox does when the tab counter is tapped or a page finishes loading. */
     fun captureThumbnail() {
-        val tabId = _currentTabId.value ?: return
+        val tab = currentTab()?.takeUnless { it.isIncognito } ?: return
+        val tabId = tab.id
         val session = _currentSession.value ?: return
         // A tab being restored passes through about:blank first; picturing that would replace the real page.
         val url = session.getUrl()
@@ -345,17 +385,18 @@ class MainViewModel @Inject constructor(
     }
 
     fun duplicateTab(tabId: String) {
-        val tab = tabs.value.firstOrNull { it.id == tabId } ?: return
+        val tab = normalTab(tabId) ?: return
         createNewTab(sessions[tabId]?.getUrl() ?: tab.url)
     }
 
     fun setPinned(tabId: String, pinned: Boolean) {
+        if (normalTab(tabId) == null) return
         viewModelScope.launch { tabDao.setTabPinned(tabId, pinned) }
     }
 
     /** Moves [tabId] to [targetId]'s position within the same section (pinned or not). */
     fun moveTab(tabId: String, targetId: String) {
-        val list = tabs.value
+        val list = tabs.value.filterNot { it.isIncognito }
         val dragged = list.firstOrNull { it.id == tabId } ?: return
         val target = list.firstOrNull { it.id == targetId } ?: return
         if (dragged.isPinned != target.isPinned || tabId == targetId) return
@@ -370,7 +411,8 @@ class MainViewModel @Inject constructor(
 
     /** Puts [tabIds] in a new group. Firefox names it "Group N" unless the user typed a name. */
     fun createGroup(name: String, color: GroupColor, tabIds: Set<String>) {
-        if (tabIds.isEmpty()) return
+        val ids = normalIds(tabIds)
+        if (ids.isEmpty()) return
         val clean = name.trim().ifEmpty { nextGroupName(groups.value) }
         viewModelScope.launch {
             val group = TabFolder(
@@ -381,32 +423,36 @@ class MainViewModel @Inject constructor(
             )
             db.withTransaction {
                 folderDao.insertFolder(group)
-                tabDao.setTabsParent(tabIds.toList(), group.id)
+                tabDao.setTabsParent(ids.toList(), group.id)
             }
-            _events.tryEmit(BrowserEvent.Message(if (tabIds.size == 1) "Added to $clean" else "${tabIds.size} tabs added to $clean"))
+            _events.tryEmit(BrowserEvent.Message(if (ids.size == 1) "Added to $clean" else "${ids.size} tabs added to $clean"))
         }
     }
 
     fun addToGroup(tabIds: Set<String>, groupId: String) {
-        if (tabIds.isEmpty()) return
+        val ids = normalIds(tabIds)
+        if (ids.isEmpty()) return
         val group = groups.value.firstOrNull { it.id == groupId } ?: return
         viewModelScope.launch {
-            tabDao.setTabsParent(tabIds.toList(), groupId)
+            tabDao.setTabsParent(ids.toList(), groupId)
             _events.tryEmit(BrowserEvent.Message("Added to ${group.title}"))
         }
     }
 
     fun removeFromGroup(tabId: String) {
+        if (normalTab(tabId) == null) return
         viewModelScope.launch { tabDao.setTabParent(tabId, null) }
     }
 
     fun editGroup(groupId: String, name: String, color: GroupColor) {
+        if (groups.value.none { it.id == groupId }) return
         val clean = name.trim().ifEmpty { return }
         viewModelScope.launch { folderDao.setFolderInfo(groupId, clean, color.name) }
     }
 
     /** Keeps the tabs, without the group. */
     fun ungroup(groupId: String) {
+        if (groups.value.none { it.id == groupId }) return
         viewModelScope.launch {
             db.withTransaction {
                 tabDao.clearGroup(groupId)
@@ -476,7 +522,12 @@ class MainViewModel @Inject constructor(
             userAgent = tab.userAgent,
             historyRecorder = historyRecorder.takeUnless { tab.isIncognito },
         )
-        session.navigationListener = listenerFor(tab.id)
+        if (tab.isIncognito) {
+            // The new private session is open before the temporary cookie keeper closes.
+            privateCookieKeeper?.destroy()
+            privateCookieKeeper = null
+        }
+        session.navigationListener = listenerFor(tab)
         session.contentListener = object : ZenGeckoSession.ContentListener {
             override fun onFullscreenChange(fullscreen: Boolean) {
                 if (_currentTabId.value == tab.id) _fullscreen.value = fullscreen
@@ -501,13 +552,20 @@ class MainViewModel @Inject constructor(
         return session
     }
 
-    private fun listenerFor(tabId: String) = object : ZenGeckoSession.NavigationListener {
+    // Capture the mode too: late callbacks after a private tab closes must never fall through to Room.
+    private fun listenerFor(tab: Tab) = object : ZenGeckoSession.NavigationListener {
+        private val tabId = tab.id
+
         override fun onLocationChange(url: String) {
-            viewModelScope.launch { tabDao.setTabUrl(tabId, url, System.currentTimeMillis()) }
+            val now = System.currentTimeMillis()
+            if (tab.isIncognito) updatePrivateTab(tabId) { it.copy(url = url, lastAccessed = now) }
+            else viewModelScope.launch { tabDao.setTabUrl(tabId, url, now) }
         }
 
         override fun onTitleChange(title: String) {
-            if (title.isNotBlank()) viewModelScope.launch { tabDao.setTabTitle(tabId, title) }
+            if (title.isBlank()) return
+            if (tab.isIncognito) updatePrivateTab(tabId) { it.copy(title = title) }
+            else viewModelScope.launch { tabDao.setTabTitle(tabId, title) }
         }
 
         override fun onLoadRequest(request: GeckoSession.NavigationDelegate.LoadRequest): Boolean {
@@ -534,7 +592,7 @@ class MainViewModel @Inject constructor(
         override fun onPageStop(success: Boolean) {
             updateRuntime(tabId) { it.copy(progress = null) }
             // Refresh the tab manager picture once the page has had a moment to paint.
-            if (success) viewModelScope.launch {
+            if (success && !tab.isIncognito) viewModelScope.launch {
                 delay(THUMBNAIL_DELAY_MS)
                 if (_currentTabId.value == tabId) captureThumbnail()
             }
@@ -570,18 +628,19 @@ class MainViewModel @Inject constructor(
         val current = _currentTabId.value
         val excess = sessions.size - maxLiveSessions
         if (excess <= 0) return
-        sessions.keys.filter { it != current }.take(excess).forEach { id ->
-            val session = sessions.remove(id) ?: return@forEach
-            session.saveState()?.let { savedStates[id] = it }
-            session.destroy()
-            runtime.update { map -> map[id]?.let { map + (id to it.copy(progress = null)) } ?: map }
-        }
+        suspendableSessionIds(sessions.keys.toList(), current, _privateTabs.value.mapTo(HashSet()) { it.id })
+            .take(excess).forEach { id ->
+                val session = sessions.remove(id) ?: return@forEach
+                session.saveState()?.let { savedStates[id] = it }
+                session.destroy()
+                runtime.update { map -> map[id]?.let { map + (id to it.copy(progress = null)) } ?: map }
+            }
     }
 
-    /** Called when the system is low on memory: keep only the visible tab's engine session. */
+    /** Keep the visible session and one private session (if any) so private cookies survive memory pressure. */
     fun onTrimMemory() {
         val current = _currentTabId.value
-        sessions.keys.filter { it != current }.forEach { id ->
+        suspendableSessionIds(sessions.keys.toList(), current, _privateTabs.value.mapTo(HashSet()) { it.id }).forEach { id ->
             sessions.remove(id)?.let { session ->
                 session.saveState()?.let { savedStates[id] = it }
                 session.destroy()
@@ -624,6 +683,8 @@ class MainViewModel @Inject constructor(
         cancelDownload()
         sessions.values.forEach { it.destroy() }
         sessions.clear()
+        privateCookieKeeper?.destroy()
+        privateCookieKeeper = null
     }
 }
 

@@ -127,7 +127,7 @@ fun TabStrip(
             }
         }
         IconButton(onClick = onNewTab) {
-            Icon(Icons.Default.Add, contentDescription = "New tab")
+            Icon(Icons.Default.Add, contentDescription = if (tabs.any { it.isIncognito }) "New private tab" else "New tab")
         }
     }
 }

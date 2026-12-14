@@ -114,7 +114,7 @@ Each task is one Codex implementation brief unless marked **[Claude]**. A phase 
 - **2.5 DROPPED for v0.1 (user, 2026-12-14).** Was:  Containers (F4) were per workspace. Workspaces are gone and Firefox for Android has no containers: decide whether tab groups get their own `contextId` or F4 is dropped.
 
 ### Phase 3: privacy and history
-- **3.1** Private-tab toggle and indicator; private tabs are never persisted (F6).
+- **3.1 DONE 2026-12-14 (`tasks/010-private-tabs.md`, Codex; phone-checked)** Private-tab toggle and indicator; private tabs are never persisted (F6).
 - **3.2** Clear-data screen, global (per-workspace clearing went with workspaces and containers) (F6).
 - **3.3 DONE 2026-12-14 (`tasks/009-history.md`, Codex + Claude; phone-checked)** History capture through `HistoryDelegate` into Room, with a migration (F5).
 - **3.4 DONE 2026-12-14 (same brief; phone-checked)** History screen with search, open and delete (F5).

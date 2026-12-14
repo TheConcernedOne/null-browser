@@ -115,6 +115,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val tabs by viewModel.tabs.collectAsStateWithLifecycle()
+    val privateTabs by viewModel.privateTabs.collectAsStateWithLifecycle()
     val groups by viewModel.groups.collectAsStateWithLifecycle()
     val currentTabId by viewModel.currentTabId.collectAsStateWithLifecycle()
     val session by viewModel.currentSession.collectAsStateWithLifecycle()
@@ -127,7 +128,9 @@ fun BrowserScreen(viewModel: MainViewModel) {
     val thumbnailVersions by viewModel.thumbnailVersions.collectAsStateWithLifecycle()
     val protection by viewModel.trackingProtection.collectAsStateWithLifecycle()
 
-    val currentTab = tabs.firstOrNull { it.id == currentTabId }
+    val currentTab = findOpenTab(tabs, privateTabs, currentTabId)
+    val isPrivate = currentTab?.isIncognito == true
+    val modeTabs = if (isPrivate) privateTabs else tabs
     val engine = SearchEngine.fromPref(enginePref)
     val scope = rememberCoroutineScope()
     var trayOpen by rememberSaveable { mutableStateOf(false) }
@@ -245,8 +248,8 @@ fun BrowserScreen(viewModel: MainViewModel) {
         onSelectTab = { id -> viewModel.selectTab(id); trayOpen = false },
         onCloseTab = viewModel::closeTab,
         onCloseTabs = viewModel::closeTabs,
-        onCloseAll = viewModel::closeAllTabs,
-        onNewTab = { trayOpen = false; viewModel.createNewTab() },
+        onCloseAll = { privateMode -> viewModel.closeAllTabs(privateMode) },
+        onNewTab = { privateMode -> trayOpen = false; viewModel.createNewTab(isPrivate = privateMode) },
         onMoveTab = viewModel::moveTab,
         onTabSettings = { openSettings(SettingsActivity.SECTION_TABS) },
         onDismiss = { trayOpen = false },
@@ -270,6 +273,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
             trayOpen = true
         },
         onNewTab = { viewModel.createNewTab() },
+        onNewPrivateTab = { viewModel.createNewTab(isPrivate = true) },
         onHistory = { historyLauncher.launch(Intent(context, HistoryActivity::class.java)) },
         onSiteInfo = { siteInfoOpen = true },
         onShare = { viewModel.currentUrl()?.let { share(it, currentTab?.title) } },
@@ -299,46 +303,51 @@ fun BrowserScreen(viewModel: MainViewModel) {
         }
 
         val toolbar: @Composable () -> Unit = {
-            BrowserToolbar(
-                tab = currentTab,
-                runtime = runtime,
-                hasSession = session != null,
-                tabCount = tabs.size,
-                engine = engine,
-                customTemplate = customTemplate,
-                position = position,
-                showTabsButton = true,
-                focusRequester = addressFocus,
-                onFocusChange = { addressFocused = it },
-                actions = toolbarActions,
-            )
+            BrowserModeTheme(isPrivate) {
+                BrowserToolbar(
+                    tab = currentTab,
+                    runtime = runtime,
+                    hasSession = session != null,
+                    tabCount = modeTabs.size,
+                    engine = engine,
+                    customTemplate = customTemplate,
+                    position = position,
+                    showTabsButton = true,
+                    focusRequester = addressFocus,
+                    onFocusChange = { addressFocused = it },
+                    actions = toolbarActions,
+                )
+            }
         }
 
         val tablet = showsTabStrip(LocalConfiguration.current.smallestScreenWidthDp)
         Column(Modifier.fillMaxSize().then(if (fullscreen) Modifier else Modifier.safeDrawingPadding())) {
                     // Tablets: Firefox's tab strip across the top, whichever end the address bar is at.
                     if (!fullscreen && tablet) {
-                        TabStrip(
-                            tabs = tabs,
-                            groups = groups,
-                            currentTabId = currentTabId,
-                            onSelectTab = viewModel::selectTab,
-                            onCloseTab = viewModel::closeTab,
-                            onNewTab = { viewModel.createNewTab() },
-                        )
+                        BrowserModeTheme(isPrivate) {
+                            TabStrip(
+                                tabs = modeTabs,
+                                groups = if (isPrivate) emptyList() else groups,
+                                currentTabId = currentTabId,
+                                onSelectTab = viewModel::selectTab,
+                                onCloseTab = viewModel::closeTab,
+                                onNewTab = { viewModel.createNewTab(isPrivate = isPrivate) },
+                            )
+                        }
                     }
                     if (!fullscreen && position == ToolbarPosition.TOP) toolbar()
                     Box(Modifier.weight(1f).fillMaxWidth().background(colors.surface)) {
                         PageViewport(session)
                         when {
                             session == null -> NewTabPage(
-                                recentTabs = tabs
+                                recentTabs = if (isPrivate) emptyList() else tabs
                                     .filter { it.id != currentTabId && it.url != NEW_TAB_URL }
                                     .sortedByDescending { it.lastAccessed }
                                     .take(5),
                                 engineLabel = engine.label,
                                 onSearch = { runCatching { addressFocus.requestFocus() } },
                                 onOpenTab = viewModel::selectTab,
+                                isPrivate = isPrivate,
                             )
                             runtime.crashed -> CrashedPage(onReload = { viewModel.reload() })
                         }
@@ -357,7 +366,8 @@ fun BrowserScreen(viewModel: MainViewModel) {
         ) {
             Box(Modifier.fillMaxSize()) {
                 TabTray(
-                    tabs = tabs,
+                    normalTabs = tabs,
+                    privateTabs = privateTabs,
                     groups = groups,
                     currentTabId = currentTabId,
                     gridView = tabView != "list",
