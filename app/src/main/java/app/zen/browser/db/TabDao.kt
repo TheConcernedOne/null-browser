@@ -95,6 +95,15 @@ interface TabDao {
     @Query("UPDATE tabs SET parentId = :parentId WHERE id = :id")
     suspend fun setTabParent(id: String, parentId: String?): Int
 
+    @Query("UPDATE tabs SET parentId = :parentId WHERE id IN (:ids)")
+    suspend fun setTabsParent(ids: List<String>, parentId: String?): Int
+
+    @Query("UPDATE tabs SET parentId = NULL WHERE parentId = :groupId")
+    suspend fun clearGroup(groupId: String): Int
+
+    @Query("SELECT * FROM tabs")
+    suspend fun allTabs(): List<Tab>
+
     @Query("UPDATE tabs SET sortOrder = :order WHERE id = :id")
     suspend fun updateTabOrder(id: String, order: Int): Int
 
@@ -140,6 +149,13 @@ interface FolderDao {
 
     @Query("UPDATE tab_folders SET parentId = :parentId WHERE id = :id")
     suspend fun moveFolder(id: String, parentId: String?): Int
+
+    @Query("UPDATE tab_folders SET title = :title, color = :color WHERE id = :id")
+    suspend fun setFolderInfo(id: String, title: String, color: String): Int
+
+    /** Tab groups left without tabs (see TabGroups.kt). */
+    @Query("DELETE FROM tab_folders WHERE id NOT IN (SELECT parentId FROM tabs WHERE parentId IS NOT NULL)")
+    suspend fun deleteEmptyFolders(): Int
 }
 
 @Dao

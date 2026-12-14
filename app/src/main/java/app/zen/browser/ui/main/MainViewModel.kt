@@ -16,6 +16,7 @@ import app.zen.browser.gecko.ZenGeckoSession
 import app.zen.browser.gecko.classifyLink
 import app.zen.browser.gecko.externalLinkFor
 import app.zen.browser.model.Tab
+import app.zen.browser.model.TabFolder
 import app.zen.browser.model.Workspace
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
@@ -31,7 +32,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -88,16 +88,14 @@ class MainViewModel @Inject constructor(
     private val db = ZenDatabase.getInstance(application)
     private val tabDao = db.tabDao()
     private val workspaceDao = db.workspaceDao()
+    private val folderDao = db.folderDao()
 
-    private val _currentWorkspaceId = MutableStateFlow(DEFAULT_WORKSPACE_ID)
-    val currentWorkspaceId: StateFlow<String> = _currentWorkspaceId.asStateFlow()
-
-    val workspaces: StateFlow<List<Workspace>> = workspaceDao.getAllWorkspaces()
+    /** All open tabs, in tab manager order. Room is the source of truth. */
+    val tabs: StateFlow<List<Tab>> = tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** Tabs of the current workspace, in sidebar order. Room is the source of truth. */
-    val tabs: StateFlow<List<Tab>> = _currentWorkspaceId
-        .flatMapLatest { tabDao.getTabsByWorkspace(it) }
+    /** Tab groups (see TabGroups.kt). One without tabs is hidden by the tab manager. */
+    val groups: StateFlow<List<TabFolder>> = folderDao.getAllFolders(DEFAULT_WORKSPACE_ID)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _currentTabId = MutableStateFlow<String?>(null)
@@ -142,7 +140,7 @@ class MainViewModel @Inject constructor(
     private var lastClosed: List<Pair<Tab, GeckoSession.SessionState?>> = emptyList()
     private val thumbnails = ThumbnailStore(application)
     private var autoSelectOnLoad = true
-    /** Restores the saved workspace and tab; anything that creates tabs waits for it. */
+    /** Converts old workspaces, tidies groups and restores the last tab; anything that creates tabs waits for it. */
     private val startup: Job
 
     init {
@@ -153,17 +151,16 @@ class MainViewModel @Inject constructor(
                     Workspace(id = DEFAULT_WORKSPACE_ID, name = "Personal", icon = "🌿", isDefault = true)
                 )
             }
-            val saved = prefs.get(PrefKeys.ACTIVE_WORKSPACE, DEFAULT_WORKSPACE_ID)
-            val all = workspaceDao.getAllWorkspaces().first()
-            _currentWorkspaceId.value = all.firstOrNull { it.id == saved }?.id ?: all.firstOrNull()?.id ?: DEFAULT_WORKSPACE_ID
+            convertWorkspacesToGroups()
+            folderDao.deleteEmptyFolders()
             selectMostRecentTab()
         }
         viewModelScope.launch {
-            // If the selected tab disappears (closed elsewhere, workspace deleted) fall back to another one.
+            // If the selected tab disappears from the database (closed elsewhere) fall back to another one.
             tabs.collect { list ->
                 val current = _currentTabId.value
                 if (current != null && list.none { it.id == current } && !autoSelectOnLoad &&
-                    tabDao.getTab(current).first()?.workspaceId != _currentWorkspaceId.value
+                    tabDao.getTab(current).first() == null
                 ) {
                     showTab(list.maxByOrNull { it.lastAccessed })
                 }
@@ -175,7 +172,7 @@ class MainViewModel @Inject constructor(
         prefs.observe(key, default).asFlow().stateIn(viewModelScope, SharingStarted.Eagerly, default)
 
     private suspend fun selectMostRecentTab() {
-        val list = tabDao.getTabsByWorkspace(_currentWorkspaceId.value).first()
+        val list = tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID).first()
         showTab(list.maxByOrNull { it.lastAccessed })
         autoSelectOnLoad = false
     }
@@ -204,10 +201,9 @@ class MainViewModel @Inject constructor(
     fun createNewTab(url: String = NEW_TAB_URL, select: Boolean = true) {
         viewModelScope.launch {
             startup.join()
-            val workspaceId = _currentWorkspaceId.value
-            val list = tabDao.getTabsByWorkspace(workspaceId).first()
+            val list = tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID).first()
             val tab = Tab(
-                workspaceId = workspaceId,
+                workspaceId = DEFAULT_WORKSPACE_ID,
                 url = url,
                 title = if (url == NEW_TAB_URL) "New tab" else displayHost(url),
                 sortOrder = (list.maxOfOrNull { it.sortOrder } ?: -1) + 1,
@@ -244,7 +240,7 @@ class MainViewModel @Inject constructor(
 
     fun closeTab(tabId: String) = closeTabs(setOf(tabId))
 
-    /** Closes every tab in the current workspace (the tab manager's "Close all tabs"). Undo brings them back. */
+    /** Closes every tab (the tab manager's "Close all tabs"). Undo brings them back. */
     fun closeAllTabs() = closeTabs(tabs.value.map { it.id }.toSet())
 
     /** Closes [ids]; one Undo restores all of them with their history. */
@@ -286,7 +282,7 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             val restored = batch.map { (tab, state) ->
                 state?.let { savedStates[tab.id] = it }
-                tab.copy(workspaceId = _currentWorkspaceId.value)
+                tab.copy(workspaceId = DEFAULT_WORKSPACE_ID)
             }
             db.withTransaction { restored.forEach { tabDao.insertTab(it) } }
             // A single tab comes back on screen, as before; after "Close all" the one that was showing does.
@@ -335,73 +331,82 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { db.withTransaction { ordered.forEachIndexed { i, t -> tabDao.updateTabOrder(t.id, i) } } }
     }
 
-    fun moveTabToWorkspace(tabId: String, workspaceId: String) {
-        if (workspaceId == _currentWorkspaceId.value) return
-        viewModelScope.launch {
-            val order = (tabDao.getTabsByWorkspace(workspaceId).first().maxOfOrNull { it.sortOrder } ?: -1) + 1
-            tabDao.moveTabToWorkspace(tabId, workspaceId)
-            tabDao.updateTabOrder(tabId, order)
-            if (_currentTabId.value == tabId) {
-                sessions[tabId]?.setVisible(false)
-                val rest = tabs.value.filter { it.id != tabId }
-                showTab(rest.maxByOrNull { it.lastAccessed })
-            }
-            val name = workspaces.value.firstOrNull { it.id == workspaceId }?.name ?: "workspace"
-            _events.tryEmit(BrowserEvent.Message("Moved to $name"))
-        }
-    }
-
     // ---------------------------------------------------------------------------------------------------------
-    // Workspaces
+    // Tab groups (Firefox-style; see TabGroups.kt)
     // ---------------------------------------------------------------------------------------------------------
 
-    fun selectWorkspace(workspaceId: String) {
-        if (workspaceId == _currentWorkspaceId.value) return
-        _currentSession.value?.setVisible(false)
-        _currentWorkspaceId.value = workspaceId
+    /** Puts [tabIds] in a new group. Firefox names it "Group N" unless the user typed a name. */
+    fun createGroup(name: String, color: GroupColor, tabIds: Set<String>) {
+        if (tabIds.isEmpty()) return
+        val clean = name.trim().ifEmpty { nextGroupName(groups.value) }
         viewModelScope.launch {
-            prefs.update(PrefKeys.ACTIVE_WORKSPACE, workspaceId)
-            workspaceDao.updateLastAccessed(workspaceId, System.currentTimeMillis())
-            autoSelectOnLoad = true
-            selectMostRecentTab()
-        }
-    }
-
-    fun createWorkspace(name: String, icon: String?) {
-        val clean = name.trim().ifEmpty { return }
-        viewModelScope.launch {
-            val workspace = Workspace(
-                id = java.util.UUID.randomUUID().toString(),
-                name = clean,
-                icon = icon?.takeIf { it.isNotBlank() },
-                sortOrder = (workspaces.value.maxOfOrNull { it.sortOrder } ?: 0) + 1,
+            val group = TabFolder(
+                workspaceId = DEFAULT_WORKSPACE_ID,
+                title = clean,
+                color = color.name,
+                sortOrder = (groups.value.maxOfOrNull { it.sortOrder } ?: -1) + 1,
             )
-            workspaceDao.insertWorkspace(workspace)
-            selectWorkspace(workspace.id)
+            db.withTransaction {
+                folderDao.insertFolder(group)
+                tabDao.setTabsParent(tabIds.toList(), group.id)
+            }
+            _events.tryEmit(BrowserEvent.Message(if (tabIds.size == 1) "Added to $clean" else "${tabIds.size} tabs added to $clean"))
         }
     }
 
-    fun renameWorkspace(workspaceId: String, name: String, icon: String?) {
-        val clean = name.trim().ifEmpty { return }
-        viewModelScope.launch { workspaceDao.renameWorkspace(workspaceId, clean, icon?.takeIf { it.isNotBlank() }) }
+    fun addToGroup(tabIds: Set<String>, groupId: String) {
+        if (tabIds.isEmpty()) return
+        val group = groups.value.firstOrNull { it.id == groupId } ?: return
+        viewModelScope.launch {
+            tabDao.setTabsParent(tabIds.toList(), groupId)
+            _events.tryEmit(BrowserEvent.Message("Added to ${group.title}"))
+        }
     }
 
-    /** Deletes a workspace and its tabs. The last remaining workspace can't be deleted. */
-    fun deleteWorkspace(workspaceId: String) {
-        val all = workspaces.value
-        if (all.size <= 1) return
+    fun removeFromGroup(tabId: String) {
+        viewModelScope.launch { tabDao.setTabParent(tabId, null) }
+    }
+
+    fun editGroup(groupId: String, name: String, color: GroupColor) {
+        val clean = name.trim().ifEmpty { return }
+        viewModelScope.launch { folderDao.setFolderInfo(groupId, clean, color.name) }
+    }
+
+    /** Keeps the tabs, without the group. */
+    fun ungroup(groupId: String) {
         viewModelScope.launch {
-            val doomed = tabDao.getTabsByWorkspace(workspaceId).first()
-            doomed.forEach { tab ->
-                sessions.remove(tab.id)?.destroy()
-                savedStates.remove(tab.id)
+            db.withTransaction {
+                tabDao.clearGroup(groupId)
+                folderDao.deleteFolder(groupId)
             }
-            runtime.update { map -> map - doomed.map { it.id }.toSet() }
-            if (_currentWorkspaceId.value == workspaceId) {
-                selectWorkspace(all.first { it.id != workspaceId }.id)
+        }
+    }
+
+    /**
+     * Closes the group's tabs, with Undo. The group row stays until the next start, so Undo brings the group back
+     * with them; until then a group without tabs simply isn't shown.
+     */
+    fun deleteGroup(groupId: String) {
+        closeTabs(tabs.value.filter { it.parentId == groupId }.mapTo(HashSet()) { it.id })
+    }
+
+    /** One-time move from workspaces to tab groups; does nothing once every tab is in the default list. */
+    private suspend fun convertWorkspacesToGroups() {
+        val plan = planGroupConversion(
+            tabs = tabDao.allTabs(),
+            workspaces = workspaceDao.getAllWorkspaces().first(),
+            defaultId = DEFAULT_WORKSPACE_ID,
+            newId = { java.util.UUID.randomUUID().toString() },
+        )
+        if (plan.isEmpty) return
+        db.withTransaction {
+            plan.groups.forEach { folderDao.insertFolder(it) }
+            plan.moves.forEach { move ->
+                tabDao.moveTabToWorkspace(move.tabId, DEFAULT_WORKSPACE_ID)
+                tabDao.setTabParent(move.tabId, move.groupId)
+                tabDao.updateTabOrder(move.tabId, move.sortOrder)
             }
-            tabDao.deleteTabsByWorkspace(workspaceId)
-            workspaceDao.deleteWorkspace(workspaceId)
+            plan.workspacesToDelete.forEach { workspaceDao.deleteWorkspace(it) }
         }
     }
 

@@ -105,8 +105,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val tabs by viewModel.tabs.collectAsStateWithLifecycle()
-    val workspaces by viewModel.workspaces.collectAsStateWithLifecycle()
-    val workspaceId by viewModel.currentWorkspaceId.collectAsStateWithLifecycle()
+    val groups by viewModel.groups.collectAsStateWithLifecycle()
     val currentTabId by viewModel.currentTabId.collectAsStateWithLifecycle()
     val session by viewModel.currentSession.collectAsStateWithLifecycle()
     val runtime by viewModel.currentRuntime.collectAsStateWithLifecycle()
@@ -213,12 +212,12 @@ fun BrowserScreen(viewModel: MainViewModel) {
         onMoveTab = viewModel::moveTab,
         onTabSettings = { openSettings(SettingsActivity.SECTION_TABS) },
         onDismiss = { trayOpen = false },
-    )
-    val workspaceActions = WorkspaceActions(
-        onSelectWorkspace = viewModel::selectWorkspace,
-        onCreateWorkspace = viewModel::createWorkspace,
-        onRenameWorkspace = viewModel::renameWorkspace,
-        onDeleteWorkspace = viewModel::deleteWorkspace,
+        onCreateGroup = viewModel::createGroup,
+        onAddToGroup = viewModel::addToGroup,
+        onRemoveFromGroup = viewModel::removeFromGroup,
+        onEditGroup = viewModel::editGroup,
+        onUngroup = viewModel::ungroup,
+        onDeleteGroup = viewModel::deleteGroup,
     )
     val toolbarActions = ToolbarActions(
         onNavigate = viewModel::loadUrl,
@@ -282,7 +281,6 @@ fun BrowserScreen(viewModel: MainViewModel) {
                         PageViewport(session)
                         when {
                             session == null -> NewTabPage(
-                                workspace = workspaces.firstOrNull { it.id == workspaceId },
                                 recentTabs = tabs
                                     .filter { it.id != currentTabId && it.url != NEW_TAB_URL }
                                     .sortedByDescending { it.lastAccessed }
@@ -309,12 +307,12 @@ fun BrowserScreen(viewModel: MainViewModel) {
             Box(Modifier.fillMaxSize()) {
                 TabTray(
                     tabs = tabs,
+                    groups = groups,
                     currentTabId = currentTabId,
                     gridView = tabView != "list",
                     thumbnailVersions = thumbnailVersions,
                     loadThumbnail = viewModel::thumbnail,
                     actions = trayActions,
-                    headerActions = { WorkspaceSwitcher(workspaces, workspaceId, workspaceActions) },
                 )
                 SnackbarHost(
                     snackbar,

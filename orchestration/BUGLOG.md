@@ -138,3 +138,12 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-13. `captureThumbnail` skips when the session URL is empty or `about:blank`.
 - tried and failed: n/a
 - tags: thumbnails, geckoview, restore
+
+## BUG-013: All tabs gone after installing a new build on the phone
+- first seen / last seen: 2026-12-13 / 2026-12-14   (3 of 3 installs checked: 13:01, 12:48, 13:20)
+- symptom: after `adb install -r`, the app opens with 0 tabs; workspaces and settings are reset too.
+- where: not in the app. The phone (Xiaomi/MIUI, "Install via USB") does a fresh install.
+- root cause (confirmed 2026-12-14 13:20): `dumpsys package app.zen.browser` shows `firstInstallTime=2026-12-14 13:20:40` equal to `lastUpdateTime`, and every folder in the app's data dir (`databases`, `files`, `shared_prefs`, `code_cache`) was created at 13:20:40-54. The database read just before the first start was not a database; after start it held only the default workspace with a new `createdAt` (…655570 vs …728625 before). Room schema hash unchanged (`b70f80e5…` both sides, user_version 1), so no migration ran.
+- fix: none in the app (environment). For device tests that need old data: copy `databases/zen_browser.db` out with `run-as` before installing, then write it back with `adb exec-in run-as app.zen.browser sh -c "cat > databases/zen_browser.db"` after deleting the `-wal`/`-shm` files, while the app is stopped.
+- tried and failed: writing back only the main file while the new empty `-wal` was still there: the stale journal won and the restore was empty.
+- tags: install, miui, test-environment, data-loss
