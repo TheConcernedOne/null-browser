@@ -1,0 +1,112 @@
+package app.zen.browser.service
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class DownloadNamingTest {
+
+    private fun name(url: String, disposition: String? = null, type: String? = null) =
+        resolveDownloadName(url, disposition, type)
+
+    @Test
+    fun quotedFilename_isUsed() {
+        assertEquals(
+            DownloadName("My Report.pdf", "application/pdf"),
+            name("https://x.com/get?id=1", "attachment; filename=\"My Report.pdf\"", "application/pdf"),
+        )
+    }
+
+    @Test
+    fun utf8FilenameStar_winsOverFilename() {
+        val header = "attachment; filename=\"fallback.txt\"; filename*=UTF-8''na%C3%AFve%20caf%C3%A9.txt"
+        assertEquals("naïve café.txt", name("https://x.com/a", header, "text/plain").fileName)
+    }
+
+    @Test
+    fun latin1FilenameStar_isDecoded() {
+        assertEquals("éuro.txt", fileNameFromContentDisposition("attachment; filename*=ISO-8859-1''%E9uro.txt"))
+    }
+
+    @Test
+    fun unquotedFilename_andEscapedQuotes() {
+        assertEquals("a.zip", fileNameFromContentDisposition("attachment; filename=a.zip; size=3"))
+        assertEquals("say \"hi\".txt", fileNameFromContentDisposition("attachment; filename=\"say \\\"hi\\\".txt\""))
+        assertNull(fileNameFromContentDisposition("inline"))
+    }
+
+    @Test
+    fun noHeader_usesUrlSegmentWithoutQuery() {
+        assertEquals(
+            DownloadName("dummy.pdf", "application/pdf"),
+            name("https://www.w3.org/files/dummy.pdf?x=1&y=2#page=3", type = "application/pdf"),
+        )
+        assertEquals("my file.pdf", name("https://x.com/docs/my%20file.pdf").fileName)
+    }
+
+    @Test
+    fun typeFromExtension_whenServerSaysNothing() {
+        assertEquals("application/pdf", name("https://x.com/a.pdf").mimeType)
+        assertEquals("application/pdf", name("https://x.com/a.pdf", type = "application/octet-stream").mimeType)
+        assertEquals(FALLBACK_MIME, name("https://x.com/a.unknownx").mimeType)
+    }
+
+    @Test
+    fun missingExtension_isAddedFromType() {
+        assertEquals("report.pdf", name("https://x.com/report", type = "application/pdf; charset=binary").fileName)
+        assertEquals("download.png", name("https://x.com/", type = "image/png").fileName)
+        assertEquals("v1.2.pdf", name("https://x.com/v1.2", type = "application/pdf").fileName)
+    }
+
+    @Test
+    fun scriptName_takesTheServedType() {
+        assertEquals("get.pdf", name("https://x.com/get.php?id=4", type = "application/pdf").fileName)
+        assertEquals("photo.png", name("https://x.com/photo.jpg", type = "image/png").fileName)
+        // A header name is the server's choice: keep it.
+        assertEquals("a.jpg", name("https://x.com/x", "attachment; filename=a.jpg", "image/png").fileName)
+        // Text types often serve .csv/.log files: keep them.
+        assertEquals("data.csv", name("https://x.com/data.csv", type = "text/plain").fileName)
+    }
+
+    @Test
+    fun blobAndDataUrls_fallBackToDownload() {
+        assertEquals(DownloadName("download.png", "image/png"), name("data:image/png;base64,iVBORw0KGgo="))
+        assertEquals("download.zip", name("blob:https://x.com/1b2c-33", type = "application/zip").fileName)
+        assertEquals(DownloadName("download", FALLBACK_MIME), name("blob:https://x.com/1b2c-33"))
+    }
+
+    @Test
+    fun pathsAndControlCharacters_areStripped() {
+        assertEquals("passwd", name("https://x.com/a", "attachment; filename=\"../../etc/passwd\"").fileName)
+        assertEquals("evil.exe", name("https://x.com/a", "attachment; filename=\"C:\\\\temp\\\\evil.exe\"").fileName)
+        assertEquals("a_b_c.txt", name("https://x.com/a", "attachment; filename=\"a\tb:c.txt\"").fileName)
+        assertEquals("hidden", sanitizeFileName(".hidden"))
+        assertNull(sanitizeFileName("..."))
+        // Nothing usable in the header: fall back to the URL.
+        assertEquals("real.pdf", name("https://x.com/real.pdf", "attachment; filename=\"///\"").fileName)
+    }
+
+    @Test
+    fun longNames_keepTheirExtension() {
+        val long = "a".repeat(300) + ".pdf"
+        val result = name("https://x.com/$long").fileName
+        assertEquals(120, result.length)
+        assertEquals(".pdf", result.takeLast(4))
+    }
+
+    @Test
+    fun takenNames_getANumber() {
+        val existing = setOf("a.pdf", "a (1).pdf", "notes")
+        assertEquals("b.pdf", uniqueFileName("b.pdf", existing::contains))
+        assertEquals("a (2).pdf", uniqueFileName("a.pdf", existing::contains))
+        assertEquals("notes (1)", uniqueFileName("notes", existing::contains))
+    }
+
+    @Test
+    fun fileSizes_areReadable() {
+        assertEquals("512 B", formatFileSize(512))
+        assertEquals("1.5 KB", formatFileSize(1536))
+        assertEquals("2.1 MB", formatFileSize(2_200_000))
+        assertEquals("15 MB", formatFileSize(15L * 1024 * 1024))
+    }
+}

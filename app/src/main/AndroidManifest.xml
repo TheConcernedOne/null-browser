@@ -9,8 +9,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-    <!-- Storage, camera and microphone permissions were declared but never used: site permission requests
-         are declined (ZenGeckoSession) and downloads aren't implemented. Least privilege until they are. -->
+    <!-- No storage permission: downloads go to MediaStore Downloads (Android 10+) or the app's own external
+         Downloads folder (Android 8-9), neither needs one (DownloadService). Camera and microphone stay
+         undeclared while site permission requests are declined (ZenGeckoSession). -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
