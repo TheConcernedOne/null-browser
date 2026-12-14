@@ -1,0 +1,195 @@
+package app.zen.browser.ui.main
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.zen.browser.model.Tab
+import app.zen.browser.model.TabFolder
+import app.zen.browser.ui.theme.ZenRadius
+import app.zen.browser.ui.theme.ZenSize
+import app.zen.browser.ui.theme.ZenSpacing
+import app.zen.browser.ui.theme.ZenTheme
+
+/*
+ * The tab strip, as in Firefox for Android on tablets: a row of tabs across the top of the screen with the
+ * selected one raised, a close button on each and New tab at the end. It sits above the address bar on wide
+ * screens; the tab counter and the full tab manager stay. Tabs in a group carry a line in the group's colour.
+ */
+
+/** Screens this wide (smallest width, in dp) are tablets and get the tab strip, as Firefox does. */
+const val TAB_STRIP_MIN_WIDTH_DP = 600
+
+fun showsTabStrip(smallestWidthDp: Int): Boolean = smallestWidthDp >= TAB_STRIP_MIN_WIDTH_DP
+
+private const val TAB_MIN_WIDTH_DP = 140
+private const val TAB_MAX_WIDTH_DP = 240
+
+/** Tabs share the strip evenly between a narrow and a wide limit; past the narrow one the strip scrolls. */
+fun stripTabWidthDp(stripWidthDp: Int, tabCount: Int): Int {
+    if (tabCount <= 0) return TAB_MAX_WIDTH_DP
+    return (stripWidthDp / tabCount).coerceIn(TAB_MIN_WIDTH_DP, TAB_MAX_WIDTH_DP)
+}
+
+private val STRIP_HEIGHT = 48.dp
+private val TAB_HEIGHT = 40.dp
+
+@Composable
+fun TabStrip(
+    tabs: List<Tab>,
+    groups: List<TabFolder>,
+    currentTabId: String?,
+    onSelectTab: (String) -> Unit,
+    onCloseTab: (String) -> Unit,
+    onNewTab: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val groupsById = remember(groups) { groups.associateBy { it.id } }
+    val state = rememberLazyListState()
+    val motion = ZenTheme.motion
+    // Keep the selected tab in view, as Firefox does when a tab is opened or picked elsewhere.
+    LaunchedEffect(currentTabId, tabs.size) {
+        val index = tabs.indexOfFirst { it.id == currentTabId }
+        if (index >= 0) {
+            val visible = state.layoutInfo.visibleItemsInfo
+            if (visible.none { it.index == index && it.offset >= 0 && it.offset + it.size <= state.layoutInfo.viewportEndOffset }) {
+                state.animateScrollToItem(index)
+            }
+        }
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(STRIP_HEIGHT)
+            .background(colors.surfaceContainer)
+            .padding(start = ZenSpacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+            val tabWidth = stripTabWidthDp(maxWidth.value.toInt(), tabs.size).dp
+            LazyRow(
+                state = state,
+                horizontalArrangement = Arrangement.spacedBy(ZenSpacing.xs),
+                contentPadding = PaddingValues(vertical = ZenSpacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxHeight(),
+            ) {
+                items(tabs, key = { it.id }) { tab ->
+                    StripTab(
+                        tab = tab,
+                        group = tab.parentId?.let(groupsById::get),
+                        selected = tab.id == currentTabId,
+                        width = tabWidth,
+                        onSelect = { onSelectTab(tab.id) },
+                        onClose = { onCloseTab(tab.id) },
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = motion.standard(),
+                            placementSpec = motion.standard(),
+                            fadeOutSpec = motion.exit(),
+                        ),
+                    )
+                }
+            }
+        }
+        IconButton(onClick = onNewTab) {
+            Icon(Icons.Default.Add, contentDescription = "New tab")
+        }
+    }
+}
+
+@Composable
+private fun StripTab(
+    tab: Tab,
+    group: TabFolder?,
+    selected: Boolean,
+    width: Dp,
+    onSelect: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(ZenRadius.s)
+    val title = tab.title.ifBlank { "New tab" }
+    Box(
+        modifier
+            .width(width)
+            .height(TAB_HEIGHT)
+            .clip(shape)
+            .background(if (selected) colors.surfaceContainerHighest else colors.surfaceContainer)
+            .clickable(role = Role.Tab, onClick = onSelect)
+            .semantics(mergeDescendants = true) {
+                this.selected = selected
+                group?.let { stateDescription = "In group ${it.title}" }
+            },
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().fillMaxHeight().padding(start = ZenSpacing.s),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TabAvatar(tab, selected = false, modifier = Modifier.size(ZenSize.iconSmall + 4.dp))
+            Spacer(Modifier.width(ZenSpacing.s))
+            Text(
+                title,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = "Close $title",
+                    modifier = Modifier.size(ZenSize.iconSmall),
+                    tint = colors.onSurfaceVariant,
+                )
+            }
+        }
+        group?.let {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = ZenSpacing.s)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
+                    .background(GroupColor.fromStored(it.color).fill),
+            )
+        }
+    }
+}
