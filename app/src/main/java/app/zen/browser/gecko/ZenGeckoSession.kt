@@ -44,10 +44,13 @@ class ZenGeckoSession(
     tabId: String,
     isIncognito: Boolean = false,
     userAgent: String? = null,
+    historyRecorder: HistoryRecorder? = null,
 ) {
 
     private val tag = "ZenGeckoSession[${tabId.take(8)}]"
     private val appContext = context.applicationContext
+    // Drop the sink as well as omitting the delegate: private title callbacks cannot persist anything.
+    private val historyRecorder = historyRecorder.takeUnless { isIncognito }
 
     val session = GeckoSession(
         GeckoSessionSettings.Builder()
@@ -66,6 +69,11 @@ class ZenGeckoSession(
     var downloadListener: DownloadListener? = null
 
     private var currentUrl: String? = null
+    /** Raw document URL, unlike currentUrl which deliberately retains the failed URL on error pages. */
+    private var contentUrl: String? = null
+    private var historyTitle: String? = null
+    /** Last URL Gecko reported as a top-level visit (or recorded by the fallback) in this tab. */
+    private var lastReportedTopLevelUrl: String? = null
     private var currentTitle: String? = null
     private var failedUrl: String? = null
     private var loadAttemptFailed = false
@@ -89,12 +97,36 @@ class ZenGeckoSession(
         private set
 
     init {
+        if (!isIncognito) {
+            session.historyDelegate = object : GeckoSession.HistoryDelegate {
+                override fun onVisited(
+                    session: GeckoSession,
+                    url: String,
+                    lastVisitedURL: String?,
+                    flags: Int,
+                ): GeckoResult<Boolean> {
+                    val recorder = this@ZenGeckoSession.historyRecorder
+                    if (flags and GeckoSession.HistoryDelegate.VISIT_TOP_LEVEL != 0) lastReportedTopLevelUrl = url
+                    if (recorder == null || !shouldRecordVisit(url, flags)) return GeckoResult.fromValue(false)
+                    recorder.onVisit(url)
+                    // Gecko can deliver the title before the visit; fill it after the row is created too.
+                    if (contentUrl == url && !loadAttemptFailed) {
+                        historyTitle?.let { recorder.onTitle(url, it) }
+                    }
+                    return GeckoResult.fromValue(true)
+                }
+
+                override fun getVisited(session: GeckoSession, urls: Array<out String>): GeckoResult<BooleanArray>? = null
+            }
+        }
+
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
                 Log.d(tag, "onPageStart url=${url.take(80)}")
                 // Showing our own error page is not a new navigation; keep the failed state.
                 if (!url.startsWith(ERROR_PAGE_PREFIX)) {
                     loadAttemptFailed = false
+                    historyTitle = null
                     trackersBlocked = 0
                     navigationListener?.onTrackersBlocked(0)
                 }
@@ -104,6 +136,13 @@ class ZenGeckoSession(
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 Log.d(tag, "onPageStop success=$success failed=$loadAttemptFailed")
                 if (!loadAttemptFailed) navigationListener?.onLoadFailed(false)
+                val url = contentUrl
+                val recorder = historyRecorder
+                if (recorder != null && needsFallbackVisit(url, success && !loadAttemptFailed, lastReportedTopLevelUrl)) {
+                    recorder.onVisit(url!!)
+                    historyTitle?.let { recorder.onTitle(url, it) }
+                    lastReportedTopLevelUrl = url
+                }
                 navigationListener?.onPageStop(success)
             }
 
@@ -135,6 +174,8 @@ class ZenGeckoSession(
                 }
                 // Our error page is a data: URI; keep reporting the URL that failed so the address bar stays meaningful.
                 val isErrorPage = url != null && url.startsWith(ERROR_PAGE_PREFIX)
+                if (contentUrl != url) historyTitle = null
+                contentUrl = url
                 val shown = if (isErrorPage) failedUrl ?: url else url
                 currentUrl = shown
                 shown?.let { navigationListener?.onLocationChange(it) }
@@ -186,7 +227,13 @@ class ZenGeckoSession(
         session.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onTitleChange(session: GeckoSession, title: String?) {
                 currentTitle = title
+                historyTitle = title
                 title?.let { navigationListener?.onTitleChange(it) }
+                val url = contentUrl
+                if (title != null && url != null && !loadAttemptFailed &&
+                    shouldRecordVisit(url, GeckoSession.HistoryDelegate.VISIT_TOP_LEVEL)) {
+                    historyRecorder?.onTitle(url, title)
+                }
             }
 
             override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {

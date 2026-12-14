@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import app.zen.browser.db.ZenDatabase
 import app.zen.browser.gecko.ExternalLink
+import app.zen.browser.gecko.HistoryRecorder
 import app.zen.browser.gecko.LinkTarget
 import app.zen.browser.gecko.SiteSecurity
 import app.zen.browser.gecko.TrackingProtection
@@ -25,6 +26,7 @@ import app.zen.browser.service.Downloads
 import app.zen.browser.service.resolveDownloadName
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -40,6 +42,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.WebResponse
 import javax.inject.Inject
@@ -92,6 +97,27 @@ class MainViewModel @Inject constructor(
     private val tabDao = db.tabDao()
     private val workspaceDao = db.workspaceDao()
     private val folderDao = db.folderDao()
+    private val historyDao = db.historyDao()
+    // Acquire on Main in callback order, then write on IO so a title cannot overtake its visit insert.
+    private val historyWrites = Mutex()
+    private val historyRecorder = object : HistoryRecorder {
+        override fun onVisit(url: String) {
+            val visitedAt = System.currentTimeMillis()
+            viewModelScope.launch {
+                historyWrites.withLock {
+                    withContext(Dispatchers.IO) { historyDao.recordVisit(url, visitedAt) }
+                }
+            }
+        }
+
+        override fun onTitle(url: String, title: String) {
+            viewModelScope.launch {
+                historyWrites.withLock {
+                    withContext(Dispatchers.IO) { historyDao.updateTitle(url, title) }
+                }
+            }
+        }
+    }
 
     /** All open tabs, in tab manager order. Room is the source of truth. */
     val tabs: StateFlow<List<Tab>> = tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID)
@@ -448,6 +474,7 @@ class MainViewModel @Inject constructor(
             tabId = tab.id,
             isIncognito = tab.isIncognito,
             userAgent = tab.userAgent,
+            historyRecorder = historyRecorder.takeUnless { tab.isIncognito },
         )
         session.navigationListener = listenerFor(tab.id)
         session.contentListener = object : ZenGeckoSession.ContentListener {
