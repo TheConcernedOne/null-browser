@@ -87,7 +87,8 @@ data class EngineConfig(
         .build()
 
     /** Start-up settings; the same values are re-applied live by [applyTo]. */
-    fun runtimeSettings(): GeckoRuntimeSettings = GeckoRuntimeSettings.Builder()
+    fun runtimeSettings(configFilePath: String? = null): GeckoRuntimeSettings = GeckoRuntimeSettings.Builder()
+        .apply { if (configFilePath != null) configFilePath(configFilePath) }
         .contentBlocking(contentBlocking())
         .preferredColorScheme(colorScheme)
         .allowInsecureConnections(insecureConnections)
