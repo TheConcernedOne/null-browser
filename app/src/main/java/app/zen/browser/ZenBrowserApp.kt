@@ -7,6 +7,7 @@ import app.zen.browser.prefs.PreferencesRepositoryImpl
 import dagger.hilt.android.HiltAndroidApp
 import app.zen.browser.gecko.EngineConfig
 import app.zen.browser.gecko.EngineSettings
+import app.zen.browser.gecko.GeckoPrefs
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.runBlocking
 import org.mozilla.geckoview.GeckoRuntime
@@ -28,7 +29,8 @@ class ZenBrowserApp : Application(), Configuration.Provider {
         // Privacy settings must be in force before the first page loads, so read them once up front
         // (a small local DataStore file) instead of waiting for an observer.
         val config = runBlocking { EngineConfig.load(preferencesRepository) }
-        GeckoRuntime.create(this, config.runtimeSettings()).also { runtime ->
+        val geckoConfig = GeckoPrefs.writeConfig(noBackupFilesDir)
+        GeckoRuntime.create(this, config.runtimeSettings(geckoConfig)).also { runtime ->
             EngineSettings.observe(runtime, preferencesRepository, MainScope())
         }
     }
