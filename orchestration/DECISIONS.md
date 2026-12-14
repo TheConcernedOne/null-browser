@@ -55,3 +55,5 @@
   - Site permissions: all requests are declined, stated plainly in Settings. Prompting is a later milestone.
   - Removed split view, glance, folders UI and the stub Settings entry points (mods, extensions, sync, import). Their activities and DAOs stay in the tree, unreachable, for a later decision.
   - Removed unused CAMERA, RECORD_AUDIO and storage permissions and the `mailto:`/`zen:` intent filters (no code handled them).
+
+- **2026-12-13 — Git workflow and tabs direction (user).** Work goes in batches, each on its own local branch with short Conventional Commit titles, merged into master with `--no-ff` (no remote, so the PR is a brief, non-technical summary in chat). The sidebar/drawer is replaced by a Firefox-style tab tray (grid default, list in settings), workspaces become Firefox-style tab groups (existing workspaces converted, no data loss), and tablets get a tab strip above the address bar.

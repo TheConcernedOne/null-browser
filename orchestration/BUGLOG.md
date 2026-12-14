@@ -110,3 +110,31 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-13. New `prefs/PrefKeys.kt` lists only consumed keys; `gecko/EngineSettings.kt` applies privacy/accessibility prefs to the runtime at start-up and live; Settings rebuilt with nine sections that each change real behaviour (Site permissions states plainly that requests are declined). Unused permissions and the mailto/zen intent filters removed.
 - tried and failed: n/a
 - tags: settings, privacy, manifest, honesty
+
+## BUG-010: Background tab shows "This tab stopped working" after Android reclaims its process
+- first seen / last seen: 2026-12-13 / 2026-12-13   (occurrences: every tab left in the background for ~15-20 s on the Xiaomi)
+- symptom: switching back to a tab showed the crash page although nothing crashed.
+- where: `gecko/ZenGeckoSession.kt` `onKill` called `markCrashed()`.
+- root cause (confirmed by logcat 12:16-12:17): MIUI kills idle Gecko content processes (`GeckoChildProcessServices$tab4 ... IDLE priority`), GeckoView reports `onKill`, which was treated like `onCrash`.
+- fix: 2026-12-13, commit e1e861c. `onKill` restores at once if the tab is on screen, otherwise on its next `setVisible(true)`; only `onCrash` shows the crash page. Verified on device 12:31-12:32: `onKill ... visible=false`, switch back restored Wikipedia in ~3 s with no error page.
+- tried and failed: n/a
+- tags: geckoview, process-kill, miui
+- follow-up fixed: the address bar briefly emptying during restore (Gecko reports `about:blank` first); `onLocationChange` ignores it while restoring (commit "fix: keep the address while a tab restores").
+
+## BUG-011: Undo after swiping a tab closed did nothing in the tab manager
+- first seen / last seen: 2026-12-13 / 2026-12-13   (3/3 trials on the Xiaomi with 2+ tabs open)
+- symptom: swipe a card away, tap Undo: the tab stayed closed. Worked when the closed tab was the only one.
+- where: `ui/main/TabTray.kt` `TrayItem`, `rememberSwipeToDismissBoxState()`.
+- root cause (confirmed by logcat + retest): Undo did restore the tab (a new session loaded its page), but the lazy grid keeps `rememberSaveable` state per item key; the restored tab has the same id, came back in the "dismissed" swipe state and closed itself again. With no other tabs the grid left composition and its saved state went with it, which is why the single-tab case worked.
+- fix: 2026-12-13. Swipe state built with plain `remember(tab.id) { SwipeToDismissBoxState(Settled, ...) }`. Verified on device: 3/3 Undo trials with 2 tabs keep "2 tabs".
+- tried and failed: n/a. Note: two Close-all/Undo failures during testing were caused by running `uiautomator dump` between closing and tapping Undo; without the dump Undo restored both tabs.
+- tags: compose, lazy-grid, swipe, undo
+
+## BUG-012: Tab manager picture went blank after Undo
+- first seen / last seen: 2026-12-13 / 2026-12-13
+- symptom: a tab brought back by Undo showed an empty dark picture in the grid.
+- where: `MainViewModel.captureThumbnail`, triggered from `onPageStop`.
+- root cause (inference from logcat: restored sessions load `about:blank` and stop before their real page): the 600 ms post-load capture pictured `about:blank` and replaced the saved picture.
+- fix: 2026-12-13. `captureThumbnail` skips when the session URL is empty or `about:blank`.
+- tried and failed: n/a
+- tags: thumbnails, geckoview, restore
