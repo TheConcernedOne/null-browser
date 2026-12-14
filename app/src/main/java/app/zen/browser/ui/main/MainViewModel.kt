@@ -20,6 +20,9 @@ import app.zen.browser.model.TabFolder
 import app.zen.browser.model.Workspace
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
+import app.zen.browser.service.DownloadOffer
+import app.zen.browser.service.Downloads
+import app.zen.browser.service.resolveDownloadName
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -32,13 +35,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.WebResponse
-import java.io.IOException
 import javax.inject.Inject
 
 /** Per-tab state that only matters while the app runs (never persisted). */
@@ -115,6 +118,10 @@ class MainViewModel @Inject constructor(
 
     private val _events = MutableSharedFlow<BrowserEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<BrowserEvent> = _events
+
+    /** A download Gecko handed over, waiting for the user's Download/Cancel (DECISIONS 2026-12-14: ask first). */
+    private val _downloadOffer = MutableStateFlow<DownloadOffer?>(null)
+    val downloadOffer: StateFlow<DownloadOffer?> = _downloadOffer.asStateFlow()
 
     val searchEngine: StateFlow<String> = prefState(PrefKeys.SEARCH_ENGINE, "duckduckgo")
     val searchCustomTemplate: StateFlow<String> = prefState(PrefKeys.SEARCH_CUSTOM_TEMPLATE, "")
@@ -456,13 +463,7 @@ class MainViewModel @Inject constructor(
             }
         }
         session.downloadListener = object : ZenGeckoSession.DownloadListener {
-            override fun onDownloadRequest(request: WebResponse) {
-                try {
-                    request.body?.close()
-                } catch (_: IOException) {
-                }
-                _events.tryEmit(BrowserEvent.Message("Downloads aren't supported yet"))
-            }
+            override fun onDownloadRequest(request: WebResponse) = offerDownload(request)
         }
         sessions[tab.id] = session
         val saved = savedStates.remove(tab.id)
@@ -561,8 +562,39 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    // ---------------------------------------------------------------------------------------------------------
+    // Downloads
+    // ---------------------------------------------------------------------------------------------------------
+
+    private fun offerDownload(response: WebResponse) {
+        val body = response.body
+        if (body == null) {
+            _events.tryEmit(BrowserEvent.Message("Download failed"))
+            return
+        }
+        val headers = response.headers
+        fun header(name: String) = headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+        val name = resolveDownloadName(response.uri, header("Content-Disposition"), header("Content-Type"), Downloads.mimeLookup)
+        val size = header("Content-Length")?.trim()?.toLongOrNull()?.takeIf { it >= 0 }
+        val offer = DownloadOffer(Downloads.newId(), name.fileName, name.mimeType, size, body)
+        // A newer download replaces an unanswered prompt; the old response is dropped.
+        _downloadOffer.getAndUpdate { offer }?.discard()
+    }
+
+    /** The user tapped Download: stream the response to the Downloads folder. */
+    fun confirmDownload() {
+        val offer = _downloadOffer.getAndUpdate { null } ?: return
+        Downloads.start(getApplication(), offer)
+        _events.tryEmit(BrowserEvent.Message("Downloading ${offer.fileName}…"))
+    }
+
+    fun cancelDownload() {
+        _downloadOffer.getAndUpdate { null }?.discard()
+    }
+
     override fun onCleared() {
         super.onCleared()
+        cancelDownload()
         sessions.values.forEach { it.destroy() }
         sessions.clear()
     }

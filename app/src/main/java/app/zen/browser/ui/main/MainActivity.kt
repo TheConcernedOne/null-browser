@@ -10,7 +10,15 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedVisibility
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import app.zen.browser.service.DownloadResult
+import app.zen.browser.service.Downloads
+import app.zen.browser.service.formatFileSize
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -128,6 +136,8 @@ fun BrowserScreen(viewModel: MainViewModel) {
     var addressFocused by remember { mutableStateOf(false) }
     var siteInfoOpen by remember { mutableStateOf(false) }
     var external by remember { mutableStateOf<BrowserEvent.OpenExternal?>(null) }
+    val downloadOffer by viewModel.downloadOffer.collectAsStateWithLifecycle()
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     fun message(text: String) {
         scope.launch {
@@ -185,6 +195,27 @@ fun BrowserScreen(viewModel: MainViewModel) {
                     if (result == SnackbarResult.ActionPerformed) viewModel.restoreClosedTab()
                 }
                 BrowserEvent.FocusAddress -> runCatching { addressFocus.requestFocus() }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        Downloads.results.collect { result ->
+            snackbar.currentSnackbarData?.dismiss()
+            when (result) {
+                is DownloadResult.Saved -> scope.launch {
+                    val action = snackbar.showSnackbar(
+                        "Saved to Downloads: ${result.fileName}", actionLabel = "Open", duration = SnackbarDuration.Long,
+                    )
+                    if (action == SnackbarResult.ActionPerformed) {
+                        try {
+                            context.startActivity(Downloads.openIntent(result.uri, result.mimeType))
+                        } catch (_: ActivityNotFoundException) {
+                            message("No app on this device can open this file")
+                        }
+                    }
+                }
+                is DownloadResult.Failed -> message("Download failed: ${result.fileName}")
             }
         }
     }
@@ -349,6 +380,28 @@ fun BrowserScreen(viewModel: MainViewModel) {
         } else {
             LaunchedEffect(Unit) { siteInfoOpen = false }
         }
+    }
+
+    downloadOffer?.let { offer ->
+        AlertDialog(
+            onDismissRequest = viewModel::cancelDownload,
+            title = { Text("Download file?") },
+            text = { Text(offer.size?.let { "${offer.fileName} (${formatFileSize(it)})" } ?: offer.fileName) },
+            confirmButton = {
+                TextButton(onClick = {
+                    // Android 13+: ask for notifications the first time, for progress and "tap to open".
+                    // Refused or not, the file is saved; the snackbar offers Open.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    viewModel.confirmDownload()
+                }) { Text("Download") }
+            },
+            dismissButton = { TextButton(onClick = viewModel::cancelDownload) { Text("Cancel") } },
+        )
     }
 
     external?.let { event ->
