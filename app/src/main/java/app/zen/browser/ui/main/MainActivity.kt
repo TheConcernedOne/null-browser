@@ -68,6 +68,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.zen.browser.ui.settings.SettingsActivity
+import app.zen.browser.ui.history.HistoryActivity
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -138,6 +139,11 @@ fun BrowserScreen(viewModel: MainViewModel) {
     var external by remember { mutableStateOf<BrowserEvent.OpenExternal?>(null) }
     val downloadOffer by viewModel.downloadOffer.collectAsStateWithLifecycle()
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val historyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            result.data?.getStringExtra(HistoryActivity.EXTRA_URL)?.let(viewModel::loadUrl)
+        }
+    }
 
     fun message(text: String) {
         scope.launch {
@@ -264,6 +270,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
             trayOpen = true
         },
         onNewTab = { viewModel.createNewTab() },
+        onHistory = { historyLauncher.launch(Intent(context, HistoryActivity::class.java)) },
         onSiteInfo = { siteInfoOpen = true },
         onShare = { viewModel.currentUrl()?.let { share(it, currentTab?.title) } },
         onCopyLink = { viewModel.currentUrl()?.let(::copyLink) },

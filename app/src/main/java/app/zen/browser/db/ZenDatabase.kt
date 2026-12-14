@@ -9,6 +9,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.zen.browser.model.Boost
 import app.zen.browser.model.Extension
+import app.zen.browser.model.HistoryEntry
 import app.zen.browser.model.LiveFolderSource
 import app.zen.browser.model.Mod
 import app.zen.browser.model.SpaceRoutingRule
@@ -32,8 +33,9 @@ import kotlinx.serialization.json.Json
         SpaceRoutingRule::class,
         LiveFolderSource::class,
         Extension::class,
+        HistoryEntry::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -46,6 +48,7 @@ abstract class ZenDatabase : RoomDatabase() {
     abstract fun spaceRoutingDao(): SpaceRoutingDao
     abstract fun liveFolderDao(): LiveFolderDao
     abstract fun extensionDao(): ExtensionDao
+    abstract fun historyDao(): HistoryDao
 
     companion object {
         @Volatile private var INSTANCE: ZenDatabase? = null
@@ -65,9 +68,13 @@ abstract class ZenDatabase : RoomDatabase() {
             }
         }
 
-        private val MIGRATION_1_2 = object : Migration(1, 2) {
+        internal val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(database: SupportSQLiteDatabase) {
-                // Future migrations go here
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `history` (`url` TEXT NOT NULL, `title` TEXT, " +
+                        "`lastVisitedAt` INTEGER NOT NULL, `visitCount` INTEGER NOT NULL, PRIMARY KEY(`url`))"
+                )
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_history_lastVisitedAt` ON `history` (`lastVisitedAt`)")
             }
         }
     }

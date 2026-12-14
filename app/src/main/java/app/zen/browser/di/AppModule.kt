@@ -12,6 +12,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 import app.zen.browser.db.ZenDatabase
+import app.zen.browser.db.HistoryDao
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.prefs.PreferencesRepositoryImpl
 
@@ -24,6 +25,10 @@ object AppModule {
     fun provideZenDatabase(@ApplicationContext context: Context): ZenDatabase {
         return ZenDatabase.getInstance(context)
     }
+
+    @Provides
+    @Singleton
+    fun provideHistoryDao(database: ZenDatabase): HistoryDao = database.historyDao()
 
     @Provides
     @Singleton

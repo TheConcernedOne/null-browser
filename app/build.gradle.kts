@@ -79,6 +79,10 @@ android {
         getByName("main") {
             manifest.srcFile("src/main/AndroidManifest.xml")
         }
+        // Room schema JSON for MigrationTestHelper: Robolectric only sees the tested variant's assets (debug only).
+        getByName("debug") {
+            assets.srcDirs(files("$projectDir/schemas"))
+        }
     }
 }
 

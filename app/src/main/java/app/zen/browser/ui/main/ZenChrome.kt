@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
@@ -108,6 +109,7 @@ class ToolbarActions(
     val onStop: () -> Unit,
     val onShowTabs: () -> Unit,
     val onNewTab: () -> Unit,
+    val onHistory: () -> Unit,
     val onSiteInfo: () -> Unit,
     val onShare: () -> Unit,
     val onCopyLink: () -> Unit,
@@ -411,6 +413,11 @@ private fun ToolbarMenu(hasPage: Boolean, hasSession: Boolean, runtime: TabRunti
                 text = { Text("New tab") },
                 leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
                 onClick = { run(actions.onNewTab) },
+            )
+            DropdownMenuItem(
+                text = { Text("History") },
+                leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
+                onClick = { run(actions.onHistory) },
             )
             if (hasPage) {
                 DropdownMenuItem(
