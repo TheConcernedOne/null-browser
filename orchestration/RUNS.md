@@ -9,3 +9,4 @@
 | 20261212-182240 | back-navigation | workspace-write | `01a269c6-c0b9-7512-9657-e296f2e89459` | exit 0 | done | CHANGED | 428061 in / 6629 out | orchestration\runs\20261212-182240-back-navigation |
 | 20261212-203757 | address-bar | workspace-write | `01a26a42-9a7e-7d02-bcba-51501be69c5a` | exit 0 | done | CHANGED | 764238 in / 11837 out | orchestration\runs\20261212-203757-address-bar |
 | 20261214-190819 | history | workspace-write | `01a2743d-3e7f-7023-8b24-3726a6c0df07` | exit 0 | done | CHANGED | 1131730 in / 18807 out | orchestration\runs\20261214-190819-history |
+| 20261214-210222 | private-tabs | workspace-write | `01a274a5-aad9-7221-b76d-ca1f6e2da2a0` | exit 0 | done | CHANGED | 1901149 in / 29674 out | orchestration\runs\20261214-210222-private-tabs |
