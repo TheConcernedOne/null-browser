@@ -128,6 +128,16 @@
             </intent-filter>
         </receiver>
 
+        <!-- adb-only database export (only holders of DUMP: the adb shell and the system). -->
+        <receiver
+            android:name=".backup.DbBackupReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="app.zen.browser.action.EXPORT_DB" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name=".provider.ZenFileProvider"
             android:authorities="${applicationId}.fileprovider"

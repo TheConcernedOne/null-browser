@@ -1,6 +1,10 @@
 package app.zen.browser
 
+import android.app.ActivityManager
 import android.app.Application
+import android.os.Build
+import android.os.Process
+import app.zen.browser.backup.DbBackup
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import app.zen.browser.prefs.PreferencesRepositoryImpl
@@ -36,8 +40,20 @@ class ZenBrowserApp : Application(), Configuration.Provider {
     }
 
     override fun onCreate() {
+        // Before Hilt injection and before anything can open Room; Gecko's child processes skip it.
+        if (isMainProcess()) DbBackup.restorePendingOnStart(this)
         super.onCreate()
         INSTANCE = this
+    }
+
+    private fun isMainProcess(): Boolean {
+        val name = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            getProcessName()
+        } else {
+            val pid = Process.myPid()
+            getSystemService(ActivityManager::class.java)?.runningAppProcesses?.firstOrNull { it.pid == pid }?.processName
+        }
+        return name == packageName
     }
 
     companion object {
