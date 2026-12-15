@@ -2,6 +2,7 @@
 
 package app.zen.browser.ui.settings
 
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -42,6 +43,8 @@ import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -59,11 +62,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -92,7 +95,6 @@ import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTheme
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @AndroidEntryPoint
@@ -102,6 +104,7 @@ class SettingsActivity : ComponentActivity() {
         /** Opens straight into one section, e.g. [SECTION_TABS] from the tab manager. */
         const val EXTRA_SECTION = "section"
         const val SECTION_TABS = "TABS"
+        const val EXTRA_CLOSE_ALL_TABS = "close_all_normal_tabs"
     }
 
     private val viewModel: SettingsViewModel by viewModels()
@@ -114,6 +117,10 @@ class SettingsActivity : ComponentActivity() {
                     viewModel = viewModel,
                     onClose = ::finish,
                     initialSection = intent.getStringExtra(EXTRA_SECTION),
+                    onDeleteOpenTabs = {
+                        setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_CLOSE_ALL_TABS, true))
+                        finish()
+                    },
                 )
             }
         }
@@ -127,20 +134,41 @@ private enum class Section(val title: String, val summary: String, val icon: Ima
     APPEARANCE("Appearance", "Theme, colours, toolbar position", Icons.Outlined.Palette),
     PRIVACY("Privacy and security", "Tracking protection, cookies, HTTPS-Only", Icons.Outlined.Security),
     PERMISSIONS("Site permissions", "Location, camera, microphone, notifications", Icons.Outlined.VerifiedUser),
-    DATA("Browsing data", "Delete cookies, site data and cache", Icons.Outlined.DeleteSweep),
+    DATA("Browsing data", "Delete tabs, history and site data", Icons.Outlined.DeleteSweep),
     ACCESSIBILITY("Accessibility", "Text size, zoom, motion", Icons.Outlined.Accessibility),
     ADVANCED("Advanced", "Remote debugging", Icons.Outlined.Code),
     ABOUT("About Zen", "Version and engine", Icons.Outlined.Info),
 }
 
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit, initialSection: String? = null) {
+fun SettingsScreen(
+    viewModel: SettingsViewModel,
+    onClose: () -> Unit,
+    initialSection: String? = null,
+    onDeleteOpenTabs: () -> Unit,
+) {
     // Opened into a section from elsewhere (the tab manager's "Tab settings"): Back leaves Settings directly.
     val deepLinked = remember { Section.entries.firstOrNull { it.name == initialSection } }
     var section by rememberSaveable { mutableStateOf(deepLinked) }
     val snackbar = remember { SnackbarHostState() }
+    val deleting by viewModel.deleting.collectAsStateWithLifecycle()
+    val clearResult by viewModel.clearResult.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-    BackHandler(enabled = section != null && deepLinked == null) { section = null }
+    BackHandler(enabled = deleting || (section != null && deepLinked == null)) {
+        if (!deleting) section = null
+    }
+    LaunchedEffect(clearResult) {
+        clearResult?.let { result ->
+            if (result.closeTabs && result.failed.isEmpty()) {
+                viewModel.consumeClearResult()
+                onDeleteOpenTabs()
+            } else {
+                snackbar.currentSnackbarData?.dismiss()
+                snackbar.showSnackbar(result.message)
+                viewModel.consumeClearResult()
+            }
+        }
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -148,7 +176,10 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit, initialSec
             TopAppBar(
                 title = { Text(section?.title ?: "Settings") },
                 navigationIcon = {
-                    IconButton(onClick = { if (section != null && deepLinked == null) section = null else onClose() }) {
+                    IconButton(
+                        onClick = { if (section != null && deepLinked == null) section = null else onClose() },
+                        enabled = !deleting,
+                    ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -177,7 +208,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit, initialSec
                         Section.APPEARANCE -> AppearanceSettings(viewModel)
                         Section.PRIVACY -> PrivacySettings(viewModel)
                         Section.PERMISSIONS -> PermissionsSettings()
-                        Section.DATA -> DataSettings(viewModel, snackbar)
+                        Section.DATA -> DataSettings(viewModel)
                         Section.ACCESSIBILITY -> AccessibilitySettings(viewModel)
                         Section.ADVANCED -> AdvancedSettings(viewModel)
                         Section.ABOUT -> AboutSettings()
@@ -327,32 +358,67 @@ private fun PermissionsSettings() {
 }
 
 @Composable
-private fun DataSettings(viewModel: SettingsViewModel, snackbar: SnackbarHostState) {
-    val scope = rememberCoroutineScope()
-    var confirm by remember { mutableStateOf<SettingsViewModel.ClearTarget?>(null) }
-    NavRow(null, "Delete cookies and site data", "Signs you out of websites and removes data they stored on this device") {
-        confirm = SettingsViewModel.ClearTarget.SITE_DATA
+private fun DataSettings(viewModel: SettingsViewModel) {
+    val tabCount by viewModel.normalTabCount.collectAsStateWithLifecycle()
+    val historyCount by viewModel.historyCount.collectAsStateWithLifecycle()
+    val deleting by viewModel.deleting.collectAsStateWithLifecycle()
+    var selected by remember {
+        mutableStateOf(setOf(
+            SettingsViewModel.ClearTarget.HISTORY,
+            SettingsViewModel.ClearTarget.SITE_DATA,
+            SettingsViewModel.ClearTarget.CACHE,
+        ))
     }
-    NavRow(null, "Delete cached images and files", "Frees space. Pages may load more slowly the next time you visit") {
-        confirm = SettingsViewModel.ClearTarget.CACHE
+    var confirm by remember { mutableStateOf(false) }
+    SettingsViewModel.ClearTarget.entries.forEach { target ->
+        val summary = when (target) {
+            SettingsViewModel.ClearTarget.OPEN_TABS -> if (tabCount == 1) "1 tab" else "$tabCount tabs"
+            SettingsViewModel.ClearTarget.HISTORY -> if (historyCount == 1) "1 address" else "$historyCount addresses"
+            SettingsViewModel.ClearTarget.SITE_DATA -> "You'll be signed out of most sites"
+            SettingsViewModel.ClearTarget.CACHE -> "Frees up storage space"
+            SettingsViewModel.ClearTarget.PERMISSIONS -> null
+        }
+        Row(
+            Modifier.fillMaxWidth().toggleable(
+                value = target in selected,
+                enabled = !deleting,
+                role = Role.Checkbox,
+                onValueChange = { checked -> selected = if (checked) selected + target else selected - target },
+            ).padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ZenSpacing.m),
+        ) {
+            Checkbox(checked = target in selected, onCheckedChange = null, enabled = !deleting)
+            Column(Modifier.weight(1f)) {
+                Text(target.title, style = MaterialTheme.typography.bodyLarge)
+                summary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        }
     }
-    Note("Open tabs and their back and forward history are kept. Close tabs to remove them.")
+    Button(
+        onClick = { confirm = true },
+        enabled = selected.isNotEmpty() && !deleting,
+        modifier = Modifier.padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.m).fillMaxWidth(),
+    ) { Text("Delete browsing data") }
 
-    confirm?.let { target ->
-        val what = if (target == SettingsViewModel.ClearTarget.SITE_DATA) "cookies and site data" else "cached images and files"
+    if (confirm) {
         AlertDialog(
-            onDismissRequest = { confirm = null },
-            title = { Text("Delete $what?") },
-            text = { Text("This applies to all websites and can't be undone.") },
+            onDismissRequest = { confirm = false },
+            title = { Text("Delete browsing data?") },
+            text = {
+                Text(
+                    "Delete the following for all sites?\n\n" +
+                        SettingsViewModel.ClearTarget.entries.filter { it in selected }.joinToString("\n") { it.title } +
+                        "\n\nThis can't be undone."
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    confirm = null
-                    viewModel.clearData(target) { ok ->
-                        scope.launch { snackbar.showSnackbar(if (ok) "Deleted $what" else "Couldn't delete $what. Try again.") }
-                    }
+                    confirm = false
+                    viewModel.clearData(selected)
                 }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
         )
     }
 }

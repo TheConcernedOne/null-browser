@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -22,6 +24,9 @@ import java.io.File
  */
 class ThumbnailStore(context: Context) {
     private val dir = File(context.cacheDir, "thumbnails")
+    private val operations = Mutex()
+    // A capture already in flight must never recreate a permanently deleted tab's picture.
+    private val deleted = mutableSetOf<String>()
     private val memory = object : LruCache<String, ImageBitmap>(MEMORY_BYTES) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }
@@ -31,31 +36,41 @@ class ThumbnailStore(context: Context) {
     val versions: StateFlow<Map<String, Long>> = _versions.asStateFlow()
 
     suspend fun save(tabId: String, page: Bitmap) = withContext(Dispatchers.IO) {
-        val scaled = scaleToWidth(page, WIDTH_PX)
-        memory.put(tabId, scaled.asImageBitmap())
-        runCatching {
-            dir.mkdirs()
-            val tmp = File(dir, "$tabId.tmp")
-            tmp.outputStream().use { scaled.compress(Bitmap.CompressFormat.WEBP_LOSSY, QUALITY, it) }
-            tmp.renameTo(fileFor(tabId))
+        operations.withLock {
+            if (tabId in deleted) return@withLock
+            val scaled = scaleToWidth(page, WIDTH_PX)
+            memory.put(tabId, scaled.asImageBitmap())
+            runCatching {
+                dir.mkdirs()
+                val tmp = File(dir, "$tabId.tmp")
+                tmp.outputStream().use { scaled.compress(Bitmap.CompressFormat.WEBP_LOSSY, QUALITY, it) }
+                tmp.renameTo(fileFor(tabId))
+            }
+            _versions.update { it + (tabId to System.nanoTime()) }
         }
-        _versions.update { it + (tabId to System.nanoTime()) }
     }
 
-    suspend fun load(tabId: String): ImageBitmap? {
-        memory.get(tabId)?.let { return it }
-        return withContext(Dispatchers.IO) {
+    suspend fun load(tabId: String): ImageBitmap? = withContext(Dispatchers.IO) {
+        operations.withLock {
+            if (tabId in deleted) return@withLock null
+            memory.get(tabId)?.let { return@withLock it }
             val file = fileFor(tabId)
-            if (!file.exists()) return@withContext null
+            if (!file.exists()) return@withLock null
             runCatching { BitmapFactory.decodeFile(file.path)?.asImageBitmap() }.getOrNull()
                 ?.also { memory.put(tabId, it) }
         }
     }
 
-    suspend fun delete(tabId: String) = withContext(Dispatchers.IO) {
-        memory.remove(tabId)
-        fileFor(tabId).delete()
-        _versions.update { it - tabId }
+    suspend fun delete(tabId: String): Boolean = withContext(Dispatchers.IO) {
+        operations.withLock {
+            deleted += tabId
+            memory.remove(tabId)
+            val removed = listOf(fileFor(tabId), File(dir, "$tabId.tmp")).map { file ->
+                !file.exists() || file.delete()
+            }
+            _versions.update { it - tabId }
+            removed.all { it }
+        }
     }
 
     private fun fileFor(tabId: String) = File(dir, "$tabId.webp")

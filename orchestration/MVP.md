@@ -115,7 +115,7 @@ Each task is one Codex implementation brief unless marked **[Claude]**. A phase 
 
 ### Phase 3: privacy and history
 - **3.1 DONE 2026-12-14 (`tasks/010-private-tabs.md`, Codex; phone-checked)** Private-tab toggle and indicator; private tabs are never persisted (F6).
-- **3.2** Clear-data screen, global (per-workspace clearing went with workspaces and containers) (F6).
+- **3.2 DONE 2026-12-15 (`tasks/011-clear-data.md`, Codex; phone-checked)** Clear-data screen, global (per-workspace clearing went with workspaces and containers) (F6).
 - **3.3 DONE 2026-12-14 (`tasks/009-history.md`, Codex + Claude; phone-checked)** History capture through `HistoryDelegate` into Room, with a migration (F5).
 - **3.4 DONE 2026-12-14 (same brief; phone-checked)** History screen with search, open and delete (F5).
 

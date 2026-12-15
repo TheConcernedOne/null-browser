@@ -4,6 +4,20 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
+internal enum class HistoryDeleteRange(val title: String) {
+    LAST_HOUR("Last hour"),
+    TODAY_AND_YESTERDAY("Today and yesterday"),
+    EVERYTHING("Everything"),
+}
+
+/** null means all history; calendar ranges start at local midnight, even across DST changes. */
+internal fun historyDeleteStart(range: HistoryDeleteRange, now: Long, zone: ZoneId): Long? = when (range) {
+    HistoryDeleteRange.LAST_HOUR -> now - 60 * 60 * 1_000L
+    HistoryDeleteRange.TODAY_AND_YESTERDAY -> Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        .minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    HistoryDeleteRange.EVERYTHING -> null
+}
+
 internal enum class HistoryBucket(val title: String) {
     TODAY("Today"),
     YESTERDAY("Yesterday"),

@@ -25,8 +25,9 @@ import app.zen.browser.service.DownloadOffer
 import app.zen.browser.service.Downloads
 import app.zen.browser.service.resolveDownloadName
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -301,6 +302,40 @@ class MainViewModel @Inject constructor(
     fun closeAllTabs(isPrivate: Boolean = currentTab()?.isIncognito == true) =
         closeTabs((if (isPrivate) _privateTabs.value else tabs.value).mapTo(HashSet()) { it.id })
 
+    /** Browsing-data deletion: no Undo, no close event, and private tabs remain in memory. */
+    fun deleteAllNormalTabs(onDone: (Boolean) -> Unit) {
+        // Invalidate Undo immediately, including a previous batch whose rows have already been deleted.
+        val pendingThumbnails = lastClosed.filterNot { it.first.isIncognito }.map { it.first.id }
+        lastClosed = emptyList()
+        viewModelScope.launch {
+            val success = try {
+                startup.join()
+                val closing = db.withTransaction {
+                    tabDao.allTabs().filterNot { it.isIncognito }.also { tabs ->
+                        tabs.forEach { tabDao.deleteTab(it.id) }
+                    }
+                }
+                val privateIds = _privateTabs.value.mapTo(HashSet()) { it.id }
+                val ids = (closing.map { it.id } + sessions.keys + savedStates.keys + pendingThumbnails)
+                    .filterNot { it in privateIds }.toSet()
+                // Always return to the empty normal new-tab page, even if a private tab was selected.
+                showTab(null)
+                ids.forEach { id ->
+                    sessions.remove(id)?.destroy()
+                    savedStates.remove(id)
+                }
+                runtime.update { it - ids }
+                // Try every picture even if one file cannot be removed.
+                ids.map { thumbnails.delete(it) }.all { it }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+            onDone(success)
+        }
+    }
+
     /** Closes [ids]; one Undo restores all of them with their history. */
     fun closeTabs(ids: Set<String>) {
         val normal = tabs.value
@@ -380,7 +415,9 @@ class MainViewModel @Inject constructor(
         val url = session.getUrl()
         if (url.isNullOrEmpty() || url == "about:blank") return
         session.captureBitmap { bitmap ->
-            if (bitmap != null) viewModelScope.launch { thumbnails.save(tabId, bitmap) }
+            if (bitmap != null && normalTab(tabId) != null && sessions[tabId] === session) {
+                viewModelScope.launch { thumbnails.save(tabId, bitmap) }
+            }
         }
     }
 

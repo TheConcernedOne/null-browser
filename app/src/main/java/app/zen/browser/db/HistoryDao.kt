@@ -39,4 +39,10 @@ interface HistoryDao {
 
     @Query("DELETE FROM history WHERE url = :url")
     suspend fun delete(url: String)
+
+    @Query("DELETE FROM history WHERE lastVisitedAt >= :since")
+    suspend fun deleteSince(since: Long)
+
+    @Query("DELETE FROM history")
+    suspend fun deleteAll()
 }
