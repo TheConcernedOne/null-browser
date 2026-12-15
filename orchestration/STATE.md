@@ -3,13 +3,14 @@
 _Owner: Claude Code (orchestrator). Update at the end of every task._
 
 ## Current goal
-**v0.1: personal daily driver** (see `orchestration/MVP.md`). Current phase: **Phase 1** (1.1 and the UI pass done; 1.2 next).
+**v0.1: personal daily driver** (see `orchestration/MVP.md`). Current phase: **Phase 4** (v0.1 hardening). Phases 0, 1 and 3 done; Phase 2 covered by tab groups. **Start here: `orchestration/tasks/HANDOFF-phase4-hardening.md`** (4.1 30-tab proof, 4.2 cold start measured 2.6-3.1 s vs 2 s target, smoke checklist needs updating, then tag v0.1).
 
 ## In flight
 | Task | Owner | Files locked | Status |
 |------|-------|--------------|--------|
 | — | — | — | — |
 ## Next steps
+- **Phase 4 (2026-12-15):** see `tasks/HANDOFF-phase4-hardening.md`. Cold start measured `am start -W` TotalTime 2641/3097/2726 ms (19 tabs, last tab a page); phone 3.6 GB RAM, not low-RAM (5 live sessions).
 - **Tabs, Firefox approach (git batches, DECISIONS 2026-12-13).** Batch 1 (phone-check fixes) and batch 2 (`feat/tab-tray`: full-screen tab manager replaces the sidebar) merged into master 2026-12-14. Batch 2 device-checked on the Xiaomi 2026-12-14: grid + page pictures, swipe close + Undo (BUG-011), long-press select, drag reorder, Close all + confirm + Undo, picture kept after Undo (BUG-012), pictures reload after restart. Build 68/68 tests.
   - Batch 3 (`feat/tab-groups`: tab groups replace workspaces, DECISIONS 2026-12-14) merged 2026-12-14. No schema change (groups = `tab_folders` + `Tab.parentId`). Build 77/77 tests (TabGroupsTest 9 new). Device-checked on the Xiaomi: a real "Work" workspace with 1 tab converted to a yellow "Work" group after the 2 existing tabs, workspace row removed, no tab lost; group card (title bar, count, 2×2 pictures, current outline); group sheet; select → Add to group → New group ("Group 2" default, blue) → card + "Added to Group 2"; Delete group → "Closed …" + Undo brings the group back with name and colour; Ungroup keeps the tab; an emptied group is purged at the next start. Follow-up device check 2026-12-14 13:29-13:32: long-press-drag a tab onto a group card adds it ("Added to Group 1", count 2); Edit group renamed to "Reading" and recoloured green; list view shows the group as a colour/name/"2 tabs" row with ⋮ and opens the sheet; accessibility tree (`uiautomator dump --windows`) labels the card "Tab group Reading, 2 tabs" and "Menu for Reading". NOT checked: TalkBack custom actions (Edit/Ungroup/Delete group, Move earlier/later) — needs TalkBack switched on.
   - Batch 4 (`feat/tab-strip`: Firefox-style tab strip on tablets, `ui/main/TabStrip.kt`, DECISIONS 2026-12-14) merged 2026-12-14. Build `build-20261214-134009.log` BUILD SUCCESSFUL, 83/83 tests (TabStripTest 6 new), no new warnings. **NOT device-checked** (user chose to skip): the phone is 360dp wide; to see the strip, `adb shell wm density 190` (606dp), check, then `wm density reset` — needs the user's OK each time (system setting). To check: strip shows above the address bar (top and bottom toolbar), selected tab raised, close X, + New tab, group colour line, scrolls to the selected tab with many tabs, hidden in page fullscreen.
