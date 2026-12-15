@@ -155,6 +155,20 @@ fun BrowserScreen(viewModel: MainViewModel) {
         }
     }
 
+    val settingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK &&
+            result.data?.getBooleanExtra(SettingsActivity.EXTRA_CLOSE_ALL_TABS, false) == true
+        ) {
+            trayOpen = false
+            siteInfoOpen = false
+            focusManager.clearFocus()
+            snackbar.currentSnackbarData?.dismiss()
+            viewModel.deleteAllNormalTabs { success ->
+                message(if (success) "Browsing data deleted" else "Couldn't delete open tabs. Try again.")
+            }
+        }
+    }
+
     fun copyLink(url: String) {
         context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Link", url))
         // Android 13+ confirms clipboard writes itself.
@@ -170,7 +184,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
         context.startActivity(Intent.createChooser(send, null))
     }
 
-    fun openSettings(section: String? = null) = context.startActivity(
+    fun openSettings(section: String? = null) = settingsLauncher.launch(
         Intent(context, SettingsActivity::class.java).apply { section?.let { putExtra(SettingsActivity.EXTRA_SECTION, it) } }
     )
 

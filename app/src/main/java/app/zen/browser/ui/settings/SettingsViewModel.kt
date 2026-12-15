@@ -5,22 +5,33 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.asFlow
 import androidx.lifecycle.viewModelScope
 import app.zen.browser.ZenBrowserApp
+import app.zen.browser.db.ZenDatabase
 import app.zen.browser.gecko.CookiePolicy
 import app.zen.browser.gecko.EngineConfig
 import app.zen.browser.gecko.TrackingProtection
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
+import app.zen.browser.ui.main.DEFAULT_WORKSPACE_ID
 import app.zen.browser.ui.main.SearchEngine
 import app.zen.browser.ui.main.ToolbarPosition
 import app.zen.browser.ui.theme.ThemeMode
 import app.zen.browser.ui.theme.ZenPalette
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import org.mozilla.geckoview.StorageController
 import javax.inject.Inject
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Settings that the app actually honours. Every value here has a consumer: the engine ([EngineConfig]),
@@ -30,6 +41,7 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     application: Application,
     private val prefs: PreferencesRepository,
+    private val database: ZenDatabase,
 ) : AndroidViewModel(application) {
 
     private fun <T> state(key: String, default: T): StateFlow<T> =
@@ -63,20 +75,85 @@ class SettingsViewModel @Inject constructor(
     // Advanced
     val remoteDebugging = state(PrefKeys.REMOTE_DEBUGGING, false)
 
+    val normalTabCount = database.tabDao().getTabsByWorkspace(DEFAULT_WORKSPACE_ID)
+        .map { tabs -> tabs.count { !it.isIncognito } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    val historyCount = database.historyDao().observeAll().map { it.size }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    private val _deleting = MutableStateFlow(false)
+    val deleting = _deleting.asStateFlow()
+    private val _clearResult = MutableStateFlow<ClearResult?>(null)
+    val clearResult = _clearResult.asStateFlow()
+
     fun <T> set(key: String, value: T) {
         viewModelScope.launch { prefs.update(key, value) }
     }
 
-    /** Deletes engine data for every site. [onDone] gets false if Gecko reports a failure. */
-    fun clearData(target: ClearTarget, onDone: (Boolean) -> Unit) {
-        val runtime = getApplication<ZenBrowserApp>().geckoRuntime
-        runtime.storageController.clearData(target.flags).accept({ onDone(true) }, { onDone(false) })
+    /** Tab deletion is handed back to MainActivity only after the other selected operations succeed. */
+    fun clearData(targets: Set<ClearTarget>) {
+        if (_deleting.value || targets.isEmpty()) return
+        val selected = targets.toSet()
+        _deleting.value = true
+        viewModelScope.launch {
+            val failed = mutableListOf<ClearTarget>()
+            try {
+                val flags = browsingDataFlags(selected)
+                if (flags != 0L) {
+                    try {
+                        clearEngineData(flags)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        failed += selected.filter { it.flags != 0L }
+                    }
+                }
+                if (ClearTarget.HISTORY in selected) {
+                    try {
+                        withContext(Dispatchers.IO) { database.historyDao().deleteAll() }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        failed += ClearTarget.HISTORY
+                    }
+                }
+                _clearResult.value = ClearResult(ClearTarget.OPEN_TABS in selected, failed)
+            } finally {
+                _deleting.value = false
+            }
+        }
     }
 
-    enum class ClearTarget(val flags: Long) {
+    private suspend fun clearEngineData(flags: Long) = suspendCancellableCoroutine<Unit> { continuation ->
+        val runtime = getApplication<ZenBrowserApp>().geckoRuntime
+        // Exactly one global engine call, with the union of the selected GeckoView flags.
+        runtime.storageController.clearData(flags).accept(
+            { if (continuation.isActive) continuation.resume(Unit) },
+            { error ->
+                if (continuation.isActive) {
+                    continuation.resumeWithException(error ?: IllegalStateException("Gecko data deletion failed"))
+                }
+            },
+        )
+    }
+
+    fun consumeClearResult() {
+        _clearResult.value = null
+    }
+
+    data class ClearResult(val closeTabs: Boolean, val failed: List<ClearTarget>) {
+        val message: String get() = if (failed.isEmpty()) "Browsing data deleted" else {
+            "Couldn't delete: ${failed.joinToString { it.title }}. Try again." +
+                if (closeTabs) " Open tabs were kept." else ""
+        }
+    }
+
+    enum class ClearTarget(val title: String, val flags: Long = 0L) {
+        OPEN_TABS("Open tabs"),
+        HISTORY("Browsing history"),
         /** Cookies, local storage, IndexedDB, service workers and other per-site storage. */
-        SITE_DATA(StorageController.ClearFlags.SITE_DATA),
-        CACHE(StorageController.ClearFlags.ALL_CACHES),
+        SITE_DATA("Cookies and site data", StorageController.ClearFlags.SITE_DATA),
+        CACHE("Cached images and files", StorageController.ClearFlags.ALL_CACHES),
+        PERMISSIONS("Site permissions", StorageController.ClearFlags.PERMISSIONS),
     }
 
     companion object {
@@ -86,3 +163,6 @@ class SettingsViewModel @Inject constructor(
         const val TAB_VIEW_LIST = "list"
     }
 }
+
+internal fun browsingDataFlags(targets: Set<SettingsViewModel.ClearTarget>): Long =
+    targets.fold(0L) { flags, target -> flags or target.flags }

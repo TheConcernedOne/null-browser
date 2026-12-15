@@ -1,0 +1,51 @@
+package app.zen.browser.ui.main
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.test.core.app.ApplicationProvider
+import java.io.File
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
+class ThumbnailDeletionTest {
+    @Test
+    fun delete_removesCachedPictureFilesAndVersion() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val store = ThumbnailStore(context)
+        val tabId = "deleted-tab"
+        store.save(tabId, Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))
+        assertNotNull(store.load(tabId))
+        val pendingFile = File(context.cacheDir, "thumbnails/$tabId.tmp")
+        pendingFile.writeText("pending capture")
+
+        assertTrue(store.delete(tabId))
+
+        assertNull(store.load(tabId))
+        assertFalse(File(context.cacheDir, "thumbnails/$tabId.webp").exists())
+        assertFalse(pendingFile.exists())
+        assertFalse(store.versions.value.containsKey(tabId))
+    }
+
+    @Test
+    fun lateCapture_cannotRecreateADeletedPicture() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val store = ThumbnailStore(context)
+        val tabId = "late-capture"
+        store.delete(tabId)
+
+        store.save(tabId, Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))
+
+        assertNull(store.load(tabId))
+        assertFalse(File(context.cacheDir, "thumbnails/$tabId.webp").exists())
+        assertFalse(store.versions.value.containsKey(tabId))
+    }
+}

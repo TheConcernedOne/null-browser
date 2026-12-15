@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -23,7 +24,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,11 +34,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,6 +80,10 @@ class HistoryActivity : ComponentActivity() {
 private fun HistoryScreen(viewModel: HistoryViewModel, onClose: () -> Unit, onOpen: (String) -> Unit) {
     val query by viewModel.query.collectAsStateWithLifecycle()
     val entries by viewModel.entries.collectAsStateWithLifecycle()
+    val hasHistory by viewModel.hasHistory.collectAsStateWithLifecycle()
+    val deleting by viewModel.deleting.collectAsStateWithLifecycle()
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current.applicationContext
     val now = System.currentTimeMillis()
     val zone = ZoneId.systemDefault()
 
@@ -82,6 +94,13 @@ private fun HistoryScreen(viewModel: HistoryViewModel, onClose: () -> Unit, onOp
                 navigationIcon = {
                     IconButton(onClick = onClose) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    if (hasHistory) {
+                        IconButton(onClick = { confirmDelete = true }, enabled = !deleting) {
+                            Icon(Icons.Default.Delete, contentDescription = "Delete history")
+                        }
                     }
                 },
             )
@@ -128,6 +147,36 @@ private fun HistoryScreen(viewModel: HistoryViewModel, onClose: () -> Unit, onOp
                 }
             }
         }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete history?") },
+            text = {
+                Column {
+                    Text("Choose a time range. This can't be undone.")
+                    HistoryDeleteRange.entries.forEach { range ->
+                        TextButton(
+                            onClick = {
+                                confirmDelete = false
+                                viewModel.deleteRange(range) { success ->
+                                    Toast.makeText(
+                                        context,
+                                        if (success) "History deleted" else "Couldn't delete history. Try again.",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !deleting,
+                        ) { Text(range.title) }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
     }
 }
 

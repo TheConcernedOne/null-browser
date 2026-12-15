@@ -101,4 +101,46 @@ class HistoryDaoTest {
 
         assertEquals(listOf(HistoryEntry("https://other.com/", null, 200L)), dao.observeAll().first())
     }
+
+    @Test
+    fun deleteSince_includesTheBoundaryAndKeepsOlderEntries() = runTest {
+        dao.recordVisit("https://older.com/", 199L)
+        dao.recordVisit("https://boundary.com/", 200L)
+        dao.recordVisit("https://newer.com/", 201L)
+
+        dao.deleteSince(200L)
+
+        assertEquals(listOf(HistoryEntry("https://older.com/", null, 199L)), dao.observeAll().first())
+        assertEquals(emptyList<HistoryEntry>(), dao.search("boundary").first())
+    }
+
+    @Test
+    fun deleteSince_usesTheMostRecentVisitAndAllowsNewVisits() = runTest {
+        dao.recordVisit("https://revisited.com/", 100L)
+        dao.recordVisit("https://revisited.com/", 300L)
+        dao.recordVisit("https://older.com/", 150L)
+
+        dao.deleteSince(200L)
+        dao.recordVisit("https://revisited.com/", 400L)
+
+        assertEquals(
+            listOf(HistoryEntry("https://revisited.com/", null, 400L), HistoryEntry("https://older.com/", null, 150L)),
+            dao.observeAll().first(),
+        )
+    }
+
+    @Test
+    fun deleteAll_removesEveryEntryAndCanBeRepeatedOnAnEmptyTable() = runTest {
+        dao.recordVisit("https://example.com/", 100L)
+        dao.updateTitle("https://example.com/", "Example")
+        dao.recordVisit("https://other.com/", 200L)
+
+        dao.deleteAll()
+        dao.deleteAll()
+
+        assertEquals(emptyList<HistoryEntry>(), dao.observeAll().first())
+        assertEquals(emptyList<HistoryEntry>(), dao.search("Example").first())
+        dao.recordVisit("https://example.com/", 300L)
+        assertEquals(listOf(HistoryEntry("https://example.com/", null, 300L)), dao.observeAll().first())
+    }
 }
