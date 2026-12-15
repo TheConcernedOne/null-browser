@@ -11,3 +11,4 @@
 | 20261214-190819 | history | workspace-write | `01a2743d-3e7f-7023-8b24-3726a6c0df07` | exit 0 | done | CHANGED | 1131730 in / 18807 out | orchestration\runs\20261214-190819-history |
 | 20261214-210222 | private-tabs | workspace-write | `01a274a5-aad9-7221-b76d-ca1f6e2da2a0` | exit 0 | done | CHANGED | 1901149 in / 29674 out | orchestration\runs\20261214-210222-private-tabs |
 | 20261215-131653 | clear-data | workspace-write | `01a27821-de3e-77c0-9ef8-8e44f99e7217` | exit 0 | done | CHANGED | 1162849 in / 21766 out | orchestration\runs\20261215-131653-clear-data |
+| 20261215-202654 | page-prompts | workspace-write | `01a279ab-9149-78f0-840e-205c578a3129` | exit 0 | done | CHANGED | 1572384 in / 32021 out | orchestration\runs\20261215-202654-page-prompts |

@@ -144,6 +144,8 @@ fun BrowserScreen(viewModel: MainViewModel) {
     var siteInfoOpen by remember { mutableStateOf(false) }
     var external by remember { mutableStateOf<BrowserEvent.OpenExternal?>(null) }
     val downloadOffer by viewModel.downloadOffer.collectAsStateWithLifecycle()
+    val pagePrompt by viewModel.pagePrompt.collectAsStateWithLifecycle()
+    val launchedPagePrompt by viewModel.launchedPagePrompt.collectAsStateWithLifecycle()
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val historyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
@@ -432,6 +434,10 @@ fun BrowserScreen(viewModel: MainViewModel) {
         } else {
             LaunchedEffect(Unit) { siteInfoOpen = false }
         }
+    }
+
+    BrowserModeTheme(isPrivate) {
+        PagePromptUi(pagePrompt, launchedPagePrompt, viewModel::markPagePromptLaunched, viewModel::pagePromptReturned, viewModel::pagePromptById)
     }
 
     downloadOffer?.let { offer ->
