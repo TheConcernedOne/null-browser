@@ -65,11 +65,13 @@ A **personal daily-driver** Gecko browser for Android: a solid basic browser plu
 3. Search `zen browser` and see DuckDuckGo results. (P1)
 4. System back returns to the previous page. (P1)
 5. Download a PDF, then open it from the notification. (P1)
-6. Create workspace B and switch A↔B; each shows only its own tabs. (P2)
-7. Log into a site in A and confirm you are logged out in B. Move a tab A→B. (P2)
+6. Create a tab group, add two tabs, collapse and reopen it. (P2)
+7. Close a tab with a swipe, then Undo; the tab and its page come back. (P2)
 8. Open a private tab, kill the app, reopen, and confirm it is gone. (P3)
 9. History shows the pages visited in steps 2–7 but not step 8. (P3)
-10. Clear data for workspace A, then confirm A is logged out and B is unchanged. (P3)
+10. Settings > Browsing data: delete cookies and site data, then confirm a site that had set cookies is logged out; tabs and history unchanged. (P3)
+
+_Steps 6, 7 and 10 replaced 2026-12-15 (user): workspaces and containers are not in v0.1._
 
 ## Open risks
 - **AGP 9 built-in Kotlin:** AGP 9 changes how the Kotlin Android plugin is applied. The Phase 0b upgrade may touch every build file, so it is kept as its own step.

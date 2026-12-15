@@ -64,7 +64,10 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // signingConfig = signingConfigs.getByName("release") // Requires local.properties with keystore
+            // v0.1 is sideloaded on one phone: sign with the local debug key so the release build installs over
+            // the debug build and keeps its data (DECISIONS 2026-12-15). Not debuggable, so it is fully AOT-compiled.
+            signingConfig = signingConfigs.getByName("debug")
+            ndk { abiFilters += "arm64-v8a" }
         }
     }
 
