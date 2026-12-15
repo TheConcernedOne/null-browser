@@ -4,6 +4,9 @@ package app.zen.browser.ui.main
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.CompositionLocalProvider
+import app.zen.browser.ui.theme.LocalZenChrome
+import app.zen.browser.ui.theme.ZenPrivateChrome
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInVertically
@@ -298,8 +301,10 @@ fun BrowserScreen(viewModel: MainViewModel) {
 
     // A Surface, not a plain background: it sets the content colour, so text and icons that don't pick a
     // colour themselves follow the theme instead of defaulting to black.
-    Surface(color = colors.surfaceContainer, contentColor = colors.onSurface) {
-    Box(Modifier.fillMaxSize()) {
+    // The Zen ground covers the whole window, under the status bar too; the page floats on it as a card.
+    Surface(color = colors.background, contentColor = colors.onSurface) {
+    CompositionLocalProvider(LocalZenChrome provides if (isPrivate) ZenPrivateChrome else LocalZenChrome.current) {
+    Box(Modifier.fillMaxSize().zenGround()) {
         val back = resolveBackAction(
             fullscreen = fullscreen,
             tabsPanelOpen = trayOpen,
@@ -350,7 +355,22 @@ fun BrowserScreen(viewModel: MainViewModel) {
                         }
                     }
                     if (!fullscreen && position == ToolbarPosition.TOP) toolbar()
-                    Box(Modifier.weight(1f).fillMaxWidth().background(colors.surface)) {
+                    PageCard(
+                        framed = !fullscreen,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .then(
+                                if (fullscreen) Modifier
+                                else Modifier.padding(
+                                    start = PageCardInset,
+                                    end = PageCardInset,
+                                    top = if (position == ToolbarPosition.BOTTOM) 4.dp else 0.dp,
+                                    bottom = if (position == ToolbarPosition.TOP) PageCardInset else 0.dp,
+                                )
+                            )
+                            .background(colors.surface),
+                    ) {
                         PageViewport(session)
                         when {
                             session == null -> NewTabPage(
@@ -395,6 +415,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
                 )
             }
         }
+    }
     }
     }
 

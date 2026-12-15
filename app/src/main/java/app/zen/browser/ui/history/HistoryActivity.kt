@@ -2,6 +2,14 @@
 
 package app.zen.browser.ui.history
 
+import app.zen.browser.ui.main.PageCardRadius
+import app.zen.browser.ui.main.PageCardInset
+import app.zen.browser.ui.main.zenGround
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -47,11 +55,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.zen.browser.model.HistoryEntry
 import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTheme
+import androidx.compose.foundation.border
 import dagger.hilt.android.AndroidEntryPoint
 import java.time.ZoneId
 
@@ -88,9 +98,14 @@ private fun HistoryScreen(viewModel: HistoryViewModel, onClose: () -> Unit, onOp
     val zone = ZoneId.systemDefault()
 
     Scaffold(
+        modifier = Modifier.zenGround(),
+        // Transparent so the Zen ground shows; the content colour must then be set, or text defaults to black.
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = {
             TopAppBar(
                 title = { Text("History") },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = {
                     IconButton(onClick = onClose) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -107,7 +122,14 @@ private fun HistoryScreen(viewModel: HistoryViewModel, onClose: () -> Unit, onOp
         },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding),
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(start = PageCardInset, end = PageCardInset, bottom = PageCardInset)
+                .clip(RoundedCornerShape(PageCardRadius))
+                // The same hairline as the page card, so the card still reads against the dark ground.
+                .border(1.dp, ZenTheme.chrome.cardEdge, RoundedCornerShape(PageCardRadius))
+                .background(MaterialTheme.colorScheme.surface),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             OutlinedTextField(
@@ -135,7 +157,9 @@ private fun HistoryScreen(viewModel: HistoryViewModel, onClose: () -> Unit, onOp
                             Text(
                                 bucket.title,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                // Labels are not pressable, so they stay out of the accent colour.
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.m)
                                     .semantics { heading() },
                             )

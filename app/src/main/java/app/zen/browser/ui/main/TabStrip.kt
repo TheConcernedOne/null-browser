@@ -43,6 +43,7 @@ import app.zen.browser.model.TabFolder
 import app.zen.browser.ui.theme.ZenRadius
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
+import androidx.compose.ui.graphics.Color
 import app.zen.browser.ui.theme.ZenTheme
 
 /*
@@ -96,7 +97,7 @@ fun TabStrip(
         modifier = modifier
             .fillMaxWidth()
             .height(STRIP_HEIGHT)
-            .background(colors.surfaceContainer)
+            .background(Color.Transparent)
             .padding(start = ZenSpacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -150,7 +151,7 @@ private fun StripTab(
             .width(width)
             .height(TAB_HEIGHT)
             .clip(shape)
-            .background(if (selected) colors.surfaceContainerHighest else colors.surfaceContainer)
+            .background(if (selected) ZenTheme.chrome.layerStrong else Color.Transparent)
             .clickable(role = Role.Tab, onClick = onSelect)
             .semantics(mergeDescendants = true) {
                 this.selected = selected

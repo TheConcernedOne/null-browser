@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zen ring mark: three concentric rings, the outer one in the peach accent. 108dp adaptive canvas, rings inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:strokeColor="#F4B48A"
+        android:strokeWidth="3.2"
+        android:fillColor="#00000000"
+        android:pathData="M54,27a27,27 0,1 1,0 54a27,27 0,1 1,0 -54z" />
+    <path
+        android:strokeColor="#EDE7EC"
+        android:strokeAlpha="0.75"
+        android:strokeWidth="2.4"
+        android:fillColor="#00000000"
+        android:pathData="M54,36a18,18 0,1 1,0 36a18,18 0,1 1,0 -36z" />
+    <path
+        android:strokeColor="#EDE7EC"
+        android:strokeAlpha="0.45"
+        android:strokeWidth="2"
+        android:fillColor="#00000000"
+        android:pathData="M54,44.5a9.5,9.5 0,1 1,0 19a9.5,9.5 0,1 1,0 -19z" />
+</vector>

@@ -1,0 +1,238 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-15T09:57:36.039Z",
+  "title": "Design System: Zen Browser for Android",
+  "extensions": {
+    "colorMeta": {
+      "peach-ember": {
+        "role": "primary",
+        "displayName": "Peach Ember",
+        "canonical": "#F4B48A",
+        "tonalRamp": [
+          "#3B1E0E",
+          "#5E321A",
+          "#84492A",
+          "#AB6440",
+          "#CF845D",
+          "#F4B48A",
+          "#F8CDB0",
+          "#FCEBDF"
+        ]
+      },
+      "burnt-sienna": {
+        "role": "primary",
+        "displayName": "Burnt Sienna",
+        "canonical": "#9A4F28",
+        "tonalRamp": [
+          "#2A140A",
+          "#4A2612",
+          "#6E381C",
+          "#9A4F28",
+          "#BE6E45",
+          "#D9916C",
+          "#EDBCA1",
+          "#F9E6DA"
+        ]
+      },
+      "lilac-accent": {
+        "role": "primary",
+        "displayName": "Lilac Accent",
+        "canonical": "#DDB8FF",
+        "tonalRamp": [
+          "#24113A",
+          "#3A2158",
+          "#553479",
+          "#734D9C",
+          "#9670C2",
+          "#BB95E4",
+          "#DDB8FF",
+          "#F3E8FF"
+        ]
+      },
+      "graphite-ground-mid": {
+        "role": "neutral",
+        "displayName": "Graphite Ground",
+        "canonical": "#1B191D",
+        "tonalRamp": [
+          "#1B191D",
+          "#211E24",
+          "#2B282D",
+          "#38353A",
+          "#55505A",
+          "#7C767F",
+          "#B8AFB6",
+          "#EDE7EC"
+        ]
+      },
+      "stone-ground-mid": {
+        "role": "neutral",
+        "displayName": "Stone Ground",
+        "canonical": "#EDE6E2",
+        "tonalRamp": [
+          "#231E22",
+          "#3D3539",
+          "#5A5156",
+          "#857B80",
+          "#B5ABAE",
+          "#D8D0CC",
+          "#EDE6E2",
+          "#FCFAF8"
+        ]
+      },
+      "plum-ground-mid": {
+        "role": "neutral",
+        "displayName": "Plum Ground",
+        "canonical": "#261636",
+        "tonalRamp": [
+          "#1A0E26",
+          "#21132F",
+          "#261636",
+          "#34204A",
+          "#4D3F5B",
+          "#7A6A8C",
+          "#DDCBEA",
+          "#F5EDFF"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "title-large": {
+        "displayName": "Title Large",
+        "purpose": "Screen titles in top bars."
+      },
+      "title-small": {
+        "displayName": "Title Small",
+        "purpose": "Section labels and date groups, muted ink."
+      },
+      "address": {
+        "displayName": "Address",
+        "purpose": "Address field; never below 16sp."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "fast",
+        "value": "120ms cubic-bezier(0.2,0,0,1)",
+        "purpose": "Small state changes."
+      },
+      {
+        "name": "standard",
+        "value": "220ms cubic-bezier(0.2,0,0,1)",
+        "purpose": "Ring load arc and most transitions."
+      },
+      {
+        "name": "emphasized",
+        "value": "300ms cubic-bezier(0.1,0.9,0.2,1)",
+        "purpose": "Panels opening."
+      },
+      {
+        "name": "exit",
+        "value": "120ms cubic-bezier(0.3,0,1,1)",
+        "purpose": "Dismissals."
+      },
+      {
+        "name": "ring-spin",
+        "value": "1100ms linear infinite",
+        "purpose": "Indeterminate loading arc; static with reduce motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "tablet-strip",
+        "value": "600dp"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Page Card",
+      "kind": "card",
+      "refersTo": "page-card",
+      "description": "The floating page on the Zen ground.",
+      "html": "<div class=\"ds-ground\"><div class=\"ds-card\">Page</div></div>",
+      "css": ".ds-ground{background:linear-gradient(#221E25,#1B191D,#251F24);padding:6px;height:220px}.ds-card{background:#211E24;color:#EDE7EC;border:1px solid rgba(255,255,255,.08);border-radius:16px;height:100%;display:flex;align-items:center;justify-content:center;font:16px Roboto,sans-serif}"
+    },
+    {
+      "name": "Ring Tab Button",
+      "kind": "button",
+      "refersTo": "ring-tab-button",
+      "description": "Tab counter; outer arc shows load.",
+      "html": "<button class=\"ds-ring\" aria-label=\"Tabs, 3 open\"><svg width=\"40\" height=\"40\" viewBox=\"0 0 40 40\"><circle cx=\"20\" cy=\"20\" r=\"18\" fill=\"none\" stroke=\"rgba(237,231,236,.16)\" stroke-width=\"2\"/><path d=\"M20 2 A18 18 0 0 1 38 20\" fill=\"none\" stroke=\"#F4B48A\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><circle cx=\"20\" cy=\"20\" r=\"12\" fill=\"none\" stroke=\"rgba(237,231,236,.45)\" stroke-width=\"1.5\"/><text x=\"20\" y=\"24\" text-anchor=\"middle\" font-size=\"12\" fill=\"#EDE7EC\" font-family=\"Roboto,sans-serif\">3</text></svg></button>",
+      "css": ".ds-ring{background:none;border:0;width:48px;height:48px;border-radius:24px;cursor:pointer}.ds-ring:hover{background:rgba(255,255,255,.08)}.ds-ring:focus-visible{outline:2px solid #F4B48A}.ds-ring:active{background:rgba(255,255,255,.15)}"
+    },
+    {
+      "name": "Address Pill",
+      "kind": "input",
+      "refersTo": "address-pill",
+      "description": "Translucent address field on the ground.",
+      "html": "<div class=\"ds-pill\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\"><path fill=\"#F4B48A\" d=\"M18 8h-1V6A5 5 0 0 0 7 6v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zm-6 9a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm3-9H9V6a3 3 0 0 1 6 0z\"/></svg><span>en.wikipedia.org</span></div>",
+      "css": ".ds-pill{display:flex;align-items:center;gap:12px;height:44px;padding:0 16px;border-radius:14px;background:rgba(255,255,255,.08);color:#EDE7EC;font:16px/22px Roboto,sans-serif}.ds-pill:focus-within{background:rgba(255,255,255,.15)}"
+    },
+    {
+      "name": "Tab Tile (current)",
+      "kind": "card",
+      "refersTo": "tab-tile-current",
+      "description": "Current tab in the tab manager.",
+      "html": "<div class=\"ds-tile\">Ryōan-ji</div>",
+      "css": ".ds-tile{background:#38353A;color:#EDE7EC;border:2px solid #F4B48A;border-radius:16px;padding:12px;width:150px;font:600 16px Roboto,sans-serif}"
+    },
+    {
+      "name": "New Tab Button",
+      "kind": "button",
+      "refersTo": "new-tab-button",
+      "description": "Accent FAB for a new tab.",
+      "html": "<button class=\"ds-fab\" aria-label=\"New tab\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><path fill=\"#4A2612\" d=\"M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z\"/></svg></button>",
+      "css": ".ds-fab{width:56px;height:56px;border:0;border-radius:16px;background:#F4B48A;cursor:pointer}.ds-fab:hover{background:#F8C3A0}.ds-fab:focus-visible{outline:2px solid #EDE7EC;outline-offset:2px}.ds-fab:active{background:#E9A274}"
+    },
+    {
+      "name": "Section Label",
+      "kind": "custom",
+      "refersTo": "section-label",
+      "description": "Muted settings section heading.",
+      "html": "<h3 class=\"ds-label\">Theme</h3>",
+      "css": ".ds-label{color:#B8AFB6;font:600 14px/20px Roboto,sans-serif;margin:16px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Floating Page",
+    "overview": "The web page is the hero, and it floats. Every screen sits on one calm, softly graded ground (graphite in dark, warm stone in light, deep plum in private), and the content rests on it as a rounded card with a hairline edge. The browser's controls are not a bar bolted to the screen edge: they sit straight on the ground as faint translucent layers, so the page card is the only solid thing in view.\n\nThe nod to Zen desktop is the frame and the Zen rings: concentric circles that are the app icon, the new-tab mark and the tab button, whose outer ring fills in peach while a page loads. The look is a nod, not a copy: there is no sidebar, no compact mode, and no gesture the user has to discover. Material You wallpaper colour is off; the palette is fixed.",
+    "keyCharacteristics": [
+      "One gradient ground per mode, painted window-wide, under the status bar too.",
+      "Content in a 16dp-radius card, inset 6dp, with a 1dp hairline edge.",
+      "Controls as translucent layers on the ground, never opaque bars.",
+      "One warm accent, used only on what can be pressed or is live.",
+      "State shown by ring form: count inside, loading arc outside, doubled ring for private."
+    ],
+    "rules": [
+      {
+        "name": "The Live Accent Rule",
+        "body": "The accent colour goes only on things that can be pressed or that are changing right now. Headings, section labels and dates are muted ink, never accent.",
+        "section": "colors"
+      },
+      {
+        "name": "The Plum Means Private Rule",
+        "body": "Plum ground and lilac accent appear only on private surfaces: a private page, or the Private section of the tab manager. A screen that merely sits beside a private tab keeps the normal ground.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Solid Thing Rule",
+        "body": "Only the content card is opaque on the ground. Controls around it are translucent layers, so the eye goes to the page.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do paint the mode's ground across the whole window and put content in a 16dp, 6dp-inset card with a 1dp hairline.",
+      "Do set the content colour (onSurface) on any transparent Scaffold or Surface, or text falls back to black.",
+      "Do use `LocalZenBaseChrome` for screens that sit beside a private tab but aren't private.",
+      "Do show state through ring form: count, loading arc, doubled ring."
+    ],
+    "donts": [
+      "Don't put the accent on headings, section labels or dates.",
+      "Don't use plum anywhere a private page isn't.",
+      "Don't add opaque toolbars or bars bolted to the screen edge around the page.",
+      "Don't bring back wallpaper (dynamic) colour or copy Zen desktop's sidebar layout.",
+      "Don't add gestures that are the only way to reach a feature."
+    ]
+  }
+}

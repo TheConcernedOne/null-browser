@@ -1,0 +1,43 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+android
+
+## Users
+One person: the developer, using Zen-android as a personal daily-driver browser on a modern Android phone (Xiaomi, Android 13+, 360dp wide). Sideloaded APK; no store release. A tablet tab strip exists but is unverified on hardware.
+
+## Product Purpose
+A Gecko-based (GeckoView) Android browser that carries Zen Browser's spirit to the phone. Success: the user browses with it every day without switching back to another browser.
+
+## Positioning
+Zen desktop's calm, content-first browsing, translated to a phone: the page sits at the centre, the chrome stays quiet and recognisably "Zen", and tab management follows Firefox-style mobile conventions rather than desktop ones.
+
+## Operating Context
+One-handed phone use, mostly in the dark theme; frequent tab switching (often 20-40 tabs), tab groups, private tabs, history, downloads. Address bar can be at the top or bottom (user pref).
+
+## Capabilities and Constraints
+- Kotlin, Jetpack Compose, Material 3, GeckoView, Hilt, Room, DataStore; single module `:app`.
+- Shipped: search/URL bar, back/forward, full-screen tab manager (grid/list, swipe close + Undo, drag reorder, select), tab groups (name + colour), tablet tab strip, private tabs (purple), history, downloads, delete browsing data, error page, release build with ~0.6 s cold start.
+- Not in v0.1: workspaces/containers, bookmarks, split view, glance, mods, sync.
+- Dependency/version changes need explicit approval.
+
+## Brand Commitments
+- Name: Zen (personal use; a public release would need a rename).
+- The UI must be a noticeable nod to Zen desktop's UI (user, 2026-12-15), yet a mobile take on it, not a 1:1 clone.
+- Fixed own Zen palette; Material You wallpaper colour is off (user, 2026-12-15).
+- Private browsing stays visibly purple-marked.
+
+## Evidence on Hand
+Real app on the user's phone; adb screenshots possible. No marketing material.
+
+## Product Principles
+1. The page is the hero; chrome frames it, never competes with it.
+2. Nothing hidden: obvious buttons over secret gestures (user, 2026-12-15).
+3. Speed is a feature: no regression in cold start or tab switching.
+4. Every existing flow keeps working; redesign changes the look and light layout, not the capabilities.
+
+## Accessibility & Inclusion
+48dp touch targets, TalkBack labels on toolbar/tab controls, works at 200% font scale, system Back always works.

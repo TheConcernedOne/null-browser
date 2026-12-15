@@ -14,6 +14,8 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
+        <!-- The Zen ground shows before the first Compose frame, so cold start never flashes white. -->
+        <item name="android:windowBackground">@color/zen_ground</item>
         <!-- Custom attributes -->
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:windowTranslucentStatus">false</item>
@@ -27,8 +29,9 @@
         <item name="colorSecondary">@color/zen_teal</item>
         <item name="colorSecondaryVariant">@color/zen_teal_dark</item>
         <item name="colorOnSecondary">@color/white</item>
-        <item name="android:statusBarColor">@color/zen_blue</item>
-        <item name="android:navigationBarColor">@color/zen_blue</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">@color/zen_ground</item>
     </style>
 
     <style name="Theme.ZenBrowser.Splash" parent="Theme.MaterialComponents.DayNight.NoActionBar">

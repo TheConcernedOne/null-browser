@@ -15,7 +15,6 @@ import app.zen.browser.ui.main.DEFAULT_WORKSPACE_ID
 import app.zen.browser.ui.main.SearchEngine
 import app.zen.browser.ui.main.ToolbarPosition
 import app.zen.browser.ui.theme.ThemeMode
-import app.zen.browser.ui.theme.ZenPalette
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +56,6 @@ class SettingsViewModel @Inject constructor(
 
     // Appearance
     val theme = state(PrefKeys.THEME, ThemeMode.SYSTEM.pref)
-    val palette = state(PrefKeys.PALETTE, ZenPalette.ZEN.pref)
     val toolbarPosition = state(PrefKeys.TOOLBAR_POSITION, ToolbarPosition.BOTTOM.pref)
 
     // Privacy and security

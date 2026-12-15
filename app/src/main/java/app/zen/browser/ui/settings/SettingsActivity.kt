@@ -2,6 +2,13 @@
 
 package app.zen.browser.ui.settings
 
+import app.zen.browser.ui.main.PageCardRadius
+import app.zen.browser.ui.main.PageCardInset
+import app.zen.browser.ui.main.zenGround
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -90,10 +97,10 @@ import app.zen.browser.ui.main.SearchEngine
 import app.zen.browser.ui.main.ToolbarPosition
 import app.zen.browser.ui.main.isValidCustomTemplate
 import app.zen.browser.ui.theme.ThemeMode
-import app.zen.browser.ui.theme.ZenPalette
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTheme
+import androidx.compose.foundation.border
 import dagger.hilt.android.AndroidEntryPoint
 import kotlin.math.roundToInt
 
@@ -171,7 +178,10 @@ fun SettingsScreen(
     }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = Modifier.zenGround().nestedScroll(scrollBehavior.nestedScrollConnection),
+        // Transparent so the Zen ground shows; the content colour must then be set, or text defaults to black.
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = {
             TopAppBar(
                 title = { Text(section?.title ?: "Settings") },
@@ -184,6 +194,10 @@ fun SettingsScreen(
                     }
                 },
                 scrollBehavior = scrollBehavior,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent,
+                ),
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -191,7 +205,12 @@ fun SettingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .padding(padding)
+                .padding(start = PageCardInset, end = PageCardInset, bottom = PageCardInset)
+                .clip(RoundedCornerShape(PageCardRadius))
+                // The same hairline as the page card, so the card still reads against the dark ground.
+                .border(1.dp, ZenTheme.chrome.cardEdge, RoundedCornerShape(PageCardRadius))
+                .background(MaterialTheme.colorScheme.surface),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val content = Modifier.widthIn(max = 640.dp).fillMaxWidth()
@@ -282,7 +301,6 @@ private fun TabsSettings(viewModel: SettingsViewModel) {
 @Composable
 private fun AppearanceSettings(viewModel: SettingsViewModel) {
     val theme by viewModel.theme.collectAsStateWithLifecycle()
-    val palette by viewModel.palette.collectAsStateWithLifecycle()
     val toolbar by viewModel.toolbarPosition.collectAsStateWithLifecycle()
     GroupLabel("Theme")
     RadioGroup(
@@ -291,15 +309,6 @@ private fun AppearanceSettings(viewModel: SettingsViewModel) {
         onSelect = { viewModel.set(PrefKeys.THEME, it) },
     )
     Note("Websites get the same light or dark preference.")
-    Divider()
-    GroupLabel("Colours")
-    RadioGroup(
-        options = ZenPalette.entries
-            .filter { it != ZenPalette.DYNAMIC || ZenPalette.dynamicAvailable }
-            .map { it.pref to it.label },
-        selected = ZenPalette.fromPref(palette).pref,
-        onSelect = { viewModel.set(PrefKeys.PALETTE, it) },
-    )
     Divider()
     GroupLabel("Toolbar position")
     RadioGroup(
@@ -580,7 +589,8 @@ private fun GroupLabel(text: String) {
         text,
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
+        // Labels are not pressable, so they stay out of the accent colour.
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
             .padding(start = ZenSpacing.l, end = ZenSpacing.l, top = ZenSpacing.l, bottom = ZenSpacing.xs)
             .semantics { heading() },
