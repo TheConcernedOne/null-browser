@@ -55,11 +55,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.zen.browser.model.HistoryEntry
 import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTheme
+import androidx.compose.foundation.border
 import dagger.hilt.android.AndroidEntryPoint
 import java.time.ZoneId
 
@@ -125,6 +127,8 @@ private fun HistoryScreen(viewModel: HistoryViewModel, onClose: () -> Unit, onOp
                 .padding(padding)
                 .padding(start = PageCardInset, end = PageCardInset, bottom = PageCardInset)
                 .clip(RoundedCornerShape(PageCardRadius))
+                // The same hairline as the page card, so the card still reads against the dark ground.
+                .border(1.dp, ZenTheme.chrome.cardEdge, RoundedCornerShape(PageCardRadius))
                 .background(MaterialTheme.colorScheme.surface),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -153,7 +157,9 @@ private fun HistoryScreen(viewModel: HistoryViewModel, onClose: () -> Unit, onOp
                             Text(
                                 bucket.title,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                // Labels are not pressable, so they stay out of the accent colour.
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.m)
                                     .semantics { heading() },
                             )

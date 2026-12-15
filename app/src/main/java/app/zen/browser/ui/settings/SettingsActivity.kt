@@ -100,6 +100,7 @@ import app.zen.browser.ui.theme.ThemeMode
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTheme
+import androidx.compose.foundation.border
 import dagger.hilt.android.AndroidEntryPoint
 import kotlin.math.roundToInt
 
@@ -207,6 +208,8 @@ fun SettingsScreen(
                 .padding(padding)
                 .padding(start = PageCardInset, end = PageCardInset, bottom = PageCardInset)
                 .clip(RoundedCornerShape(PageCardRadius))
+                // The same hairline as the page card, so the card still reads against the dark ground.
+                .border(1.dp, ZenTheme.chrome.cardEdge, RoundedCornerShape(PageCardRadius))
                 .background(MaterialTheme.colorScheme.surface),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -586,7 +589,8 @@ private fun GroupLabel(text: String) {
         text,
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
+        // Labels are not pressable, so they stay out of the accent colour.
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
             .padding(start = ZenSpacing.l, end = ZenSpacing.l, top = ZenSpacing.l, bottom = ZenSpacing.xs)
             .semantics { heading() },
