@@ -3,7 +3,7 @@
 _Owner: Claude Code (orchestrator). Update at the end of every task._
 
 ## Current goal
-**v0.1: personal daily driver** (see `orchestration/MVP.md`). Current phase: **v0.1 tagged 2026-12-15** (Phase 4 done). Phases 0, 1 and 3 done; Phase 2 covered by tab groups. **Start here: `orchestration/tasks/HANDOFF-phase4-hardening.md`** (4.1 30-tab proof, 4.2 cold start measured 2.6-3.1 s vs 2 s target, smoke checklist needs updating, then tag v0.1).
+**v0.1: personal daily driver** (see `orchestration/MVP.md`). Current phase: **v0.1 tagged 2026-12-15** (Phase 4 done). Phases 0, 1 and 3 done; Phase 2 covered by tab groups. Phase 4 results: Next steps below; open items for after v0.1: `orchestration/tasks/HANDOFF-phase4-hardening.md` "Open items".
 
 ## In flight
 | Task | Owner | Files locked | Status |
