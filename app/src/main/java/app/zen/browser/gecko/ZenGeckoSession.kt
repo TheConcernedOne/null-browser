@@ -92,9 +92,15 @@ class ZenGeckoSession(
     /** Android killed the content process while this tab was hidden; it is restored when shown. */
     private var killedInBackground = false
 
-    /** Set while [recover] reopens the session, until the restored page reports its location. */
+    /**
+     * Set while a page is being restored or first loaded, until it reports its real location. A new or reopened
+     * session passes through about:blank first; reporting that would blank the address bar and save about:blank
+     * as the tab URL.
+     */
     private var restoring = false
-        private set
+
+    /** Whether this session has reported a page location yet. */
+    private var reportedLocation = false
 
     init {
         if (!isIncognito) {
@@ -168,10 +174,9 @@ class ZenGeckoSession(
             ) {
                 Log.d(tag, "onLocationChange url=${url?.take(80)}")
                 // A reopened session passes through about:blank before its restored page; keep showing the old URL.
-                if (restoring) {
-                    if (url == null || url == "about:blank") return
-                    restoring = false
-                }
+                if (isRestorePlaceholder(restoring, url)) return
+                restoring = false
+                reportedLocation = true
                 // Our error page is a data: URI; keep reporting the URL that failed so the address bar stays meaningful.
                 val isErrorPage = url != null && url.startsWith(ERROR_PAGE_PREFIX)
                 if (contentUrl != url) historyTitle = null
@@ -300,6 +305,7 @@ class ZenGeckoSession(
             // Gecko reports page start only once the request is under way; on a cold start that is seconds away.
             // Announce the load now so the UI can show activity (and Stop) straight away. onPageStop ends it.
             navigationListener?.onPageStart(url)
+            if (!reportedLocation && url != "about:blank") restoring = true
             session.loadUri(url)
         }
     }
@@ -400,7 +406,10 @@ class ZenGeckoSession(
     /** Returns the latest state delivered by Gecko's progress delegate. */
     fun saveState(): GeckoSession.SessionState? = sessionState
 
-    fun restoreState(state: GeckoSession.SessionState) = session.restoreState(state)
+    fun restoreState(state: GeckoSession.SessionState) {
+        if (!reportedLocation) restoring = true
+        session.restoreState(state)
+    }
 
     fun destroy() {
         attachedView?.get()?.let(::detachView)
@@ -464,3 +473,7 @@ private fun SecurityInformation.toSiteSecurity(): SiteSecurity {
         isException = isException,
     )
 }
+
+/** While a session is restoring, Gecko's interim about:blank (or a null location) is not the tab's page. */
+internal fun isRestorePlaceholder(restoring: Boolean, url: String?): Boolean =
+    restoring && (url == null || url == "about:blank")
