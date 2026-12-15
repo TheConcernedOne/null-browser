@@ -11,6 +11,7 @@ import app.zen.browser.db.ZenDatabase
 import app.zen.browser.gecko.ExternalLink
 import app.zen.browser.gecko.HistoryRecorder
 import app.zen.browser.gecko.LinkTarget
+import app.zen.browser.gecko.PagePrompt
 import app.zen.browser.gecko.SiteSecurity
 import app.zen.browser.gecko.TrackingProtection
 import app.zen.browser.gecko.ZenGeckoSession
@@ -154,6 +155,25 @@ class MainViewModel @Inject constructor(
     private val _downloadOffer = MutableStateFlow<DownloadOffer?>(null)
     val downloadOffer: StateFlow<DownloadOffer?> = _downloadOffer.asStateFlow()
 
+    /** FIFO per tab, in memory only (including private prompts and entered credentials). */
+    private val pendingPagePrompts = mutableMapOf<String, List<PagePrompt>>()
+    private val _pagePrompt = MutableStateFlow<PagePrompt?>(null)
+    val pagePrompt: StateFlow<PagePrompt?> = _pagePrompt.asStateFlow()
+    private val _launchedPagePrompt = MutableStateFlow<PagePrompt?>(null)
+    val launchedPagePrompt: StateFlow<PagePrompt?> = _launchedPagePrompt.asStateFlow()
+
+    fun markPagePromptLaunched(prompt: PagePrompt) { _launchedPagePrompt.value = prompt }
+    fun pagePromptReturned(id: String) {
+        if (_launchedPagePrompt.value?.id == id) _launchedPagePrompt.value = null
+    }
+
+    private fun refreshPagePrompt() {
+        _pagePrompt.value = pendingPagePrompts[_currentTabId.value]?.firstOrNull()
+    }
+
+    /** System picker results belong to the launching request, even after rotation or switching tabs. */
+    fun pagePromptById(id: String): PagePrompt? = pendingPagePrompts.values.asSequence().flatten().firstOrNull { it.id == id }
+
     val searchEngine: StateFlow<String> = prefState(PrefKeys.SEARCH_ENGINE, "duckduckgo")
     val searchCustomTemplate: StateFlow<String> = prefState(PrefKeys.SEARCH_CUSTOM_TEMPLATE, "")
     val toolbarPosition: StateFlow<ToolbarPosition> = prefs.observe(PrefKeys.TOOLBAR_POSITION, ToolbarPosition.BOTTOM.pref)
@@ -286,6 +306,7 @@ class MainViewModel @Inject constructor(
             next?.setVisible(true)
         }
         _currentTabId.value = tab?.id
+        refreshPagePrompt()
         _currentSession.value = next
         if (_fullscreen.value) _fullscreen.value = false
         tab?.let { t ->
@@ -572,6 +593,23 @@ class MainViewModel @Inject constructor(
 
             override fun onPermissionRequest(request: GeckoSession.PermissionDelegate.ContentPermission) = Unit
         }
+        session.promptListener = object : ZenGeckoSession.PromptListener {
+            override fun onPrompt(prompt: PagePrompt) {
+                pendingPagePrompts[tab.id] = pendingPagePrompts[tab.id].orEmpty() + prompt
+                refreshPagePrompt()
+            }
+
+            override fun onPromptDismissed(prompt: PagePrompt) {
+                val remaining = pendingPagePrompts[tab.id].orEmpty().filterNot { it === prompt }
+                if (remaining.isEmpty()) pendingPagePrompts.remove(tab.id) else pendingPagePrompts[tab.id] = remaining
+                refreshPagePrompt()
+            }
+
+            override fun onPromptUpdated(previous: PagePrompt, updated: PagePrompt) {
+                pendingPagePrompts[tab.id] = pendingPagePrompts[tab.id].orEmpty().map { if (it === previous) updated else it }
+                refreshPagePrompt()
+            }
+        }
         session.progressListener = object : ZenGeckoSession.ProgressListener {
             override fun onProgress(progress: Float) {
                 updateRuntime(tab.id) { if (it.progress == null) it else it.copy(progress = progress.toInt().coerceIn(0, 100)) }
@@ -666,6 +704,7 @@ class MainViewModel @Inject constructor(
         val excess = sessions.size - maxLiveSessions
         if (excess <= 0) return
         suspendableSessionIds(sessions.keys.toList(), current, _privateTabs.value.mapTo(HashSet()) { it.id })
+            .filterNot { it in pendingPagePrompts }
             .take(excess).forEach { id ->
                 val session = sessions.remove(id) ?: return@forEach
                 session.saveState()?.let { savedStates[id] = it }
@@ -677,12 +716,13 @@ class MainViewModel @Inject constructor(
     /** Keep the visible session and one private session (if any) so private cookies survive memory pressure. */
     fun onTrimMemory() {
         val current = _currentTabId.value
-        suspendableSessionIds(sessions.keys.toList(), current, _privateTabs.value.mapTo(HashSet()) { it.id }).forEach { id ->
-            sessions.remove(id)?.let { session ->
-                session.saveState()?.let { savedStates[id] = it }
-                session.destroy()
+        suspendableSessionIds(sessions.keys.toList(), current, _privateTabs.value.mapTo(HashSet()) { it.id })
+            .filterNot { it in pendingPagePrompts }.forEach { id ->
+                sessions.remove(id)?.let { session ->
+                    session.saveState()?.let { savedStates[id] = it }
+                    session.destroy()
+                }
             }
-        }
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -720,6 +760,9 @@ class MainViewModel @Inject constructor(
         cancelDownload()
         sessions.values.forEach { it.destroy() }
         sessions.clear()
+        pendingPagePrompts.clear()
+        _launchedPagePrompt.value = null
+        refreshPagePrompt()
         privateCookieKeeper?.destroy()
         privateCookieKeeper = null
     }

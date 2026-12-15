@@ -15,6 +15,7 @@ import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.NavigationDelegate.LoadRequest
 import org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission
 import org.mozilla.geckoview.GeckoSession.ProgressDelegate.SecurityInformation
+import org.mozilla.geckoview.GeckoSession.PromptDelegate
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.WebRequestError
@@ -67,6 +68,9 @@ class ZenGeckoSession(
     var navigationListener: NavigationListener? = null
     var contentListener: ContentListener? = null
     var downloadListener: DownloadListener? = null
+    var promptListener: PromptListener? = null
+    private val pendingPrompts = mutableMapOf<PagePromptResponse, PagePrompt>()
+    private var destroyed = false
 
     private var currentUrl: String? = null
     /** Raw document URL, unlike currentUrl which deliberately retains the failed URL on error pages. */
@@ -273,6 +277,7 @@ class ZenGeckoSession(
                 // background. That is not a fault of the page: restore it quietly, now if it is on screen,
                 // otherwise the next time it is shown. Only real crashes show the "stopped working" page.
                 Log.w(tag, "onKill (content process killed), visible=$visible")
+                dismissPrompts()
                 if (visible) recover() else killedInBackground = true
             }
         }
@@ -282,6 +287,20 @@ class ZenGeckoSession(
                 trackersBlocked++
                 navigationListener?.onTrackersBlocked(trackersBlocked)
             }
+        }
+
+        session.promptDelegate = object : PromptDelegate {
+            override fun onAlertPrompt(session: GeckoSession, prompt: PromptDelegate.AlertPrompt) = offerPrompt(prompt)
+            override fun onButtonPrompt(session: GeckoSession, prompt: PromptDelegate.ButtonPrompt) = offerPrompt(prompt)
+            override fun onTextPrompt(session: GeckoSession, prompt: PromptDelegate.TextPrompt) = offerPrompt(prompt)
+            override fun onAuthPrompt(session: GeckoSession, prompt: PromptDelegate.AuthPrompt) = offerPrompt(prompt)
+            override fun onChoicePrompt(session: GeckoSession, prompt: PromptDelegate.ChoicePrompt) = offerPrompt(prompt)
+            override fun onDateTimePrompt(session: GeckoSession, prompt: PromptDelegate.DateTimePrompt) = offerPrompt(prompt)
+            override fun onColorPrompt(session: GeckoSession, prompt: PromptDelegate.ColorPrompt) = offerPrompt(prompt)
+            override fun onFilePrompt(session: GeckoSession, prompt: PromptDelegate.FilePrompt) = offerPrompt(prompt)
+            override fun onBeforeUnloadPrompt(session: GeckoSession, prompt: PromptDelegate.BeforeUnloadPrompt) = offerPrompt(prompt)
+            override fun onRepostConfirmPrompt(session: GeckoSession, prompt: PromptDelegate.RepostConfirmPrompt) = offerPrompt(prompt)
+            override fun onSharePrompt(session: GeckoSession, prompt: PromptDelegate.SharePrompt) = offerPrompt(prompt)
         }
 
         session.permissionDelegate = object : GeckoSession.PermissionDelegate {
@@ -367,6 +386,7 @@ class ZenGeckoSession(
     }
 
     private fun markCrashed() {
+        dismissPrompts()
         crashed = true
         navigationListener?.onPageStop(false)
         navigationListener?.onCrashChange(true)
@@ -412,10 +432,51 @@ class ZenGeckoSession(
     }
 
     fun destroy() {
+        destroyed = true
+        dismissPrompts()
         attachedView?.get()?.let(::detachView)
         if (session.isOpen) {
             session.close()
         }
+    }
+
+    private fun offerPrompt(raw: PromptDelegate.BasePrompt): GeckoResult<PromptDelegate.PromptResponse> {
+        val response = PagePromptResponse(raw)
+        if (destroyed) {
+            response.dismiss()
+            return response.result
+        }
+        val origin = contentUrl ?: currentUrl
+        val model = toPagePrompt(raw, origin, response)
+        pendingPrompts[response] = model
+        response.onFinished = {
+            pendingPrompts.remove(response)?.let { finished ->
+                finished.active = false
+                promptListener?.onPromptDismissed(finished)
+            }
+        }
+        raw.setDelegate(object : PromptDelegate.PromptInstanceDelegate {
+            override fun onPromptDismiss(prompt: PromptDelegate.BasePrompt) {
+                response.dismiss()
+            }
+
+            override fun onPromptUpdate(prompt: PromptDelegate.BasePrompt) {
+                if (response.completed) return
+                val previous = pendingPrompts[response] ?: return
+                response.prompt.setDelegate(null)
+                response.prompt = prompt
+                val updated = toPagePrompt(prompt, origin, response)
+                previous.active = false
+                pendingPrompts[response] = updated
+                promptListener?.onPromptUpdated(previous, updated)
+            }
+        })
+        promptListener?.onPrompt(model) ?: model.dismiss()
+        return response.result
+    }
+
+    private fun dismissPrompts() {
+        pendingPrompts.values.toList().forEach { it.dismiss() }
     }
 
     private fun isOnline(): Boolean {
@@ -455,6 +516,13 @@ class ZenGeckoSession(
 
     interface DownloadListener {
         fun onDownloadRequest(request: WebResponse)
+    }
+
+    interface PromptListener {
+        fun onPrompt(prompt: PagePrompt)
+        /** Called after either a UI answer or page-side dismissal completes the request. */
+        fun onPromptDismissed(prompt: PagePrompt)
+        fun onPromptUpdated(previous: PagePrompt, updated: PagePrompt)
     }
 }
 

@@ -185,3 +185,12 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-15. Scaffolds set `contentColor = onSurface`. New `LocalZenBaseChrome` (always light/dark) in `ZenTheme`; the tray uses it for the normal page and wraps the private page in `ZenPrivateColorScheme`. Phone (debug build): titles readable, normal page graphite, private page plum.
 - tried and failed: none.
 - tags: compose, theme, zen-ui
+
+## BUG-018: Dropdowns, JS dialogs and file upload did nothing (no PromptDelegate)
+- first seen / last seen: 2026-12-15 / 2026-12-15   (Xiaomi, v0.1 release build; UX audit C1/C2)
+- symptom: tapping a `<select>` focused it but no option list opened; `confirm()` showed no dialog and the page got Cancel. File upload, HTTP auth, date/colour inputs, before-unload and repost prompts were dropped too.
+- where: `gecko/ZenGeckoSession.kt` (no `session.promptDelegate`).
+- root cause: confirmed. GeckoView has no default PromptDelegate, so every page prompt is dismissed.
+- fix: 2026-12-15, branch `fix/page-prompts` (Codex brief 012 + Claude). `gecko/PagePrompts.kt` (prompt model, one-shot answers, pure helpers), `ui/main/PagePromptUi.kt` (dialogs, choice sheet, date/time/colour pickers, file picker, share), per-tab queue in `MainViewModel` (background-tab prompts wait; closing/crashing a tab dismisses its prompts). Build: 182 tests, 0 failures. Phone (debug build): select sheet sets Option 2, confirm dialog, prompt returns "zen", auth dialog + Cancel → "Not authorized", upload shows the picked file name.
+- tried and failed: passing the picker's `content://` URI straight to `FilePrompt.confirm(Context, Uri[])` → page kept "No file selected", logcat `GeckoViewFilePickerDelegate ... NS_ERROR_FILE_UNRECOGNIZED_PATH`. Fixed by copying picked files to `cacheDir/upload/<uuid>/<name>` off the main thread and confirming with `file://` URIs (as Firefox does); copies older than a day are deleted on the next upload.
+- tags: geckoview, prompts, web-compat
