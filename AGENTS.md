@@ -20,7 +20,7 @@ Zen Browser for Android: Kotlin, Jetpack Compose, GeckoView, Hilt, Room, DataSto
 3. **Scope:** change only what the task requires. No dependency, plugin, Kotlin/AGP/Gradle version or repository changes without explicit approval in the brief.
 4. **Preserve user work:** never revert, reformat or delete files you did not create. `*.bak` / `*_fixed.kt` / `*.diff` belong to the user.
 5. **Secrets:** never read, print or edit `local.properties`, keystores, `auth.json` or tokens.
-6. **Git:** local repo, no remote. Don't commit, push, rebase or reset unless the brief says so.
+6. **Git:** private GitHub remote `origin` (TheConcernedOne/Zen-android, branch `master`). Don't commit, push, rebase or reset unless the brief says so.
 7. **Disagreement:** don't accept the other agent's conclusion on authority. Re-check the source, or run the test.
 8. **Bug log:** before fixing a bug or build failure, search `orchestration/BUGLOG.md` for the error text or file. After fixing it (or after a failed attempt), append an entry in its format, including what did not work.
 
