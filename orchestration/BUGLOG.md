@@ -176,3 +176,12 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - tried and failed: none. Side note: the first build of this fix hung in `testGeckoviewDebugUnitTest` for 27 min (0 CPU in Gradle and the test worker); stopping the worker and rerunning passed in 91 s.
 - tags: geckoview, session-restore, data-loss
 
+
+## BUG-017: Black text in dark Settings/History; plum tab manager on the normal page (Zen UI)
+- first seen / last seen: 2026-12-15 / 2026-12-15   (Xiaomi, release build of `feat/zen-ui`)
+- symptom: in dark mode the Settings and History list titles were black on the dark card. When the current tab was private, the tab manager's normal Tabs page was plum with dark text.
+- where: `ui/settings/SettingsActivity.kt`, `ui/history/HistoryActivity.kt` (Scaffold), `ui/main/TabTray.kt` (chrome provider).
+- root cause: confirmed from screenshots + code. A Scaffold with `containerColor = Color.Transparent` gets `contentColorFor(Transparent)` = unspecified, so text fell back to black. The tray read `LocalZenChrome.current`, which MainActivity sets to the private chrome whenever the current tab is private.
+- fix: 2026-12-15. Scaffolds set `contentColor = onSurface`. New `LocalZenBaseChrome` (always light/dark) in `ZenTheme`; the tray uses it for the normal page and wraps the private page in `ZenPrivateColorScheme`. Phone (debug build): titles readable, normal page graphite, private page plum.
+- tried and failed: none.
+- tags: compose, theme, zen-ui
