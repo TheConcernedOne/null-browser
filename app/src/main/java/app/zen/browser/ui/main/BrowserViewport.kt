@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
@@ -164,12 +163,12 @@ fun NewTabPage(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(ZenSpacing.xxl))
-            if (!isPrivate) ZenMark()
+            ZenMarkLarge(accent = colors.primary, ink = colors.onSurface)
             Spacer(Modifier.height(ZenSpacing.l))
             Spacer(Modifier.height(ZenSpacing.xl))
             Surface(
                 onClick = onSearch,
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = MaterialTheme.shapes.large,
                 color = colors.surfaceContainerHigh,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -242,23 +241,4 @@ fun NewTabPage(
         }
     }
 }
-
-/** A quiet brand mark: a soft ring, not a logo copy. */
-@Composable
-private fun ZenMark() {
-    val colors = MaterialTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .size(56.dp)
-            .background(colors.primaryContainer, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier
-                .size(22.dp)
-                .background(colors.primary, CircleShape)
-        )
-    }
-}
-
 

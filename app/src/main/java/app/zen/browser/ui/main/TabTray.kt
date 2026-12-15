@@ -131,6 +131,10 @@ import app.zen.browser.model.Tab
 import app.zen.browser.ui.theme.ZenRadius
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
+import app.zen.browser.ui.theme.LocalZenBaseChrome
+import app.zen.browser.ui.theme.LocalZenChrome
+import app.zen.browser.ui.theme.ZenPrivateColorScheme
+import app.zen.browser.ui.theme.ZenPrivateChrome
 import app.zen.browser.ui.theme.ZenTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -241,10 +245,18 @@ fun TabTray(
         },
     )
 
-    Surface(modifier.fillMaxSize(), color = colors.surface, contentColor = colors.onSurface) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+    // The tray sits on the Zen ground, plum and in private colours only while the private section is open,
+    // whichever kind of tab is current behind it.
+    CompositionLocalProvider(LocalZenChrome provides if (privateMode) ZenPrivateChrome else LocalZenBaseChrome.current) {
+    MaterialTheme(colorScheme = if (privateMode) ZenPrivateColorScheme else colors) {
+    Surface(modifier.fillMaxSize(), color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) {
+        Box(Modifier.fillMaxSize().zenGround().safeDrawingPadding()) {
             Column(Modifier.fillMaxSize()) {
-                PrimaryTabRow(selectedTabIndex = if (privateMode) 1 else 0) {
+                PrimaryTabRow(
+                    selectedTabIndex = if (privateMode) 1 else 0,
+                    containerColor = Color.Transparent,
+                    divider = {},
+                ) {
                     ModeTab(selected = !privateMode, onClick = { privateMode = false }, text = { Text("Tabs") })
                     ModeTab(selected = privateMode, onClick = { privateMode = true }, text = { Text("Private") })
                 }
@@ -291,6 +303,8 @@ fun TabTray(
                 )
             }
         }
+    }
+    }
     }
 
     if (confirmCloseAll) {
@@ -472,7 +486,12 @@ private fun TrayBottomBar(
             }
         }
         Spacer(Modifier.weight(1f))
-        FloatingActionButton(onClick = onNewTab) {
+        FloatingActionButton(
+            onClick = onNewTab,
+            shape = RoundedCornerShape(ZenRadius.l),
+            containerColor = colors.primary,
+            contentColor = colors.onPrimary,
+        ) {
             Icon(Icons.Default.Add, contentDescription = if (isPrivate) "New private tab" else "New tab")
         }
     }
@@ -843,7 +862,7 @@ private fun GridCard(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (checked) colors.secondaryContainer else colors.surfaceContainerHigh)
+            .background(if (checked) colors.secondaryContainer else if (current) ZenTheme.chrome.tileStrong else ZenTheme.chrome.tile)
             .then(if (current) Modifier.border(CURRENT_BORDER, colors.primary, shape) else Modifier),
     ) {
         Row(
@@ -893,8 +912,8 @@ private fun ListRow(
             .background(
                 when {
                     checked -> colors.secondaryContainer
-                    current -> colors.surfaceContainerHighest
-                    else -> colors.surfaceContainerLow
+                    current -> ZenTheme.chrome.tileStrong
+                    else -> ZenTheme.chrome.tile
                 }
             )
             .then(if (current) Modifier.border(CURRENT_BORDER, colors.primary, shape) else Modifier)
@@ -1036,7 +1055,7 @@ private fun GroupCard(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(colors.surfaceContainerHigh)
+            .background(ZenTheme.chrome.tile)
             .then(if (current) Modifier.border(CURRENT_BORDER, colors.primary, shape) else Modifier)
             .graphicsLayer { alpha = if (selecting) 0.5f else 1f }
             .clickable(enabled = !selecting, onClick = onOpen)
@@ -1104,7 +1123,7 @@ private fun GroupRow(
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .clip(shape)
-            .background(colors.surfaceContainerLow)
+            .background(ZenTheme.chrome.tile)
             .then(if (current) Modifier.border(CURRENT_BORDER, colors.primary, shape) else Modifier)
             .graphicsLayer { alpha = if (selecting) 0.5f else 1f }
             .clickable(enabled = !selecting, onClick = onOpen)

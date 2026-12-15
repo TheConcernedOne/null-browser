@@ -36,4 +36,6 @@
     <color name="info">#4DA6FF</color>
 
     <color name="transparent">#00000000</color>
+    <color name="zen_ground">#1B191D</color>
+    <color name="zen_accent">#F4B48A</color>
 </resources>

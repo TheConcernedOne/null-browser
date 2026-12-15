@@ -42,13 +42,15 @@ fun errorPageHtml(failedUrl: String?, failure: LoadFailure): String {
 <title>${failure.title.escapeHtml()}</title>
 <style>
 :root{color-scheme:light dark}
-body{font-family:sans-serif;margin:0;padding:48px 24px;background:#fbf8fd;color:#1b1b21}
+body{font-family:sans-serif;margin:0;padding:56px 24px;background:#fcfaf8;color:#231e22}
+svg{display:block;margin:0 0 24px}.r1{stroke:#9a4f28}.r2,.r3{stroke:#231e22}
 h1{font-size:1.4em;margin:0 0 12px}
 p{line-height:1.5;margin:0 0 12px}
-.url{color:#46464f;word-break:break-all;font-size:.9em}
-a{display:inline-block;margin-top:20px;padding:12px 24px;border-radius:24px;background:#4a56b5;color:#fff;text-decoration:none;font-weight:600}
-@media (prefers-color-scheme:dark){body{background:#131318;color:#e4e1e9}.url{color:#c7c5d0}a{background:#bcc2ff;color:#1c2683}}
+.url{color:#5a5156;word-break:break-all;font-size:.9em}
+a{display:inline-block;margin-top:20px;padding:13px 24px;border-radius:14px;background:#9a4f28;color:#fff;text-decoration:none;font-weight:600}
+@media (prefers-color-scheme:dark){body{background:#211e24;color:#ede7ec}.url{color:#b8afb6}a{background:#f4b48a;color:#4a2612}.r1{stroke:#f4b48a}.r2,.r3{stroke:#ede7ec}}
 </style></head><body>
+<svg width="48" height="48" viewBox="0 0 48 48" fill="none" aria-hidden="true"><circle class="r1" cx="24" cy="24" r="22" stroke-width="2"/><circle class="r2" cx="24" cy="24" r="15" stroke-width="1.5" opacity=".4"/><circle class="r3" cx="24" cy="24" r="8.5" stroke-width="1.25" opacity=".22"/></svg>
 <h1>${failure.title.escapeHtml()}</h1>
 <p>${failure.hint.escapeHtml()}</p>
 <p class="url">$shown</p>

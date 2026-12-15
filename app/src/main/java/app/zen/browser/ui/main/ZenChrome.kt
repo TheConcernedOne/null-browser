@@ -11,7 +11,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,7 +54,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -80,10 +78,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -97,11 +93,16 @@ import androidx.compose.ui.unit.dp
 import app.zen.browser.model.Tab
 import app.zen.browser.ui.theme.AddressTextStyle
 import app.zen.browser.ui.theme.ZenRadius
+import app.zen.browser.ui.theme.LocalZenChrome
+import app.zen.browser.ui.theme.ZenPrivateChrome
 import app.zen.browser.ui.theme.ZenPrivateColorScheme
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTheme
 import kotlinx.coroutines.delay
+
+/** Softly squared, like the URL bar on Zen desktop, rather than a full pill. */
+private val AddressRadius = 14.dp
 
 /** The tap that focuses the address field moves the caret just after focus lands and would undo select-all. */
 private const val SELECT_ALL_GRACE_MS = 250L
@@ -113,6 +114,7 @@ fun BrowserModeTheme(isPrivate: Boolean, content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalSaveableStateRegistry provides if (isPrivate) null else registry,
         LocalContentColor provides if (isPrivate) ZenPrivateColorScheme.onSurface else LocalContentColor.current,
+        LocalZenChrome provides if (isPrivate) ZenPrivateChrome else LocalZenChrome.current,
     ) {
         MaterialTheme(colorScheme = if (isPrivate) ZenPrivateColorScheme else MaterialTheme.colorScheme, content = content)
     }
@@ -200,17 +202,16 @@ fun BrowserToolbar(
         ) {
             AddressHint(lastIntent, top = position == ToolbarPosition.BOTTOM)
         }
-        ProgressLine(runtime)
     }
 
-    Surface(modifier = modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(modifier = modifier.fillMaxWidth(), color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) {
         Column {
             if (position == ToolbarPosition.BOTTOM) pageSide()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(ZenSize.toolbar)
-                    .padding(horizontal = ZenSpacing.xs),
+                    .padding(horizontal = ZenSpacing.xxs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AnimatedVisibility(
@@ -269,33 +270,19 @@ fun BrowserToolbar(
                     exit = shrinkHorizontally(motion.exit()) + fadeOut(motion.exit()),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (showTabsButton) TabCountButton(tabCount, tab?.isIncognito == true, actions.onShowTabs)
+                        if (showTabsButton) {
+                            ZenRingButton(
+                                count = tabCount,
+                                isPrivate = tab?.isIncognito == true,
+                                progress = runtime.progress,
+                                onClick = actions.onShowTabs,
+                            )
+                        }
                         ToolbarMenu(hasPage = pageUrl.isNotEmpty(), hasSession = hasSession, runtime = runtime, actions = actions)
                     }
                 }
             }
             if (position == ToolbarPosition.TOP) pageSide()
-        }
-    }
-}
-
-@Composable
-private fun ProgressLine(runtime: TabRuntime) {
-    val reduced = ZenTheme.motion.reduced
-    Box(Modifier.fillMaxWidth().height(ZenSize.progress)) {
-        val progress = runtime.progress ?: return@Box
-        val modifier = Modifier.fillMaxSize()
-        // 0 means "started, nothing reported yet" (DNS, connect): show motion rather than an empty track.
-        if (progress <= 0 && !reduced) {
-            LinearProgressIndicator(modifier = modifier, trackColor = Color.Transparent, gapSize = 0.dp)
-        } else {
-            LinearProgressIndicator(
-                progress = { progress.coerceAtLeast(5) / 100f },
-                modifier = modifier,
-                trackColor = Color.Transparent,
-                gapSize = 0.dp,
-                drawStopIndicator = {},
-            )
         }
     }
 }
@@ -321,8 +308,9 @@ private fun AddressPill(
 
     Surface(
         modifier = Modifier.fillMaxWidth().height(ZenSize.addressBar),
-        shape = RoundedCornerShape(ZenRadius.pill),
-        color = if (focused) colors.surfaceContainerHighest else colors.surfaceContainerHigh,
+        shape = RoundedCornerShape(AddressRadius),
+        color = if (focused) ZenTheme.chrome.layerStrong else ZenTheme.chrome.layer,
+        contentColor = colors.onSurface,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (isPrivate) {
@@ -407,27 +395,6 @@ private fun siteIndicator(pageUrl: String, runtime: TabRuntime): SiteIndicator {
 }
 
 @Composable
-private fun TabCountButton(count: Int, isPrivate: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val label = if (count > 99) "∞" else count.toString()
-    // Fixed size: the count lives in a 22dp frame and must not overflow at large font scales.
-    val fontSize = with(LocalDensity.current) { 12.dp.toSp() }
-    IconButton(onClick = onClick, modifier = Modifier.semantics {
-        contentDescription = if (isPrivate) "Private tabs, $count open" else "Tabs, $count open"
-    }) {
-        Box(
-            modifier = Modifier
-                .size(22.dp)
-                .border(1.5.dp, colors.onSurface, RoundedCornerShape(6.dp))
-                .clearAndSetSemantics { },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(label, fontSize = fontSize, fontWeight = FontWeight.Bold, color = colors.onSurface)
-        }
-    }
-}
-
-@Composable
 private fun ToolbarMenu(hasPage: Boolean, hasSession: Boolean, runtime: TabRuntime, actions: ToolbarActions) {
     var expanded by remember { mutableStateOf(false) }
     val run = { action: () -> Unit ->
@@ -438,7 +405,12 @@ private fun ToolbarMenu(hasPage: Boolean, hasSession: Boolean, runtime: TabRunti
         IconButton(onClick = { expanded = true }) {
             Icon(Icons.Default.MoreVert, contentDescription = "Menu")
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            shape = RoundedCornerShape(ZenRadius.l),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
             DropdownMenuItem(
                 text = { Text("New tab") },
                 leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },

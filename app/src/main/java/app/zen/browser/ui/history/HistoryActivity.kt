@@ -2,6 +2,14 @@
 
 package app.zen.browser.ui.history
 
+import app.zen.browser.ui.main.PageCardRadius
+import app.zen.browser.ui.main.PageCardInset
+import app.zen.browser.ui.main.zenGround
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -88,9 +96,14 @@ private fun HistoryScreen(viewModel: HistoryViewModel, onClose: () -> Unit, onOp
     val zone = ZoneId.systemDefault()
 
     Scaffold(
+        modifier = Modifier.zenGround(),
+        // Transparent so the Zen ground shows; the content colour must then be set, or text defaults to black.
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = {
             TopAppBar(
                 title = { Text("History") },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = {
                     IconButton(onClick = onClose) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -107,7 +120,12 @@ private fun HistoryScreen(viewModel: HistoryViewModel, onClose: () -> Unit, onOp
         },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding),
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(start = PageCardInset, end = PageCardInset, bottom = PageCardInset)
+                .clip(RoundedCornerShape(PageCardRadius))
+                .background(MaterialTheme.colorScheme.surface),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             OutlinedTextField(
