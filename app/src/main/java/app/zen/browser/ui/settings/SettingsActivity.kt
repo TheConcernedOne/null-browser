@@ -37,6 +37,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -85,6 +86,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -92,6 +95,9 @@ import app.zen.browser.gecko.CookiePolicy
 import app.zen.browser.gecko.EngineConfig
 import app.zen.browser.gecko.TrackingProtection
 import app.zen.browser.prefs.PrefKeys
+import app.zen.browser.prefs.hashPasscode
+import app.zen.browser.prefs.isValidPasscode
+import app.zen.browser.prefs.passcodeMatches
 import app.zen.browser.prefs.CloseInactiveTabs
 import app.zen.browser.prefs.OpenLinksInApps
 import app.zen.browser.ui.main.SearchEngine
@@ -355,6 +361,8 @@ private fun PrivacySettings(viewModel: SettingsViewModel) {
     val cookies by viewModel.cookiePolicy.collectAsStateWithLifecycle()
     val httpsOnly by viewModel.httpsOnly.collectAsStateWithLifecycle()
     val gpc by viewModel.globalPrivacyControl.collectAsStateWithLifecycle()
+    val privatePasscode by viewModel.privateTabsPasscode.collectAsStateWithLifecycle()
+    var passcodeDialog by remember { mutableStateOf(false) }
     GroupLabel("Tracking protection")
     RadioGroup(
         options = TrackingProtection.entries.map { it.pref to it.label },
@@ -383,7 +391,85 @@ private fun PrivacySettings(viewModel: SettingsViewModel) {
         checked = gpc,
         onChange = { viewModel.set(PrefKeys.GLOBAL_PRIVACY_CONTROL, it) },
     )
+    NavRow(
+        icon = null,
+        title = "Hide private tabs with a passcode",
+        summary = if (privatePasscode.isEmpty()) "Off"
+            else "On. Type the passcode in the address bar to show private tabs.",
+        onClick = { passcodeDialog = true },
+    )
     Note("Changes apply to pages you load from now on.")
+    if (passcodeDialog) PrivatePasscodeDialog(
+        stored = privatePasscode,
+        onDismiss = { passcodeDialog = false },
+        onSave = { hash ->
+            viewModel.set(PrefKeys.PRIVATE_TABS_PASSCODE, hash)
+            passcodeDialog = false
+        },
+    )
+}
+
+@Composable
+private fun PrivatePasscodeDialog(stored: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var changing by remember(stored) { mutableStateOf(stored.isEmpty()) }
+    var current by remember(stored) { mutableStateOf("") }
+    var passcode by remember(stored) { mutableStateOf("") }
+    var confirm by remember(stored) { mutableStateOf("") }
+    var wrong by remember(stored) { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Hide private tabs with a passcode") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {
+                if (changing) {
+                    PasscodeField("Passcode", passcode, { passcode = it })
+                    PasscodeField("Confirm", confirm, { confirm = it })
+                    Text("Use at least 4 characters. Letters, digits and symbols are allowed.",
+                        style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    PasscodeField("Current passcode", current, { current = it; wrong = false }, isError = wrong)
+                    if (wrong) Text("Wrong passcode", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            if (changing) {
+                TextButton(
+                    enabled = isValidPasscode(passcode) && passcode.trim() == confirm.trim(),
+                    onClick = { onSave(hashPasscode(passcode)) },
+                ) { Text("Save") }
+            } else {
+                Row {
+                    TextButton(onClick = {
+                        if (passcodeMatches(current, stored)) {
+                            changing = true
+                            current = ""
+                            wrong = false
+                        } else wrong = true
+                    }) { Text("Change") }
+                    TextButton(onClick = {
+                        if (passcodeMatches(current, stored)) onSave("") else wrong = true
+                    }) { Text("Turn off") }
+                }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun PasscodeField(label: String, value: String, onChange: (String) -> Unit, isError: Boolean = false) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        singleLine = true,
+        isError = isError,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable

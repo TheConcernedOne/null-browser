@@ -193,13 +193,16 @@ fun TabTray(
     loadThumbnail: suspend (String) -> ImageBitmap?,
     actions: TabTrayActions,
     recentlyClosed: List<Tab> = emptyList(),
+    startPrivate: Boolean = privateTabs.any { it.id == currentTabId },
+    privateHidden: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    var privateMode by remember { mutableStateOf(privateTabs.any { it.id == currentTabId }) }
+    var requestedPrivate by remember(privateHidden, startPrivate) { mutableStateOf(startPrivate && !privateHidden) }
+    val privateMode = !privateHidden && requestedPrivate
     val tabs = if (privateMode) privateTabs else normalTabs
-    var searching by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
+    var searching by remember(privateHidden) { mutableStateOf(false) }
+    var query by remember(privateHidden) { mutableStateOf("") }
     val searchFocus = remember { FocusRequester() }
     LaunchedEffect(searching) { if (searching) searchFocus.requestFocus() }
     var selecting by remember(privateMode) { mutableStateOf(false) }
@@ -325,7 +328,8 @@ fun TabTray(
             if (!selecting) {
                 TrayBottomBar(
                     isPrivate = privateMode,
-                    onModeChange = { privateMode = it },
+                    privateHidden = privateHidden,
+                    onModeChange = { requestedPrivate = it },
                     hasTabs = tabs.isNotEmpty(),
                     onSelectTabs = { selecting = true },
                     onTabSettings = actions.onTabSettings,
@@ -502,6 +506,7 @@ private fun SelectionBar(
 @Composable
 private fun TrayBottomBar(
     isPrivate: Boolean,
+    privateHidden: Boolean,
     onModeChange: (Boolean) -> Unit,
     hasTabs: Boolean,
     onSelectTabs: () -> Unit,
@@ -554,7 +559,9 @@ private fun TrayBottomBar(
                 }
             }
         }
-        SingleChoiceSegmentedButtonRow(Modifier.weight(1f).padding(horizontal = ZenSpacing.s).heightIn(min = ZenSize.touchTarget)) {
+        if (privateHidden) {
+            Text("Tabs", modifier = Modifier.weight(1f).padding(horizontal = ZenSpacing.s), textAlign = TextAlign.Center)
+        } else SingleChoiceSegmentedButtonRow(Modifier.weight(1f).padding(horizontal = ZenSpacing.s).heightIn(min = ZenSize.touchTarget)) {
             listOf("Tabs", "Private").forEachIndexed { index, label ->
                 SegmentedButton(selected = isPrivate == (index == 1), onClick = { onModeChange(index == 1) },
                     shape = SegmentedButtonDefaults.itemShape(index, 2), icon = {}) {

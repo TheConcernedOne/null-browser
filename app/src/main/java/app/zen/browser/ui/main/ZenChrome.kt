@@ -150,6 +150,7 @@ class ToolbarActions(
     val onToggleBookmark: () -> Unit,
     val onBookmarks: () -> Unit,
     val onAddToHomeScreen: () -> Unit,
+    val onPrivatePasscode: (String) -> Boolean = { false },
     val onDownloads: () -> Unit = {},
     val onMenuVisibilityChange: (Boolean) -> Unit = {},
 )
@@ -174,6 +175,7 @@ fun BrowserToolbar(
     suggest: suspend (String) -> AddressSuggestionResult,
     onSwitchTab: (String) -> Unit,
     isBookmarked: Boolean = false,
+    privateHidden: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val motion = ZenTheme.motion
@@ -229,7 +231,15 @@ fun BrowserToolbar(
     if (intent !is AddressIntent.Empty) lastIntent = intent
 
     val submit = {
-        resolveAddressInput(address.text, engine, customTemplate)?.let { target ->
+        // Match what was typed even if inline host completion has selected a suggested suffix.
+        if (actions.onPrivatePasscode(typedText)) {
+            address = TextFieldValue()
+            typedText = ""
+            suggestions = AddressSuggestionResult()
+            lastIntent = AddressIntent.Empty
+            keyboard?.hide()
+            focusManager.clearFocus()
+        } else resolveAddressInput(address.text, engine, customTemplate)?.let { target ->
             keyboard?.hide()
             focusManager.clearFocus()
             actions.onNavigate(target)
@@ -336,7 +346,8 @@ fun BrowserToolbar(
                             )
                         }
                         ToolbarMenu(hasPage = pageUrl.isNotEmpty(), hasSession = hasSession, runtime = runtime,
-                            isPrivate = tab?.isIncognito == true, isBookmarked = isBookmarked, actions = actions)
+                            isPrivate = tab?.isIncognito == true, isBookmarked = isBookmarked,
+                            privateHidden = privateHidden, actions = actions)
                     }
                 }
             }
@@ -459,6 +470,7 @@ private fun ToolbarMenu(
     runtime: TabRuntime,
     isPrivate: Boolean,
     isBookmarked: Boolean,
+    privateHidden: Boolean,
     actions: ToolbarActions,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -495,7 +507,7 @@ private fun ToolbarMenu(
                 leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
                 onClick = { run(actions.onNewTab) },
             )
-            DropdownMenuItem(
+            if (!privateHidden) DropdownMenuItem(
                 text = { Text("New private tab") },
                 leadingIcon = { Icon(Icons.Outlined.VisibilityOff, contentDescription = null) },
                 onClick = { run(actions.onNewPrivateTab) },

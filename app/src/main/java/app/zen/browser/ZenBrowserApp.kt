@@ -2,7 +2,9 @@ package app.zen.browser
 
 import android.app.ActivityManager
 import android.app.Application
+import android.app.Activity
 import android.os.Build
+import android.os.Bundle
 import android.os.Process
 import app.zen.browser.backup.DbBackup
 import androidx.hilt.work.HiltWorkerFactory
@@ -13,12 +15,20 @@ import app.zen.browser.gecko.EngineConfig
 import app.zen.browser.gecko.EngineSettings
 import app.zen.browser.gecko.GeckoPrefs
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.runBlocking
 import org.mozilla.geckoview.GeckoRuntime
 import javax.inject.Inject
 
 @HiltAndroidApp
 class ZenBrowserApp : Application(), Configuration.Provider {
+
+    private val _backgroundEvents = MutableStateFlow(0L)
+    /** Counts whole-app background transitions, including while the browser is behind another Zen activity. */
+    val backgroundEvents = _backgroundEvents.asStateFlow()
+    var isInBackground = false
+        private set
 
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
@@ -44,6 +54,28 @@ class ZenBrowserApp : Application(), Configuration.Provider {
         if (isMainProcess()) DbBackup.restorePendingOnStart(this)
         super.onCreate()
         INSTANCE = this
+        registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            private var started = 0
+
+            override fun onActivityStarted(activity: Activity) {
+                started++
+                isInBackground = false
+            }
+
+            override fun onActivityStopped(activity: Activity) {
+                started--
+                if (started == 0 && !activity.isChangingConfigurations) {
+                    isInBackground = true
+                    _backgroundEvents.value++
+                }
+            }
+
+            override fun onActivityCreated(activity: Activity, state: Bundle?) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
     }
 
     private fun isMainProcess(): Boolean {

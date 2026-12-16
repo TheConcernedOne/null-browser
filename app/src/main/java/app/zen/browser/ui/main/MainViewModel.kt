@@ -8,6 +8,7 @@ import androidx.lifecycle.asFlow
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import androidx.work.WorkManager
+import app.zen.browser.ZenBrowserApp
 import app.zen.browser.db.ZenDatabase
 import app.zen.browser.gecko.ExternalLink
 import app.zen.browser.gecko.HistoryRecorder
@@ -30,6 +31,7 @@ import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.prefs.CloseInactiveTabs
 import app.zen.browser.prefs.OpenLinksInApps
+import app.zen.browser.prefs.passcodeMatches
 import app.zen.browser.service.DownloadOffer
 import app.zen.browser.service.Downloads
 import app.zen.browser.service.resolveDownloadName
@@ -48,12 +50,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -148,6 +152,34 @@ class MainViewModel @Inject constructor(
     private val _privateTabs = MutableStateFlow<List<Tab>>(emptyList())
     val privateTabs: StateFlow<List<Tab>> = _privateTabs.asStateFlow()
 
+    // Read the small local preference before chrome can expose any private-tab controls on startup.
+    private var privatePasscode = runBlocking { prefs.get(PrefKeys.PRIVATE_TABS_PASSCODE, "") }
+    private val _privateLockEnabled = MutableStateFlow(privatePasscode.isNotEmpty())
+    val privateLockEnabled: StateFlow<Boolean> = _privateLockEnabled.asStateFlow()
+    private val _privateUnlocked = MutableStateFlow(false)
+    val privateUnlocked: StateFlow<Boolean> = _privateUnlocked.asStateFlow()
+    private val _privateHidden = MutableStateFlow(_privateLockEnabled.value)
+    val privateHidden: StateFlow<Boolean> = _privateHidden.asStateFlow()
+
+    private fun setPrivateUnlocked(unlocked: Boolean) {
+        _privateUnlocked.value = unlocked
+        _privateHidden.value = _privateLockEnabled.value && !unlocked
+    }
+
+    fun tryUnlockPrivate(input: String): Boolean {
+        if (!passcodeMatches(input, privatePasscode)) return false
+        setPrivateUnlocked(true)
+        return true
+    }
+
+    fun lockPrivate() {
+        if (!_privateLockEnabled.value) return
+        setPrivateUnlocked(false)
+        if (currentTab()?.isIncognito == true) {
+            showTab(tabs.value.filterNot { it.isIncognito }.maxByOrNull { it.lastAccessed })
+        }
+    }
+
     /** Tab groups (see TabGroups.kt). One without tabs is hidden by the tab manager. */
     val groups: StateFlow<List<TabFolder>> = folderDao.getAllFolders(DEFAULT_WORKSPACE_ID)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -236,7 +268,8 @@ class MainViewModel @Inject constructor(
     }
 
     suspend fun suggestAddress(query: String): AddressSuggestionResult {
-        val open = tabs.value + _privateTabs.value
+        if (passcodeMatches(query, privatePasscode)) return AddressSuggestionResult()
+        val open = tabs.value + if (privateHidden.value) emptyList() else _privateTabs.value
         val private = currentTab()?.isIncognito == true
         return withContext(Dispatchers.IO) {
             val bookmarks = bookmarkDao.search(query.trim()).first()
@@ -295,6 +328,20 @@ class MainViewModel @Inject constructor(
     private val startup: Job
 
     init {
+        viewModelScope.launch {
+            prefs.observe(PrefKeys.PRIVATE_TABS_PASSCODE, "").asFlow().collect { stored ->
+                val wasEnabled = _privateLockEnabled.value
+                privatePasscode = stored
+                _privateLockEnabled.value = stored.isNotEmpty()
+                // A stored passcode starts locked; enabling it in Settings takes effect at the next lock.
+                setPrivateUnlocked(stored.isNotEmpty() && (!wasEnabled || _privateUnlocked.value) &&
+                    !getApplication<ZenBrowserApp>().isInBackground)
+                if (privateHidden.value) lockPrivate()
+            }
+        }
+        viewModelScope.launch {
+            getApplication<ZenBrowserApp>().backgroundEvents.drop(1).collect { lockPrivate() }
+        }
         startup = viewModelScope.launch {
             // Old requests had no unique name/custom tag. WorkRequest.Builder automatically tagged
             // them with the worker's fully qualified class name; retain the string for upgrade cleanup.
@@ -387,9 +434,11 @@ class MainViewModel @Inject constructor(
         isPrivate: Boolean = false,
         announce: Boolean = false,
         afterTabId: String? = null,
+        onCreated: () -> Unit = {},
     ) {
         viewModelScope.launch {
             startup.join()
+            if (isPrivate && privateHidden.value) return@launch
             val tab = tabWrites.withLock {
                 val list = if (isPrivate) _privateTabs.value else tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID).first()
                 val anchor = list.firstOrNull { it.id == afterTabId }
@@ -419,16 +468,22 @@ class MainViewModel @Inject constructor(
                 showTab(tab)
                 if (url == NEW_TAB_URL) _events.tryEmit(BrowserEvent.FocusAddress)
             }
-            if (announce) _events.tryEmit(BrowserEvent.TabOpened(tab.id, isPrivate))
+            if (announce && !(isPrivate && privateHidden.value)) _events.tryEmit(BrowserEvent.TabOpened(tab.id, isPrivate))
+            onCreated()
         }
     }
 
     fun selectTab(tabId: String) {
         val tab = openTab(tabId) ?: return
+        if (tab.isIncognito && privateHidden.value) return
         showTab(tab)
     }
 
     private fun showTab(tab: Tab?) {
+        if (tab?.isIncognito == true && privateHidden.value) {
+            showTab(null)
+            return
+        }
         if (_currentTabId.value != tab?.id) { closeFind(); dismissLinkContext() }
         val previous = _currentTabId.value?.let { sessions[it] }
         val next = tab?.let { t ->
@@ -559,7 +614,7 @@ class MainViewModel @Inject constructor(
         val deletion = if (persistent.isNotEmpty()) viewModelScope.launch {
             tabWrites.withLock { db.withTransaction { persistent.forEach { tabDao.deleteTab(it.id) } } }
         } else null
-        if (rememberClosed) _events.tryEmit(
+        if (rememberClosed && !(privateHidden.value && closing.any { it.isIncognito })) _events.tryEmit(
             if (inactive) BrowserEvent.InactiveTabsClosed(closing.size)
             else if (closing.size == 1) BrowserEvent.TabClosed(closing.single().title) else BrowserEvent.TabsClosed(closing.size)
         )

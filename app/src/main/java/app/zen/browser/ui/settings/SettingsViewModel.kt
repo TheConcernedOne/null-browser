@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.mozilla.geckoview.StorageController
@@ -67,6 +68,9 @@ class SettingsViewModel @Inject constructor(
     val cookiePolicy = state(PrefKeys.COOKIE_POLICY, CookiePolicy.DEFAULT.pref)
     val httpsOnly = state(PrefKeys.HTTPS_ONLY, false)
     val globalPrivacyControl = state(PrefKeys.GLOBAL_PRIVACY_CONTROL, false)
+    val privateTabsPasscode = prefs.observe(PrefKeys.PRIVATE_TABS_PASSCODE, "").asFlow()
+        .stateIn(viewModelScope, SharingStarted.Eagerly,
+            runBlocking { prefs.get(PrefKeys.PRIVATE_TABS_PASSCODE, "") })
 
     // Accessibility
     val fontFollowSystem = state(PrefKeys.FONT_FOLLOW_SYSTEM, true)

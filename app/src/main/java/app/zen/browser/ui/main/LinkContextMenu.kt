@@ -32,7 +32,8 @@ import app.zen.browser.ui.theme.ZenSpacing
 
 @Composable
 fun LinkContextMenu(context: LinkContext, isPrivate: Boolean, onOpen: (String, Boolean) -> Unit,
-    onCopy: (String) -> Unit, onShare: (String) -> Unit, onDownload: (String) -> Unit, onDismiss: () -> Unit) {
+    onCopy: (String) -> Unit, onShare: (String) -> Unit, onDownload: (String) -> Unit, onDismiss: () -> Unit,
+    privateHidden: Boolean = false) {
     fun act(url: String, action: (String) -> Unit) { onDismiss(); action(url) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = ZenSpacing.s)) {
@@ -48,7 +49,7 @@ fun LinkContextMenu(context: LinkContext, isPrivate: Boolean, onOpen: (String, B
             HorizontalDivider()
             context.linkUri?.takeIf { it.isNotBlank() }?.let { url ->
                 if (!isPrivate) ContextMenuItem(Icons.Outlined.OpenInNew, "Open in new tab") { act(url) { onOpen(it, false) } }
-                ContextMenuItem(Icons.Outlined.VisibilityOff, if (isPrivate) "Open in new private tab" else "Open in private tab") {
+                if (!privateHidden) ContextMenuItem(Icons.Outlined.VisibilityOff, if (isPrivate) "Open in new private tab" else "Open in private tab") {
                     act(url) { onOpen(it, true) }
                 }
                 ContextMenuItem(Icons.Outlined.ContentCopy, "Copy link") { act(url, onCopy) }
