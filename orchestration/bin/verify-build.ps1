@@ -7,13 +7,23 @@
   .\orchestration\bin\verify-build.ps1                          # :app:assembleGeckoviewDebug
   .\orchestration\bin\verify-build.ps1 -Tasks ':app:kaptGeckoviewDebugKotlin' -ExtraArgs '--stacktrace'
   .\orchestration\bin\verify-build.ps1 -Tasks ':app:testGeckoviewDebugUnitTest'
+  .\orchestration\bin\verify-build.ps1 -Tasks ':app:assembleGeckoviewRelease' -Fast
+    # -Fast: Gradle --profile (timings in app/build/reports/profile) and, for a release
+    # assemble, skips lint-vital (build-only check; same APK, R8 and cold start).
 #>
 [CmdletBinding()]
 param(
   [string[]]$Tasks = @(':app:assembleGeckoviewDebug'),
   [string[]]$ExtraArgs = @(),
-  [int]$Tail = 40
+  [int]$Tail = 40,
+  [switch]$Fast
 )
+if ($Fast) {
+  $ExtraArgs += '--profile'
+  if ($Tasks -contains ':app:assembleGeckoviewRelease') {
+    $ExtraArgs += @('-x', 'lintVitalGeckoviewRelease', '-x', 'lintVitalReportGeckoviewRelease')
+  }
+}
 $ErrorActionPreference = 'Continue'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $runs = Join-Path $root 'orchestration\runs'
