@@ -26,6 +26,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
@@ -38,6 +42,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.zen.browser.gecko.ZenGeckoSession
+import app.zen.browser.gecko.ZenGeckoView
+import app.zen.browser.gecko.toolbarClipping
 import app.zen.browser.model.Tab
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenPrivateColorScheme
@@ -51,24 +57,50 @@ import org.mozilla.geckoview.GeckoView
  * colour as the compositor's clear colour).
  */
 @Composable
-fun PageViewport(session: ZenGeckoSession?, modifier: Modifier = Modifier) {
+fun PageViewport(session: ZenGeckoSession?, modifier: Modifier = Modifier,
+    toolbarHeightPx: Int = 0, hiddenPx: () -> Float = { 0f },
+    pullEnabled: Boolean = true, onScroll: (Float, Boolean) -> Unit = { _, _ -> },
+    onPull: (Float) -> Unit = {}, onRefresh: () -> Unit = {},
+) {
     val context = LocalContext.current
     val surface = MaterialTheme.colorScheme.surface.toArgb()
-    val geckoView = remember(context) { GeckoView(context) }
+    val geckoView = remember(context) { ZenGeckoView(context) }
+    val scroll by rememberUpdatedState(onScroll)
+    val pull by rememberUpdatedState(onPull)
+    val refresh by rememberUpdatedState(onRefresh)
 
-    AndroidView(factory = { geckoView }, modifier = modifier.fillMaxSize())
+    AndroidView(factory = { geckoView }, modifier = modifier.fillMaxSize(), update = {
+        it.pullEnabled = pullEnabled && session != null
+        it.onPull = { value -> pull(value) }
+        it.onRefresh = { refresh() }
+    })
+    LaunchedEffect(geckoView, toolbarHeightPx, session) {
+        geckoView.setDynamicToolbarMaxHeight(toolbarHeightPx)
+        snapshotFlow { hiddenPx() }.collect { hidden ->
+            // Gecko's dynamic toolbar starts fully shown: clipping is NEGATIVE as it slides away.
+            geckoView.setVerticalClipping(toolbarClipping(hidden, toolbarHeightPx))
+        }
+    }
 
     DisposableEffect(geckoView, surface) {
         geckoView.coverUntilFirstPaint(surface)
         onDispose { }
     }
     DisposableEffect(geckoView, session) {
+        geckoView.cancelPull()
+        var lastY = session?.pageScrollY ?: 0
+        geckoView.pageAtTop = lastY <= 0
+        session?.scrollListener = { y ->
+            geckoView.pageAtTop = y <= 0
+            if (!geckoView.shouldPinOnScreen()) scroll((y - lastY).toFloat(), y <= 0)
+            lastY = y
+        }
         if (session != null) {
             session.attachView(geckoView)
         } else if (geckoView.session != null) {
             geckoView.releaseSession()
         }
-        onDispose { }
+        onDispose { session?.scrollListener = null; geckoView.cancelPull() }
     }
     DisposableEffect(geckoView) {
         onDispose { if (geckoView.session != null) geckoView.releaseSession() }

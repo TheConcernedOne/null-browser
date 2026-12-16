@@ -38,6 +38,16 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import app.zen.browser.R
 import app.zen.browser.ui.bookmarks.BookmarksActivity
+import app.zen.browser.ui.downloads.DownloadsActivity
+import app.zen.browser.gecko.toolbarHiddenOffset
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -80,6 +90,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.zen.browser.ui.settings.SettingsActivity
 import app.zen.browser.ui.history.HistoryActivity
 import app.zen.browser.ui.theme.ZenSize
+import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -134,6 +145,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
     val enginePref by viewModel.searchEngine.collectAsStateWithLifecycle()
     val customTemplate by viewModel.searchCustomTemplate.collectAsStateWithLifecycle()
     val position by viewModel.toolbarPosition.collectAsStateWithLifecycle()
+    val hideToolbar by viewModel.hideToolbarWhileScrolling.collectAsStateWithLifecycle()
     val tabView by viewModel.tabView.collectAsStateWithLifecycle()
     val thumbnailVersions by viewModel.thumbnailVersions.collectAsStateWithLifecycle()
     val protection by viewModel.trackingProtection.collectAsStateWithLifecycle()
@@ -151,6 +163,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
     val focusManager = LocalFocusManager.current
     var addressFocused by remember { mutableStateOf(false) }
     var siteInfoOpen by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
     var external by remember { mutableStateOf<BrowserEvent.OpenExternal?>(null) }
     val downloadOffer by viewModel.downloadOffer.collectAsStateWithLifecycle()
     val pagePrompt by viewModel.pagePrompt.collectAsStateWithLifecycle()
@@ -158,6 +171,20 @@ fun BrowserScreen(viewModel: MainViewModel) {
     val linkContext by viewModel.linkContext.collectAsStateWithLifecycle()
     val findOpen by viewModel.findOpen.collectAsStateWithLifecycle()
     val findResult by viewModel.findResult.collectAsStateWithLifecycle()
+    var toolbarHeight by remember { mutableIntStateOf(0) }
+    var toolbarHidden by remember { mutableFloatStateOf(0f) }
+    var pullProgress by remember { mutableFloatStateOf(0f) }
+    val forceToolbar = addressFocused || findOpen || menuOpen || trayOpen || runtime.isLoading || runtime.crashed || session == null
+    val animatedHidden = animateFloatAsState(
+        if (forceToolbar || !hideToolbar || fullscreen) 0f else toolbarHidden,
+        ZenTheme.motion.fast(), label = "toolbarHidden")
+    val effectiveHeight = if (fullscreen) 0 else toolbarHeight
+    val visibleToolbar by remember(effectiveHeight, animatedHidden) {
+        derivedStateOf { (effectiveHeight - animatedHidden.value.toInt()).coerceIn(0, effectiveHeight) }
+    }
+    LaunchedEffect(currentTabId, runtime.isLoading, position, hideToolbar, forceToolbar) {
+        toolbarHidden = 0f
+    }
     SitePermissionRequests(viewModel)
     var activePermissionNotice by remember { mutableStateOf<PermissionNotice?>(null) }
     LaunchedEffect(currentTabId, runtime.isLoading) {
@@ -300,14 +327,10 @@ fun BrowserScreen(viewModel: MainViewModel) {
             when (result) {
                 is DownloadResult.Saved -> scope.launch {
                     val action = snackbar.showSnackbar(
-                        "Saved to Downloads: ${result.fileName}", actionLabel = "Open", duration = SnackbarDuration.Long,
+                        "Saved to Downloads: ${result.fileName}", actionLabel = "Show", duration = SnackbarDuration.Long,
                     )
                     if (action == SnackbarResult.ActionPerformed) {
-                        try {
-                            context.startActivity(Downloads.openIntent(result.uri, result.mimeType))
-                        } catch (_: ActivityNotFoundException) {
-                            message("No app on this device can open this file")
-                        }
+                        context.startActivity(Intent(context, DownloadsActivity::class.java))
                     }
                 }
                 is DownloadResult.Failed -> message("Download failed: ${result.fileName}")
@@ -371,6 +394,8 @@ fun BrowserScreen(viewModel: MainViewModel) {
         onToggleBookmark = viewModel::toggleBookmark,
         onBookmarks = { historyLauncher.launch(Intent(context, BookmarksActivity::class.java)) },
         onAddToHomeScreen = ::addToHomeScreen,
+        onDownloads = { context.startActivity(Intent(context, DownloadsActivity::class.java)) },
+        onMenuVisibilityChange = { menuOpen = it; if (it) toolbarHidden = 0f },
     )
 
     // A Surface, not a plain background: it sets the content colour, so text and icons that don't pick a
@@ -435,40 +460,61 @@ fun BrowserScreen(viewModel: MainViewModel) {
                             )
                         }
                     }
-                    if (!fullscreen && position == ToolbarPosition.TOP) toolbar()
-                    PageCard(
-                        framed = !fullscreen,
-                        progress = runtime.progress,
-                        toolbarPosition = position,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .then(
-                                if (fullscreen) Modifier
-                                else Modifier.padding(
-                                    start = PageCardInset,
-                                    end = PageCardInset,
-                                    top = if (position == ToolbarPosition.BOTTOM) 4.dp else 0.dp,
-                                    bottom = if (position == ToolbarPosition.TOP) PageCardInset else 0.dp,
-                                )
-                            )
-                            .background(colors.surface),
-                    ) {
-                        PageViewport(session)
-                        when {
-                            session == null -> NewTabPage(
-                                recentTabs = if (isPrivate) emptyList() else tabs
-                                    .filter { it.id != currentTabId && it.url != NEW_TAB_URL }
-                                    .sortedByDescending { it.lastAccessed }
-                                    .take(5),
-                                onOpenTab = viewModel::selectTab,
-                                isPrivate = isPrivate,
-                            )
-                            runtime.crashed -> CrashedPage(onReload = { viewModel.reload() })
-                        }
-                        if (!trayOpen) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
-                    }
-                    if (!fullscreen && position == ToolbarPosition.BOTTOM) toolbar()
+                    BrowserPageLayout(
+                        position = position, hiddenPx = { animatedHidden.value },
+                        onToolbarHeight = { toolbarHeight = it },
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        toolbar = { if (!fullscreen) toolbar() },
+                        page = {
+                            PageCard(
+                                framed = !fullscreen,
+                                progress = runtime.progress,
+                                toolbarPosition = position,
+                                bottomOcclusionPx = { visibleToolbar },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (fullscreen) Modifier
+                                        else Modifier.padding(
+                                            start = PageCardInset,
+                                            end = PageCardInset,
+                                            top = if (position == ToolbarPosition.BOTTOM) 4.dp else 0.dp,
+                                            bottom = if (position == ToolbarPosition.TOP) PageCardInset else 0.dp,
+                                        )
+                                    )
+                                    .background(colors.surface),
+                            ) {
+                                PageViewport(session, toolbarHeightPx = effectiveHeight, hiddenPx = { animatedHidden.value },
+                                    pullEnabled = !runtime.isLoading && !runtime.crashed && !fullscreen && !trayOpen,
+                                    onScroll = { delta, atTop ->
+                                        toolbarHidden = toolbarHiddenOffset(toolbarHidden, delta, toolbarHeight.toFloat(),
+                                            atTop, hideToolbar, forceToolbar)
+                                    },
+                                    onPull = { pullProgress = it }, onRefresh = { viewModel.reload() })
+                                when {
+                                    session == null -> NewTabPage(
+                                        recentTabs = if (isPrivate) emptyList() else tabs
+                                            .filter { it.id != currentTabId && it.url != NEW_TAB_URL }
+                                            .sortedByDescending { it.lastAccessed }
+                                            .take(5),
+                                        onOpenTab = viewModel::selectTab,
+                                        isPrivate = isPrivate,
+                                    )
+                                    runtime.crashed -> CrashedPage(onReload = { viewModel.reload() })
+                                }
+                                if (pullProgress > 0f) {
+                                    Surface(shape = androidx.compose.foundation.shape.CircleShape,
+                                        modifier = Modifier.align(Alignment.TopCenter).padding(ZenSpacing.l)) {
+                                        CircularProgressIndicator(progress = { pullProgress.coerceIn(0f, 1f) },
+                                            modifier = Modifier.padding(ZenSpacing.s).size(32.dp))
+                                    }
+                                }
+                                if (!trayOpen) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)
+                                    .offset { IntOffset(0, -visibleToolbar) })
+                            }
+                        },
+                    )
         }
 
         // The tab manager covers the whole screen, as in Firefox. The page stays composed underneath, so

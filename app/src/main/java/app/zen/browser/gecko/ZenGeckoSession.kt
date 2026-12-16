@@ -73,6 +73,9 @@ class ZenGeckoSession(
     var contentListener: ContentListener? = null
     var downloadListener: DownloadListener? = null
     var promptListener: PromptListener? = null
+    var scrollListener: ((Int) -> Unit)? = null
+    var pageScrollY: Int = 0
+        private set
     private val pendingPrompts = mutableMapOf<PagePromptResponse, PagePrompt>()
     private var destroyed = false
     private val privateMode = isIncognito
@@ -113,6 +116,12 @@ class ZenGeckoSession(
     private var reportedLocation = false
 
     init {
+        session.scrollDelegate = object : GeckoSession.ScrollDelegate {
+            override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
+                pageScrollY = scrollY
+                scrollListener?.invoke(scrollY)
+            }
+        }
         if (!isIncognito) {
             session.historyDelegate = object : GeckoSession.HistoryDelegate {
                 override fun onVisited(
@@ -138,6 +147,8 @@ class ZenGeckoSession(
 
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
+                pageScrollY = 0
+                scrollListener?.invoke(0)
                 sitePermissions.pageStarted()
                 Log.d(tag, "onPageStart url=${url.take(80)}")
                 // Showing our own error page is not a new navigation; keep the failed state.

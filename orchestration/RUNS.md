@@ -14,3 +14,4 @@
 | 20261215-202654 | page-prompts | workspace-write | `01a279ab-9149-78f0-840e-205c578a3129` | exit 0 | done | CHANGED | 1572384 in / 32021 out | orchestration\runs\20261215-202654-page-prompts |
 | 20261216-134403 | high-ux | workspace-write | `01a27d61-174b-7dc1-b861-e82647addc1c` | exit 0 | done | CHANGED | 1998929 in / 28848 out | orchestration\runs\20261216-134403-high-ux |
 | 20261216-144640 | bookmarks-quickwins | workspace-write | `01a27d9a-7051-7910-9d01-bd7ead3a632d` | exit 0 | needs_input | CHANGED | 2747270 in / 37103 out | orchestration\runs\20261216-144640-bookmarks-quickwins |
+| 20261216-153125 | layout-batch3 | workspace-write | `01a27dc3-666a-7b42-a78d-2ccd236b513f` | exit 0 | done | CHANGED | 4320234 in / 36598 out | orchestration\runs\20261216-153125-layout-batch3 |

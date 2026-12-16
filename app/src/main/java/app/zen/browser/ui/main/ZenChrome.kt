@@ -11,6 +11,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +38,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -50,8 +56,8 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Switch
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -64,6 +70,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -143,6 +150,8 @@ class ToolbarActions(
     val onToggleBookmark: () -> Unit,
     val onBookmarks: () -> Unit,
     val onAddToHomeScreen: () -> Unit,
+    val onDownloads: () -> Unit = {},
+    val onMenuVisibilityChange: (Boolean) -> Unit = {},
 )
 
 /**
@@ -453,6 +462,10 @@ private fun ToolbarMenu(
     actions: ToolbarActions,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    DisposableEffect(expanded) {
+        actions.onMenuVisibilityChange(expanded)
+        onDispose { actions.onMenuVisibilityChange(false) }
+    }
     val run = { action: () -> Unit ->
         expanded = false
         action()
@@ -461,12 +474,22 @@ private fun ToolbarMenu(
         IconButton(onClick = { expanded = true }) {
             Icon(Icons.Default.MoreVert, contentDescription = "Menu")
         }
-        DropdownMenu(
-            expanded = expanded,
+        if (expanded) ModalBottomSheet(
             onDismissRequest = { expanded = false },
-            shape = RoundedCornerShape(ZenRadius.l),
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = ZenSpacing.l)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = ZenSpacing.s)) {
+                MenuPageAction("Forward", Icons.AutoMirrored.Filled.ArrowForward,
+                    hasPage && runtime.canGoForward) { run(actions.onForward) }
+                MenuPageAction("Bookmark", if (isBookmarked) Icons.Default.Star else Icons.Outlined.StarBorder,
+                    hasPage) { run(actions.onToggleBookmark) }
+                MenuPageAction("Share", Icons.Outlined.Share, hasPage) { run(actions.onShare) }
+                MenuPageAction("Find in page", Icons.Default.Search,
+                    hasPage && hasSession && !runtime.crashed) { run(actions.onFind) }
+            }
+            HorizontalDivider(Modifier.padding(vertical = ZenSpacing.s))
             DropdownMenuItem(
                 text = { Text("New tab") },
                 leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
@@ -478,67 +501,61 @@ private fun ToolbarMenu(
                 onClick = { run(actions.onNewPrivateTab) },
             )
             DropdownMenuItem(
+                text = { Text("Bookmarks") },
+                leadingIcon = { Icon(Icons.Default.Star, contentDescription = null) },
+                onClick = { run(actions.onBookmarks) },
+            )
+            DropdownMenuItem(
                 text = { Text("History") },
                 leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
                 onClick = { run(actions.onHistory) },
             )
-            if (hasPage) {
-                DropdownMenuItem(
-                    text = { Text(if (isBookmarked) "Remove bookmark" else "Bookmark") },
-                    leadingIcon = { Icon(if (isBookmarked) Icons.Default.Star else Icons.Outlined.StarBorder, contentDescription = null) },
-                    onClick = { run(actions.onToggleBookmark) },
-                )
+            DropdownMenuItem(
+                text = { Text("Downloads") },
+                leadingIcon = { Icon(Icons.Default.Download, contentDescription = null) },
+                onClick = { run(actions.onDownloads) },
+            )
                 if (!isPrivate) DropdownMenuItem(
                     text = { Text("Add to home screen") },
+                    enabled = hasPage,
                     leadingIcon = { Icon(Icons.Outlined.AddToHomeScreen, contentDescription = null) },
                     onClick = { run(actions.onAddToHomeScreen) },
                 )
                 DropdownMenuItem(
-                    text = { Text("Find in page") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    enabled = hasSession && !runtime.crashed,
-                    onClick = { run(actions.onFind) },
-                )
-                DropdownMenuItem(
-                    text = { Text(if (runtime.isLoading) "Stop" else "Reload") },
-                    leadingIcon = { Icon(if (runtime.isLoading) Icons.Default.Close else Icons.Default.Refresh, contentDescription = null) },
-                    onClick = { run(if (runtime.isLoading) actions.onStop else actions.onReload) },
-                )
-                DropdownMenuItem(
-                    text = { Text("Share") },
-                    leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
-                    onClick = { run(actions.onShare) },
-                )
-                DropdownMenuItem(
                     text = { Text("Copy link") },
+                    enabled = hasPage,
                     leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
                     onClick = { run(actions.onCopyLink) },
                 )
                 DropdownMenuItem(
                     text = { Text("Desktop site") },
                     leadingIcon = { Icon(Icons.Outlined.DesktopWindows, contentDescription = null) },
-                    trailingIcon = { Checkbox(checked = runtime.desktopMode, onCheckedChange = null) },
-                    enabled = hasSession,
+                    trailingIcon = { Switch(checked = runtime.desktopMode, onCheckedChange = null, enabled = hasPage && hasSession) },
+                    enabled = hasPage && hasSession,
                     onClick = { run(actions.onToggleDesktop) },
                 )
-                DropdownMenuItem(
-                    text = { Text("Site information") },
-                    leadingIcon = { Icon(Icons.Outlined.Shield, contentDescription = null) },
-                    onClick = { run(actions.onSiteInfo) },
-                )
-            }
             HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text("Bookmarks") },
-                leadingIcon = { Icon(Icons.Default.Star, contentDescription = null) },
-                onClick = { run(actions.onBookmarks) },
-            )
             DropdownMenuItem(
                 text = { Text("Settings") },
                 leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
                 onClick = { run(actions.onSettings) },
             )
         }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.MenuPageAction(label: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
+    val tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f)
+    Column(
+        Modifier.weight(1f).heightIn(min = ZenSize.touchTarget)
+            .clickable(enabled = enabled, onClick = onClick).padding(vertical = ZenSpacing.s),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint)
+        Text(label, color = tint, style = MaterialTheme.typography.labelMedium,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 

@@ -76,8 +76,12 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab as ModeTab
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
@@ -140,6 +144,18 @@ import app.zen.browser.ui.theme.ZenTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Retain whole groups when any member matches, preserving group actions and tab order. */
+internal fun filterTrayEntries(entries: List<TrayEntry>, query: String): List<TrayEntry> {
+    val term = query.trim()
+    fun matches(tab: Tab) = tab.title.contains(term, ignoreCase = true) || tab.url.contains(term, ignoreCase = true)
+    return if (term.isEmpty()) entries else entries.filter {
+        when (it) {
+            is TrayEntry.Single -> matches(it.tab)
+            is TrayEntry.Group -> it.tabs.any(::matches)
+        }
+    }
+}
+
 /** Everything the tab manager can ask the browser to do. */
 class TabTrayActions(
     val onSelectTab: (String) -> Unit,
@@ -182,6 +198,10 @@ fun TabTray(
     val colors = MaterialTheme.colorScheme
     var privateMode by remember { mutableStateOf(privateTabs.any { it.id == currentTabId }) }
     val tabs = if (privateMode) privateTabs else normalTabs
+    var searching by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val searchFocus = remember { FocusRequester() }
+    LaunchedEffect(searching) { if (searching) searchFocus.requestFocus() }
     var selecting by remember(privateMode) { mutableStateOf(false) }
     var selection by remember(privateMode) { mutableStateOf(emptySet<String>()) }
     var confirmCloseAll by remember(privateMode) { mutableStateOf(false) }
@@ -190,9 +210,10 @@ fun TabTray(
     var recentlyClosedOpen by remember(privateMode) { mutableStateOf(false) }
     val drag = remember(privateMode) { TrayDrag() }
     val scope = rememberCoroutineScope()
-    val entries = remember(tabs, groups, privateMode) {
+    val allEntries = remember(tabs, groups, privateMode) {
         if (privateMode) tabs.map { TrayEntry.Single(it) } else trayEntries(tabs, groups)
     }
+    val entries = remember(allEntries, query) { filterTrayEntries(allEntries, query) }
     val groupMenu = GroupMenuActions(
         onEdit = { group -> groupDialog = GroupDialog.Edit(group) },
         onUngroup = { group -> actions.onUngroup(group.id) },
@@ -211,6 +232,7 @@ fun TabTray(
         if (drag.committed) drag.reset()
     }
     BackHandler(enabled = selecting) { exitSelection() }
+    BackHandler(enabled = searching) { searching = false; query = "" }
 
     val callbacks = ItemCallbacks(
         onTap = { tab ->
@@ -256,14 +278,6 @@ fun TabTray(
     Surface(modifier.fillMaxSize(), color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) {
         Box(Modifier.fillMaxSize().zenGround().safeDrawingPadding()) {
             Column(Modifier.fillMaxSize()) {
-                PrimaryTabRow(
-                    selectedTabIndex = if (privateMode) 1 else 0,
-                    containerColor = Color.Transparent,
-                    divider = {},
-                ) {
-                    ModeTab(selected = !privateMode, onClick = { privateMode = false }, text = { Text("Tabs") })
-                    ModeTab(selected = privateMode, onClick = { privateMode = true }, text = { Text("Private") })
-                }
                 if (selecting) {
                     SelectionBar(
                         count = selection.size,
@@ -278,13 +292,26 @@ fun TabTray(
                         },
                     )
                 } else {
-                    TrayTopBar(count = tabs.size, isPrivate = privateMode, onBack = actions.onDismiss)
+                    TrayTopBar(count = tabs.size, isPrivate = privateMode,
+                        onBack = { if (searching) { searching = false; query = "" } else actions.onDismiss() },
+                        onSearch = { searching = !searching; query = "" })
+                }
+                if (searching) {
+                    OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
+                        label = { Text("Search tabs") },
+                        trailingIcon = { IconButton(onClick = { searching = false; query = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Close search")
+                        } },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = ZenSpacing.l).focusRequester(searchFocus))
                 }
                 CompositionLocalProvider(
                     LocalSaveableStateRegistry provides if (privateMode) null else LocalSaveableStateRegistry.current,
                 ) {
                     key(privateMode) {
                         when {
+                            entries.isEmpty() && query.isNotBlank() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Text("No tabs match", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                             tabs.isEmpty() -> EmptyTray(isPrivate = privateMode, modifier = Modifier.weight(1f))
                             gridView -> TabGrid(
                                 entries, currentTabId, selecting, selection, drag, thumbnailVersions, loadThumbnail, callbacks,
@@ -298,6 +325,7 @@ fun TabTray(
             if (!selecting) {
                 TrayBottomBar(
                     isPrivate = privateMode,
+                    onModeChange = { privateMode = it },
                     hasTabs = tabs.isNotEmpty(),
                     onSelectTabs = { selecting = true },
                     onTabSettings = actions.onTabSettings,
@@ -357,7 +385,7 @@ fun TabTray(
     }
 
     // The open group's sheet follows the data: it closes by itself once the group has no tabs left.
-    val openGroup = entries.filterIsInstance<TrayEntry.Group>().firstOrNull { it.group.id == openGroupId }
+    val openGroup = allEntries.filterIsInstance<TrayEntry.Group>().firstOrNull { it.group.id == openGroupId }
     LaunchedEffect(openGroup == null) { if (openGroup == null) openGroupId = null }
     openGroup?.let { entry ->
         GroupSheet(
@@ -421,7 +449,7 @@ private sealed interface GroupDialog {
 // -------------------------------------------------------------------------------------------------------------
 
 @Composable
-private fun TrayTopBar(count: Int, isPrivate: Boolean, onBack: () -> Unit) {
+private fun TrayTopBar(count: Int, isPrivate: Boolean, onBack: () -> Unit, onSearch: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = ZenSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -435,7 +463,7 @@ private fun TrayTopBar(count: Int, isPrivate: Boolean, onBack: () -> Unit) {
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.weight(1f).padding(start = ZenSpacing.xs),
         )
-        Spacer(Modifier.width(ZenSpacing.s))
+        IconButton(onClick = onSearch) { Icon(Icons.Default.Search, contentDescription = "Search tabs") }
     }
 }
 
@@ -474,6 +502,7 @@ private fun SelectionBar(
 @Composable
 private fun TrayBottomBar(
     isPrivate: Boolean,
+    onModeChange: (Boolean) -> Unit,
     hasTabs: Boolean,
     onSelectTabs: () -> Unit,
     onTabSettings: () -> Unit,
@@ -525,7 +554,14 @@ private fun TrayBottomBar(
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
+        SingleChoiceSegmentedButtonRow(Modifier.weight(1f).padding(horizontal = ZenSpacing.s).heightIn(min = ZenSize.touchTarget)) {
+            listOf("Tabs", "Private").forEachIndexed { index, label ->
+                SegmentedButton(selected = isPrivate == (index == 1), onClick = { onModeChange(index == 1) },
+                    shape = SegmentedButtonDefaults.itemShape(index, 2), icon = {}) {
+                    Text(label, maxLines = 1)
+                }
+            }
+        }
         FloatingActionButton(
             onClick = onNewTab,
             shape = RoundedCornerShape(ZenRadius.l),

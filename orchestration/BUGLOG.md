@@ -195,3 +195,12 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-15, branch `fix/page-prompts` (Codex brief 012 + Claude). `gecko/PagePrompts.kt` (prompt model, one-shot answers, pure helpers), `ui/main/PagePromptUi.kt` (dialogs, choice sheet, date/time/colour pickers, file picker, share), per-tab queue in `MainViewModel` (background-tab prompts wait; closing/crashing a tab dismisses its prompts). Build: 182 tests, 0 failures. Phone (debug build): select sheet sets Option 2, confirm dialog, prompt returns "zen", auth dialog + Cancel → "Not authorized", upload shows the picked file name.
 - tried and failed: passing the picker's `content://` URI straight to `FilePrompt.confirm(Context, Uri[])` → page kept "No file selected", logcat `GeckoViewFilePickerDelegate ... NS_ERROR_FILE_UNRECOGNIZED_PATH`. Fixed by copying picked files to `cacheDir/upload/<uuid>/<name>` off the main thread and confirming with `file://` URIs (as Firefox does); copies older than a day are deleted on the next upload.
 - tags: geckoview, prompts, web-compat
+
+## BUG-019: Tab keeps the previous page's title after navigating to a page without one
+- first seen / last seen: 2026-12-16 / 2026-12-16   (Xiaomi, batch 3 debug build)
+- symptom: a tab that went from Wikipedia ("Android - Wikipedia") to `httpbin.org/uuid` (JSON, no `<title>`) still showed "Android - …" in the tab manager.
+- where: `ui/main/MainViewModel.kt` `listenerFor(...).onTitleChange` returned early on a blank title, so the old title stayed in Room / the private tab list. Older than batch 3.
+- root cause: inference from the code and the screenshot; not confirmed which callback Gecko sends for an untitled page (a blank `onTitleChange` is assumed).
+- fix: 2026-12-16, branch `feat/layout-batch3`: `tabTitleFor(title, lastUrl)` falls back to the page's host (`displayHost`) when the title is blank; `TabTitleTest` (3 tests). Build + 237 unit tests passed. NOT yet checked on the phone (needs another install); if Gecko sends no title change at all for such pages, the fix won't trigger.
+- tried and failed: none.
+- tags: tabs, title, ui

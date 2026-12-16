@@ -14,6 +14,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +60,29 @@ import app.zen.browser.ui.theme.ZenPrivateColorScheme
 val PageCardRadius = 16.dp
 val PageCardInset = 6.dp
 
+/** Measure the page once at full height; scroll only changes placement, masks, and Gecko's clipping. */
+@Composable
+internal fun BrowserPageLayout(
+    position: ToolbarPosition,
+    hiddenPx: () -> Float,
+    onToolbarHeight: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    page: @Composable () -> Unit,
+    toolbar: @Composable () -> Unit,
+) {
+    Layout(content = { Box { page() }; Box { toolbar() } }, modifier = modifier.clipToBounds()) { children, constraints ->
+        val bar = children[1].measure(constraints.copy(minHeight = 0))
+        onToolbarHeight(bar.height)
+        val content = children[0].measure(Constraints.fixed(constraints.maxWidth, constraints.maxHeight))
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            val hidden = hiddenPx().toInt().coerceIn(0, bar.height)
+            val visible = bar.height - hidden
+            content.placeRelative(0, if (position == ToolbarPosition.TOP) visible else 0)
+            bar.placeRelative(0, if (position == ToolbarPosition.TOP) -hidden else constraints.maxHeight - visible)
+        }
+    }
+}
+
 /** Paints the Zen ground: the chrome's gradient, laid out over the whole box (use it on the window root). */
 @Composable
 fun Modifier.zenGround(): Modifier {
@@ -74,6 +102,7 @@ fun PageCard(
     modifier: Modifier = Modifier,
     progress: Int? = null,
     toolbarPosition: ToolbarPosition = ToolbarPosition.BOTTOM,
+    bottomOcclusionPx: () -> Int = { 0 },
     content: @Composable BoxScope.() -> Unit,
 ) {
     val chrome = ZenTheme.chrome
@@ -89,6 +118,7 @@ fun PageCard(
         if (progress != null) {
             val accent = if (chrome.isPrivate) ZenPrivateColorScheme.primary else MaterialTheme.colorScheme.primary
             val line = Modifier.align(if (toolbarPosition == ToolbarPosition.BOTTOM) Alignment.BottomCenter else Alignment.TopCenter)
+                .offset { IntOffset(0, if (toolbarPosition == ToolbarPosition.BOTTOM) -bottomOcclusionPx() else 0) }
                 .fillMaxWidth().height(ZenSize.progress)
             if (progress > 0) {
                 LinearProgressIndicator(progress = { progress.coerceIn(0, 100) / 100f }, modifier = line,
@@ -102,17 +132,18 @@ fun PageCard(
         if (framed) {
             Canvas(Modifier.fillMaxSize().clearAndSetSemantics { }) {
                 val radius = PageCardRadius.toPx()
+                val cardHeight = (size.height - bottomOcclusionPx()).coerceAtLeast(radius * 2)
                 val outside = Path().apply {
                     fillType = PathFillType.EvenOdd
                     addRect(Rect(0f, 0f, size.width, size.height))
-                    addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(radius)))
+                    addRoundRect(RoundRect(0f, 0f, size.width, cardHeight, CornerRadius(radius)))
                 }
                 drawPath(outside, chrome.groundBrush(windowHeight.coerceAtLeast(size.height), top))
                 val hair = 1.dp.toPx()
                 drawRoundRect(
                     color = chrome.cardEdge,
                     topLeft = Offset(hair / 2, hair / 2),
-                    size = Size(size.width - hair, size.height - hair),
+                    size = Size(size.width - hair, cardHeight - hair),
                     cornerRadius = CornerRadius(radius - hair / 2),
                     style = Stroke(hair),
                 )

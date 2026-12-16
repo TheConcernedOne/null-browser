@@ -16,6 +16,7 @@ object PrefKeys {
     const val PALETTE = "zen.appearance.palette"
     /** "bottom" | "top" */
     const val TOOLBAR_POSITION = "zen.appearance.toolbar_position"
+    const val HIDE_TOOLBAR_WHILE_SCROLLING = "zen.appearance.hide_toolbar_while_scrolling"
 
     // Tabs and workspaces
     /** "select_previous" | "select_next" */
