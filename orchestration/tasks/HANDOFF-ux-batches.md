@@ -4,9 +4,9 @@ Read `orchestration/STATE.md` first (In flight + Next steps), then this file.
 
 ## Where things stand
 - **Released:** v0.2 (Zen rings + page prompts, BUG-018) and v0.3 (link long-press menu, address suggestions, find in page, permission notices; UX audit H1-H4) are on GitHub, `master` is pushed (`0f0b0de`), tags `v0.1`-`v0.3`. The phone runs the v0.3 release build.
-- **In progress:** batch 2 = brief `orchestration/tasks/014-bookmarks-quickwins.md` on branch `feat/bookmarks-quickwins`: H5 bookmarks + Add to home screen, M1 new-tab page (tab count 0, duplicate search box, focus without keyboard), M2 progress line on the card, M8 longer Undo + Recently closed, M9 no empty tab after a download, L1 hide Back like Forward. A Codex run (`-Name bookmarks-quickwins`) was started 2026-12-16 ~14:50 in the previous session.
+- **Done 2026-12-16:** batch 2 = brief `orchestration/tasks/014-bookmarks-quickwins.md` (H5 bookmarks + Add to home screen, M1, M2, M8, M9, L1), merged into `master` locally, phone-checked on the debug build, not released yet. See STATE for what was and was not checked.
 
-## Next session: do this
+## Next session: do this (steps 1-4 done for batch 2; start batch 3 with a new brief 015)
 1. Check the Codex run: newest `orchestration/runs/*-bookmarks-quickwins/` -> `meta.json` (`result_status`, `thread_id`) and `result.json` (summary, `files_changed`, open questions). If it never finished (no `result.json`), rerun the brief: `.\orchestration\bin\codex-task.ps1 -Brief orchestration\tasks\014-bookmarks-quickwins.md -Name bookmarks-quickwins -Sandbox workspace-write`. Follow-ups: `-Resume <thread_id>`.
 2. Review `git diff` against the brief's acceptance criteria. **Check the DB migration carefully**: `ZenDatabase` has `fallbackToDestructiveMigration()`, so a wrong `MIGRATION_2_3` wipes the user's tabs and history. Compare the migration SQL with the exported `app/schemas/app.zen.browser.db.ZenDatabase/3.json` after the build (table, columns, NOT NULL, primary key, index names must match exactly).
 3. Build and test: `.\orchestration\bin\verify-build.ps1 -Tasks ':app:assembleGeckoviewDebug',':app:testGeckoviewDebugUnitTest'` (baseline 195 tests, 0 failures).

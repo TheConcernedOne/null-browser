@@ -73,6 +73,12 @@
         </activity>
 
         <activity
+            android:name=".ui.bookmarks.BookmarksActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode|density"
+            android:exported="false"
+            android:theme="@style/Theme.ZenBrowser.Settings" />
+
+        <activity
             android:name=".ui.history.HistoryActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode|density"
             android:exported="false"

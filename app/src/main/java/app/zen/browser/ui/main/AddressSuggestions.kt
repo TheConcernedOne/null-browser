@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -21,25 +22,37 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.zen.browser.model.HistoryEntry
+import app.zen.browser.model.Bookmark
 import app.zen.browser.model.Tab
 import app.zen.browser.ui.theme.ZenSpacing
 
-data class AddressSuggestion(val url: String, val title: String, val tabId: String? = null)
+data class AddressSuggestion(val url: String, val title: String, val tabId: String? = null, val isBookmark: Boolean = false)
 data class AddressSuggestionResult(val query: String = "", val rows: List<AddressSuggestion> = emptyList(), val completionHost: String? = null)
 
 /** Local matching/ranking only. Never includes private tab metadata in a normal tab. */
-fun addressSuggestions(query: String, tabs: List<Tab>, history: List<HistoryEntry>, isPrivate: Boolean, limit: Int = 6): AddressSuggestionResult {
+fun addressSuggestions(
+    query: String,
+    tabs: List<Tab>,
+    history: List<HistoryEntry>,
+    isPrivate: Boolean,
+    limit: Int = 6,
+    bookmarks: List<Bookmark> = emptyList(),
+): AddressSuggestionResult {
     val text = query.trim()
     if (text.isEmpty()) return AddressSuggestionResult(query)
     val matchingTabs = tabs.filter { (!it.isIncognito || isPrivate) && it.url != NEW_TAB_URL &&
         (it.url.contains(text, true) || it.title.contains(text, true)) }
-    val openUrls = matchingTabs.mapTo(HashSet()) { it.url }
+    val matchingBookmarks = bookmarks.filter { it.url.contains(text, true) || it.title.contains(text, true) }
+        .sortedWith(compareByDescending<Bookmark> { displayHost(it.url).startsWith(text, true) }
+            .thenByDescending { it.createdAt }.thenBy { it.url })
     val ranked = history.filter { it.url.contains(text, true) || it.title.orEmpty().contains(text, true) }
         .sortedWith(compareByDescending<HistoryEntry> { displayHost(it.url).startsWith(text, true) }
             .thenByDescending { it.visitCount }.thenByDescending { it.lastVisitedAt }.thenBy { it.url })
     val rows = matchingTabs.map { AddressSuggestion(it.url, it.title, it.id) } +
-        ranked.filterNot { it.url in openUrls }.map { AddressSuggestion(it.url, it.title.orEmpty().ifBlank { displayHost(it.url) }) }
-    return AddressSuggestionResult(query, rows.take(limit), ranked.firstOrNull()?.url?.let(::displayHost))
+        matchingBookmarks.map { AddressSuggestion(it.url, it.title.ifBlank { displayHost(it.url) }, isBookmark = true) } +
+        ranked.map { AddressSuggestion(it.url, it.title.orEmpty().ifBlank { displayHost(it.url) }) }
+    val completion = (matchingBookmarks.map { it.url } + ranked.map { it.url }).firstOrNull()
+    return AddressSuggestionResult(query, rows.distinctBy { it.url }.take(limit), completion?.let(::displayHost))
 }
 
 fun inlineHostCompletion(text: String, host: String?, deleting: Boolean, cursor: Int): String? {
@@ -57,7 +70,11 @@ fun AddressSuggestionRows(rows: List<AddressSuggestion>, onSelect: (AddressSugge
         rows.forEach { row ->
             Row(Modifier.fillMaxWidth().height(56.dp).clickable { onSelect(row) }.padding(horizontal = ZenSpacing.m),
                 verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (row.tabId == null) Icons.Default.History else Icons.Outlined.Tab, contentDescription = null)
+                Icon(when {
+                    row.tabId != null -> Icons.Outlined.Tab
+                    row.isBookmark -> Icons.Default.Star
+                    else -> Icons.Default.History
+                }, contentDescription = null)
                 Column(Modifier.weight(1f).padding(start = ZenSpacing.m)) {
                     Text(if (row.tabId != null) "Switch to tab · ${row.title}" else row.title,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)

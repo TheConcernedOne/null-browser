@@ -12,7 +12,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +48,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.zen.browser.ui.theme.ZenTheme
+import app.zen.browser.ui.theme.ZenSize
+import app.zen.browser.ui.theme.ZenPrivateColorScheme
 
 /** Corner radius and side inset of the floating page card. */
 val PageCardRadius = 16.dp
@@ -64,7 +69,13 @@ fun Modifier.zenGround(): Modifier {
  * [framed] false (page fullscreen) draws the page edge to edge.
  */
 @Composable
-fun PageCard(framed: Boolean, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+fun PageCard(
+    framed: Boolean,
+    modifier: Modifier = Modifier,
+    progress: Int? = null,
+    toolbarPosition: ToolbarPosition = ToolbarPosition.BOTTOM,
+    content: @Composable BoxScope.() -> Unit,
+) {
     val chrome = ZenTheme.chrome
     var top by remember { mutableFloatStateOf(0f) }
     var windowHeight by remember { mutableFloatStateOf(0f) }
@@ -75,6 +86,19 @@ fun PageCard(framed: Boolean, modifier: Modifier = Modifier, content: @Composabl
         },
     ) {
         content()
+        if (progress != null) {
+            val accent = if (chrome.isPrivate) ZenPrivateColorScheme.primary else MaterialTheme.colorScheme.primary
+            val line = Modifier.align(if (toolbarPosition == ToolbarPosition.BOTTOM) Alignment.BottomCenter else Alignment.TopCenter)
+                .fillMaxWidth().height(ZenSize.progress)
+            if (progress > 0) {
+                LinearProgressIndicator(progress = { progress.coerceIn(0, 100) / 100f }, modifier = line,
+                    color = accent, trackColor = Color.Transparent,
+                    gapSize = 0.dp, drawStopIndicator = {})
+            } else {
+                LinearProgressIndicator(modifier = line, color = accent,
+                    trackColor = Color.Transparent, gapSize = 0.dp)
+            }
+        }
         if (framed) {
             Canvas(Modifier.fillMaxSize().clearAndSetSemantics { }) {
                 val radius = PageCardRadius.toPx()

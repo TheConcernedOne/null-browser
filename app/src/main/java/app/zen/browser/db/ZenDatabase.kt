@@ -8,6 +8,7 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.zen.browser.model.Boost
+import app.zen.browser.model.Bookmark
 import app.zen.browser.model.Extension
 import app.zen.browser.model.HistoryEntry
 import app.zen.browser.model.LiveFolderSource
@@ -34,8 +35,9 @@ import kotlinx.serialization.json.Json
         LiveFolderSource::class,
         Extension::class,
         HistoryEntry::class,
+        Bookmark::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -49,6 +51,7 @@ abstract class ZenDatabase : RoomDatabase() {
     abstract fun liveFolderDao(): LiveFolderDao
     abstract fun extensionDao(): ExtensionDao
     abstract fun historyDao(): HistoryDao
+    abstract fun bookmarkDao(): BookmarkDao
 
     companion object {
         @Volatile private var INSTANCE: ZenDatabase? = null
@@ -60,7 +63,7 @@ abstract class ZenDatabase : RoomDatabase() {
                     ZenDatabase::class.java,
                     "zen_browser.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance
@@ -75,6 +78,16 @@ abstract class ZenDatabase : RoomDatabase() {
                         "`lastVisitedAt` INTEGER NOT NULL, `visitCount` INTEGER NOT NULL, PRIMARY KEY(`url`))"
                 )
                 database.execSQL("CREATE INDEX IF NOT EXISTS `index_history_lastVisitedAt` ON `history` (`lastVisitedAt`)")
+            }
+        }
+
+        internal val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `bookmarks` (`url` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, PRIMARY KEY(`url`))"
+                )
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_bookmarks_createdAt` ON `bookmarks` (`createdAt`)")
             }
         }
     }
