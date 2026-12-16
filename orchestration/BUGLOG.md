@@ -201,6 +201,6 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - symptom: a tab that went from Wikipedia ("Android - Wikipedia") to `httpbin.org/uuid` (JSON, no `<title>`) still showed "Android - …" in the tab manager.
 - where: `ui/main/MainViewModel.kt` `listenerFor(...).onTitleChange` returned early on a blank title, so the old title stayed in Room / the private tab list. Older than batch 3.
 - root cause: inference from the code and the screenshot; not confirmed which callback Gecko sends for an untitled page (a blank `onTitleChange` is assumed).
-- fix: 2026-12-16, branch `feat/layout-batch3`: `tabTitleFor(title, lastUrl)` falls back to the page's host (`displayHost`) when the title is blank; `TabTitleTest` (3 tests). Build + 237 unit tests passed. NOT yet checked on the phone (needs another install); if Gecko sends no title change at all for such pages, the fix won't trigger.
+- fix: 2026-12-16, branch `feat/layout-batch3`: `tabTitleFor(title, lastUrl)` falls back to the page's host (`displayHost`) when the title is blank; `TabTitleTest` (3 tests). Build + 237 unit tests passed. Phone-checked 2026-12-16 16:10 (debug, Xiaomi): example.com -> httpbin.org/ip retitled the tab "httpbin.org", and the restored tab saved as "Android - Wikipedia" became "httpbin.org" once it loaded. So Gecko does send a blank title change for untitled pages.
 - tried and failed: none.
 - tags: tabs, title, ui
