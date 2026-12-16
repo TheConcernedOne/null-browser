@@ -37,6 +37,19 @@ interface HistoryDao {
     """)
     fun search(query: String): Flow<List<HistoryEntry>>
 
+    @Query("""
+        SELECT * FROM history
+        WHERE instr(lower(url), lower(:query)) > 0 OR instr(lower(coalesce(title, '')), lower(:query)) > 0
+        ORDER BY CASE WHEN
+            instr(lower(substr(url, instr(url, '://') + 3)), lower(:query)) = 1 OR
+            (lower(substr(url, instr(url, '://') + 3, 4)) = 'www.' AND
+             instr(lower(substr(url, instr(url, '://') + 7)), lower(:query)) = 1)
+            THEN 0 ELSE 1 END,
+            visitCount DESC, lastVisitedAt DESC, url ASC
+        LIMIT :limit
+    """)
+    suspend fun suggest(query: String, limit: Int): List<HistoryEntry>
+
     @Query("DELETE FROM history WHERE url = :url")
     suspend fun delete(url: String)
 
