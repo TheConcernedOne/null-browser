@@ -1,7 +1,7 @@
 # AGENTS.md — shared engineering rules (Claude Code + Codex)
 
 ## Project
-Zen Browser for Android: Kotlin, Jetpack Compose, GeckoView, Hilt, Room, DataStore. Single module `:app`, flavor `geckoview`.
+zen-android (unofficial community project, MPL 2.0): Kotlin, Jetpack Compose, GeckoView, Hilt, Room, DataStore. Single module `:app`, flavor `geckoview`.
 - App source: `app/src/main/java/app/zen/browser/` (`ui/`, `db/`, `di/`, `gecko/`, `prefs/`, `service/`, `model/`).
 - Build config: `settings.gradle.kts` (plugin resolution pins), `build.gradle.kts`, `gradle.properties` (version extras), `app/build.gradle.kts`.
 - Archived side projects (not part of the app build; don't build or edit): `archive/KaptRescue/` (diagnostic tool), `archive/compiler-plugins/`.
@@ -20,7 +20,7 @@ Zen Browser for Android: Kotlin, Jetpack Compose, GeckoView, Hilt, Room, DataSto
 3. **Scope:** change only what the task requires. No dependency, plugin, Kotlin/AGP/Gradle version or repository changes without explicit approval in the brief.
 4. **Preserve user work:** never revert, reformat or delete files you did not create. `*.bak` / `*_fixed.kt` / `*.diff` belong to the user.
 5. **Secrets:** never read, print or edit `local.properties`, keystores, `auth.json` or tokens.
-6. **Git:** private GitHub remote `origin` (TheConcernedOne/Zen-android, branch `master`). Don't commit, push, rebase or reset unless the brief says so.
+6. **Git:** GitHub remote `origin` (public) (TheConcernedOne/Zen-android, branch `master`). Don't commit, push, rebase or reset unless the brief says so.
 7. **Disagreement:** don't accept the other agent's conclusion on authority. Re-check the source, or run the test.
 8. **Bug log:** before fixing a bug or build failure, search `orchestration/BUGLOG.md` for the error text or file. After fixing it (or after a failed attempt), append an entry in its format, including what did not work.
 

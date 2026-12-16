@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Zen Browser</string>
+    <string name="app_name">Zen Android</string>
     <string name="new_tab">New Tab</string>
     <string name="close_tab">Close Tab</string>
     <string name="pin_tab">Pin Tab</string>

@@ -1,6 +1,6 @@
 $url = 'https://dl.google.com/android/repository/commandlinetools-win-11076708_latest.zip'
-$out = 'C:\Users\lexxe\AppData\Local\Android\Sdk\cmdline-tools.zip'
-$sdkDir = 'C:\Users\lexxe\AppData\Local\Android\Sdk'
+$out = Join-Path $env:LOCALAPPDATA 'Android\Sdk\cmdline-tools.zip'
+$sdkDir = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
 
 Write-Host 'Downloading cmdline-tools (with retries)...' -ForegroundColor Cyan
 

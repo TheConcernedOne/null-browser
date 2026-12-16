@@ -1,7 +1,7 @@
 #!/usr/bin/env pwsh
 <#
 .SYNOPSIS
-    Downloads GeckoView AARs for Zen Browser Android and installs them to mavenLocal()
+    Downloads GeckoView AARs for zen-android (unofficial) and installs them to mavenLocal()
 .DESCRIPTION
     Fetches GeckoView 161.0.20261130185826 (matching Zen Desktop Firefox 161.0)
     from maven.mozilla.org and installs to local Maven repository (~/.m2/repository).

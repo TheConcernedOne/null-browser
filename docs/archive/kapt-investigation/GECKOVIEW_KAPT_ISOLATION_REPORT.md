@@ -13,7 +13,7 @@
 | **Maven Coordinates** | `org.mozilla.geckoview:geckoview:161.0.20261130185826` |
 | **Version** | `161.0.20261130185826` (Firefox 161 nightly build, 2026-11-30 18:58:26) |
 | **Repository Source** | `mavenLocal()` (manually downloaded/installed) |
-| **AAR Path** | `C:\Users\lexxe\.m2\repository\org\mozilla\geckoview\geckoview\161.0.20261130185826\geckoview-161.0.20261130185826.aar` |
+| **AAR Path** | `%USERPROFILE%\.m2\repository\org\mozilla\geckoview\geckoview\161.0.20261130185826\geckoview-161.0.20261130185826.aar` |
 | **POM** | Minimal — no transitive dependencies declared |
 | **Nightly Fork Origin** | Mozilla CI (Fenix nightly build pipeline), matches Zen Desktop Firefox 161 |
 | **Build Identifier** | `20261130185826` (timestamp-based nightly version) |

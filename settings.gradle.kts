@@ -34,5 +34,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Zen Browser"
+rootProject.name = "zen-android-unofficial"
 include(":app")

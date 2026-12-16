@@ -93,3 +93,10 @@
 
 ## 2026-12-16: Private tabs hidden behind a passcode
 - User chose "Fully hidden" over "Visible but locked": no visible private-tab entry points while locked; unlock only by typing the passcode in the address bar. Only a salted SHA-256 is stored. Relock on whole-app background (not when opening Settings/History/Bookmarks) and on closing the tray with a normal tab selected. Brief 017.
+
+## 2026-12-16: Going public as "zen-android (unofficial)", MPL 2.0
+- User asked to prepare the repo for going public: add MPL 2.0, rename to "zen-android unofficial", say it is a community project. Branch `chore/public-release`.
+- Done: `LICENSE` (MPL 2.0 text from the GitHub licenses API), MPL header on all 107 `.kt`/`.java` files under `app/src` (additions only), `NOTICE.md` (GeckoView + library licences, trademark statement), rewritten `README.md` (disclaimer first, real feature list, real build steps), `CONTRIBUTING.md`, `SECURITY.md`. Launcher label `Zen Android` (was `Zen Browser`), Settings > About says "Zen Android (unofficial)" with a community-project note, `rootProject.name = "zen-android-unofficial"`. Package id `app.zen.browser` is unchanged on purpose (changing it would install as a different app and lose the phone's data).
+- Removed `.github/workflows/build.yml`: stale scaffold (API 34, branches main/dev, signing secrets) that could not build this project. No CI yet.
+- Scrubbed the Windows user name and the Claude config path from tracked docs/scripts. Ignored files (`local.properties`, `orchestration/runs/`) stay out of git.
+- Open for the user: author email in all 95 commits, whether `orchestration/` + agent files stay public, the two tracked `app/build.gradle.kts.bak/.backup`, GitHub repo rename/description, release APKs signed with the debug key.

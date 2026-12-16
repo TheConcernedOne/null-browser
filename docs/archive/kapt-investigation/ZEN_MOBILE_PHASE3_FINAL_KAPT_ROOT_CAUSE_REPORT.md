@@ -114,7 +114,7 @@ META-INF/datastore-preferences-core.kotlin_module                  ✅
 **classes.jar contains**: Factory methods (`PreferenceDataStoreDelegateKt.preferencesDataStore`) and migration utilities. **No `Preferences` or `PreferenceDataStore` classes** — those are in `datastore-preferences-core-jvm`.
 
 ### 2.7 GeckoView 161 (mavenLocal AAR)
-**Location**: `C:\Users\lexxe\.m2\repository\org\mozilla\geckoview\geckoview\161.0.20261130185826\classes.jar`
+**Location**: `%USERPROFILE%\.m2\repository\org\mozilla\geckoview\geckoview\161.0.20261130185826\classes.jar`
 
 **Contains callback interfaces**:
 ```

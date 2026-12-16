@@ -12,7 +12,7 @@
 |-----------|----------------|-------|
 | **JDK** | Eclipse Adoptium 21.0.13 (LTS) | `C:\Program Files\Eclipse Adoptium\jdk-21.0.13.9-hotspot` |
 | **JAVA_HOME** | Not set in env; resolved to JDK 21 above | Gradle uses JDK 21 via toolchain detection |
-| **Android SDK** | `C:\Users\lexxe\AppData\Local\Android\Sdk` | From `local.properties` |
+| **Android SDK** | `%USERPROFILE%\AppData\Local\Android\Sdk` | From `local.properties` |
 | **ANDROID_HOME** | Not set in env; SDK found at default location | |
 | **ANDROID_SDK_ROOT** | Not set in env | |
 | **Build Tools** | 33.0.1, 34.0.0, 35.0.0, **36.0.0** | 36.0.0 matches `compileSdk=36` |
@@ -272,7 +272,7 @@ After applying fix:
 
 If actual Gradle execution is blocked in this environment:
 - **Missing:** NDK 26.1.10909125 (referenced in `local.properties`; only 26.3.x installed)
-- **Workaround:** Update `local.properties` `ndk.dir` to `C:\\Users\\lexxe\\AppData\\Local\\Android\\Sdk\\ndk\\26.3.11579264`
+- **Workaround:** Update `local.properties` `ndk.dir` to `%USERPROFILE%\\AppData\\Local\\Android\\Sdk\\ndk\\26.3.11579264`
 - **Impact:** GeckoView native linking may fail without correct NDK, but KAPT stub generation does not require NDK.
 
 ---
