@@ -198,7 +198,13 @@ fun BrowserScreen(viewModel: MainViewModel) {
         if (result.resultCode == Activity.RESULT_OK) {
             result.data?.getStringExtra(HistoryActivity.EXTRA_URL)?.let { url ->
                 if (result.data?.getBooleanExtra(BookmarksActivity.EXTRA_NEW_TAB, false) == true) {
-                    viewModel.createNewTab(url, isPrivate = viewModel.currentTab()?.isIncognito == true)
+                    val fromHistory = result.data?.hasExtra(HistoryActivity.EXTRA_PRIVATE_TAB) == true
+                    viewModel.createNewTab(url,
+                        select = !fromHistory,
+                        isPrivate = if (fromHistory) result.data?.getBooleanExtra(HistoryActivity.EXTRA_PRIVATE_TAB, false) == true
+                            else viewModel.currentTab()?.isIncognito == true,
+                        announce = fromHistory,
+                    )
                 } else viewModel.loadUrl(url)
             }
         }
@@ -278,7 +284,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                is BrowserEvent.OpenExternal -> external = event
+                is BrowserEvent.OpenExternal -> if (event.ask) external = event else openExternal(event)
                 is BrowserEvent.Message -> message(event.text)
                 is BrowserEvent.TabOpened -> scope.launch {
                     snackbar.currentSnackbarData?.dismiss()
@@ -307,6 +313,13 @@ fun BrowserScreen(viewModel: MainViewModel) {
                     snackbar.currentSnackbarData?.dismiss()
                     val result = snackbar.showSnackbar(
                         "Tabs closed: ${event.count}", actionLabel = "Undo", duration = SnackbarDuration.Long,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.restoreClosedTab()
+                }
+                is BrowserEvent.InactiveTabsClosed -> scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val result = snackbar.showSnackbar(
+                        "Closed ${event.count} inactive tabs", actionLabel = "Undo", duration = SnackbarDuration.Long,
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.restoreClosedTab()
                 }

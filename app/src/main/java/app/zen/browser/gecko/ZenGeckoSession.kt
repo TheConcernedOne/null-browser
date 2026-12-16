@@ -1,12 +1,17 @@
 package app.zen.browser.gecko
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.util.Log
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import app.zen.browser.ZenBrowserApp
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.ContentBlocking
@@ -74,6 +79,7 @@ class ZenGeckoSession(
     var downloadListener: DownloadListener? = null
     var promptListener: PromptListener? = null
     var scrollListener: ((Int) -> Unit)? = null
+    var selectionSearchListener: ((String) -> Unit)? = null
     var pageScrollY: Int = 0
         private set
     private val pendingPrompts = mutableMapOf<PagePromptResponse, PagePrompt>()
@@ -94,6 +100,10 @@ class ZenGeckoSession(
     private var canGoForward = false
     private var sessionState: GeckoSession.SessionState? = null
     private var attachedView: WeakReference<GeckoView>? = null
+    private var selectionLifecycle: Lifecycle? = null
+    private val selectionLifecycleObserver = LifecycleEventObserver { _, event ->
+        if (event == Lifecycle.Event.ON_DESTROY) releaseSelectionDelegate()
+    }
     private var trackersBlocked = 0
 
     /** The content process for this tab crashed or was killed; [recover] brings it back. */
@@ -443,6 +453,7 @@ class ZenGeckoSession(
      */
     fun setVisible(visible: Boolean) {
         this.visible = visible
+        if (!visible) releaseSelectionDelegate()
         if (visible && killedInBackground) recover()
         session.setActive(visible)
         session.setPriorityHint(if (visible) GeckoSession.PRIORITY_HIGH else GeckoSession.PRIORITY_DEFAULT)
@@ -450,19 +461,37 @@ class ZenGeckoSession(
 
     /** Shows this session in [view]. GeckoView releases whichever session it showed before. */
     fun attachView(view: GeckoView) {
-        if (view.session === session) return
         attachedView?.get()?.takeIf { it !== view }?.let(::detachView)
-        view.setSession(session)
+        if (view.session !== session) view.setSession(session)
+        // The wrapper is owned by the ViewModel and has an application Context. Resolve the current
+        // Activity from the attached view so rotation cannot leave the selection bar on an old Activity.
+        if (session.selectionActionDelegate !is SearchSelectionActionDelegate) {
+            view.context.selectionActivity()?.let { activity ->
+                session.selectionActionDelegate = SearchSelectionActionDelegate(activity) { text ->
+                    if (visible && !destroyed) selectionSearchListener?.invoke(text)
+                }
+                selectionLifecycle = (activity as? LifecycleOwner)?.lifecycle
+                selectionLifecycle?.addObserver(selectionLifecycleObserver)
+            }
+        }
         attachedView = WeakReference(view)
     }
 
     fun detachView(view: GeckoView) {
+        if (attachedView?.get() === view) releaseSelectionDelegate()
         if (view.session === session) {
             view.releaseSession()
         }
         if (attachedView?.get() === view) {
             attachedView = null
         }
+    }
+
+    private fun releaseSelectionDelegate() {
+        (session.selectionActionDelegate as? SearchSelectionActionDelegate)?.dismiss()
+        session.selectionActionDelegate = null
+        selectionLifecycle?.removeObserver(selectionLifecycleObserver)
+        selectionLifecycle = null
     }
 
     /** Reopens a crashed session and restores its history, or reloads its last URL. */
@@ -532,6 +561,8 @@ class ZenGeckoSession(
 
     fun destroy() {
         clearFind()
+        releaseSelectionDelegate()
+        selectionSearchListener = null
         destroyed = true
         dismissPrompts()
         attachedView?.get()?.let(::detachView)
@@ -627,6 +658,12 @@ class ZenGeckoSession(
         fun onPromptDismissed(prompt: PagePrompt)
         fun onPromptUpdated(previous: PagePrompt, updated: PagePrompt)
     }
+}
+
+private tailrec fun Context.selectionActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.selectionActivity()
+    else -> null
 }
 
 private fun SecurityInformation.toSiteSecurity(): SiteSecurity {

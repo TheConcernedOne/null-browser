@@ -96,30 +96,6 @@
             android:exported="false"
             android:theme="@style/Theme.ZenBrowser.Settings" />
 
-        <activity
-            android:name=".ui.settings.SyncSignInActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode|density"
-            android:exported="false"
-            android:theme="@style/Theme.ZenBrowser.Settings" />
-
-        <activity
-            android:name=".ui.settings.ExtensionStoreActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode|density"
-            android:exported="false"
-            android:theme="@style/Theme.ZenBrowser.Settings" />
-
-        <activity
-            android:name=".ui.settings.ModMarketplaceActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode|density"
-            android:exported="false"
-            android:theme="@style/Theme.ZenBrowser.Settings" />
-
-        <activity
-            android:name=".ui.settings.ImportProfileActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode|density"
-            android:exported="false"
-            android:theme="@style/Theme.ZenBrowser.Settings" />
-
         <service
             android:name=".service.DownloadService"
             android:exported="false"
@@ -134,14 +110,6 @@
                 android:name="androidx.work.WorkManagerInitializer"
                 tools:node="remove" />
         </provider>
-
-        <receiver
-            android:name=".receiver.BootReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-            </intent-filter>
-        </receiver>
 
         <!-- adb-only database export (only holders of DUMP: the adb shell and the system). -->
         <receiver

@@ -41,7 +41,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Accessibility
-import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
@@ -93,6 +92,8 @@ import app.zen.browser.gecko.CookiePolicy
 import app.zen.browser.gecko.EngineConfig
 import app.zen.browser.gecko.TrackingProtection
 import app.zen.browser.prefs.PrefKeys
+import app.zen.browser.prefs.CloseInactiveTabs
+import app.zen.browser.prefs.OpenLinksInApps
 import app.zen.browser.ui.main.SearchEngine
 import app.zen.browser.ui.main.ToolbarPosition
 import app.zen.browser.ui.main.isValidCustomTemplate
@@ -143,14 +144,13 @@ class SettingsActivity : ComponentActivity() {
 
 /** Top-level settings categories. Only features that exist in this build are listed. */
 private enum class Section(val title: String, val summary: String, val icon: ImageVector) {
-    GENERAL("General", "Search engine, default browser", Icons.Outlined.Tune),
+    GENERAL("General", "Search engine, default browser, app links", Icons.Outlined.Tune),
     TABS("Tabs", "Grid or list, closing tabs", Icons.Outlined.Tab),
     APPEARANCE("Appearance", "Theme, colours, toolbar position", Icons.Outlined.Palette),
     PRIVACY("Privacy and security", "Tracking protection, cookies, HTTPS-Only", Icons.Outlined.Security),
     PERMISSIONS("Site permissions", "Location, camera, microphone, notifications", Icons.Outlined.VerifiedUser),
     DATA("Browsing data", "Delete tabs, history and site data", Icons.Outlined.DeleteSweep),
     ACCESSIBILITY("Accessibility", "Text size, zoom, motion", Icons.Outlined.Accessibility),
-    ADVANCED("Advanced", "Remote debugging", Icons.Outlined.Code),
     ABOUT("About Zen", "Version and engine", Icons.Outlined.Info),
 }
 
@@ -237,8 +237,7 @@ fun SettingsScreen(
                         Section.PERMISSIONS -> PermissionsSettings()
                         Section.DATA -> DataSettings(viewModel)
                         Section.ACCESSIBILITY -> AccessibilitySettings(viewModel)
-                        Section.ADVANCED -> AdvancedSettings(viewModel)
-                        Section.ABOUT -> AboutSettings()
+                        Section.ABOUT -> AboutSettings(viewModel)
                     }
                 }
             }
@@ -255,6 +254,7 @@ private fun GeneralSettings(viewModel: SettingsViewModel) {
     val context = LocalContext.current
     val enginePref by viewModel.searchEngine.collectAsStateWithLifecycle()
     val template by viewModel.searchCustomTemplate.collectAsStateWithLifecycle()
+    val appLinks by viewModel.openLinksInApps.collectAsStateWithLifecycle()
     val engine = SearchEngine.fromPref(enginePref)
     var picker by rememberSaveable { mutableStateOf(false) }
 
@@ -262,6 +262,14 @@ private fun GeneralSettings(viewModel: SettingsViewModel) {
     NavRow(null, "Default browser app", "Choose Zen in Android's default apps settings") {
         runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
     }
+    Divider()
+    GroupLabel("Open links in apps")
+    RadioGroup(
+        options = OpenLinksInApps.entries.map { it.pref to it.label },
+        selected = OpenLinksInApps.fromPref(appLinks).pref,
+        onSelect = { viewModel.set(PrefKeys.OPEN_LINKS_IN_APPS, it) },
+    )
+    Note("Applies when you tap a link to another app. With Never selected, Zen uses a web page when one is available.")
     if (picker) {
         SearchEngineDialog(
             currentEngine = engine,
@@ -280,6 +288,7 @@ private fun GeneralSettings(viewModel: SettingsViewModel) {
 private fun TabsSettings(viewModel: SettingsViewModel) {
     val close by viewModel.closeTabBehavior.collectAsStateWithLifecycle()
     val view by viewModel.tabView.collectAsStateWithLifecycle()
+    val inactive by viewModel.closeInactiveTabs.collectAsStateWithLifecycle()
     GroupLabel("Tab view")
     RadioGroup(
         options = listOf(
@@ -304,6 +313,14 @@ private fun TabsSettings(viewModel: SettingsViewModel) {
         onSelect = { viewModel.set(PrefKeys.CLOSE_TAB_BEHAVIOR, it) },
     )
     Note("Closed tabs by mistake? Tap Undo in the message that appears.")
+    Divider()
+    GroupLabel("Close inactive tabs")
+    RadioGroup(
+        options = CloseInactiveTabs.entries.map { it.pref to it.label },
+        selected = CloseInactiveTabs.fromPref(inactive).pref,
+        onSelect = { viewModel.set(PrefKeys.CLOSE_INACTIVE_TABS, it) },
+    )
+    Note("Checked when Zen starts and when you change this setting. Keeps your current tab and private tabs. A month is 30 days.")
 }
 
 @Composable
@@ -373,9 +390,8 @@ private fun PrivacySettings(viewModel: SettingsViewModel) {
 private fun PermissionsSettings() {
     GroupLabel("What websites can use")
     Note(
-        "Zen doesn't give websites access to your location, camera, microphone, notifications or other device " +
-            "features. Requests are declined automatically, without asking you. Allowing them site by site isn't " +
-            "available yet."
+        "Requests are blocked by default. Zen shows a notice with Allow once. " +
+            "Tap it to allow that permission for that tab until it closes. Nothing is saved."
     )
     Note("Pages can still play audio and video.")
 }
@@ -495,18 +511,8 @@ private fun AccessibilitySettings(viewModel: SettingsViewModel) {
 }
 
 @Composable
-private fun AdvancedSettings(viewModel: SettingsViewModel) {
+private fun AboutSettings(viewModel: SettingsViewModel) {
     val remote by viewModel.remoteDebugging.collectAsStateWithLifecycle()
-    SwitchRow(
-        title = "Remote debugging via USB",
-        summary = "Lets Firefox on a connected computer inspect pages open in Zen. Leave it off when you're not using it.",
-        checked = remote,
-        onChange = { viewModel.set(PrefKeys.REMOTE_DEBUGGING, it) },
-    )
-}
-
-@Composable
-private fun AboutSettings() {
     val context = LocalContext.current
     val version = remember(context) {
         runCatching {
@@ -522,6 +528,14 @@ private fun AboutSettings() {
     InfoRow("Zen for Android", "Version $version")
     InfoRow("Web engine", "GeckoView ${org.mozilla.geckoview.BuildConfig.MOZILLA_VERSION}")
     Note("Zen has no account and sends no usage data. Searches go to the search engine you choose.")
+    Divider()
+    GroupLabel("For developers")
+    SwitchRow(
+        title = "Remote debugging via USB",
+        summary = "Lets Firefox on a connected computer inspect pages open in Zen. Leave it off when you're not using it.",
+        checked = remote,
+        onChange = { viewModel.set(PrefKeys.REMOTE_DEBUGGING, it) },
+    )
 }
 
 // -------------------------------------------------------------------------------------------------------------

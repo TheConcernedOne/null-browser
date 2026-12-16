@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.asFlow
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
+import androidx.work.WorkManager
 import app.zen.browser.db.ZenDatabase
 import app.zen.browser.gecko.ExternalLink
 import app.zen.browser.gecko.HistoryRecorder
@@ -27,6 +28,8 @@ import app.zen.browser.model.TabFolder
 import app.zen.browser.model.Workspace
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
+import app.zen.browser.prefs.CloseInactiveTabs
+import app.zen.browser.prefs.OpenLinksInApps
 import app.zen.browser.service.DownloadOffer
 import app.zen.browser.service.Downloads
 import app.zen.browser.service.resolveDownloadName
@@ -85,10 +88,11 @@ enum class ToolbarPosition(val pref: String) {
 
 /** One-off things the screen must show or do. */
 sealed interface BrowserEvent {
-    data class OpenExternal(val link: ExternalLink, val host: String) : BrowserEvent
+    data class OpenExternal(val link: ExternalLink, val host: String, val ask: Boolean = true) : BrowserEvent
     data class Message(val text: String) : BrowserEvent
     data class TabClosed(val title: String) : BrowserEvent
     data class TabsClosed(val count: Int) : BrowserEvent
+    data class InactiveTabsClosed(val count: Int) : BrowserEvent
     data class TabOpened(val tabId: String, val isPrivate: Boolean) : BrowserEvent
     data class PermissionBlocked(val notice: PermissionNotice) : BrowserEvent
     data class BookmarkChanged(val bookmark: Bookmark, val added: Boolean) : BrowserEvent
@@ -292,6 +296,10 @@ class MainViewModel @Inject constructor(
 
     init {
         startup = viewModelScope.launch {
+            // Old requests had no unique name/custom tag. WorkRequest.Builder automatically tagged
+            // them with the worker's fully qualified class name; retain the string for upgrade cleanup.
+            WorkManager.getInstance(application)
+                .cancelAllWorkByTag("app.zen.browser.service.LiveFolderRefreshWorker")
             if (workspaceDao.getAllWorkspaces().first().isEmpty()) {
                 // First run, or an install from before workspaces had UI: existing tabs already use "default".
                 workspaceDao.insertWorkspace(
@@ -301,6 +309,17 @@ class MainViewModel @Inject constructor(
             convertWorkspacesToGroups()
             folderDao.deleteEmptyFolders()
             selectMostRecentTab()
+        }
+        viewModelScope.launch {
+            startup.join()
+            // Startup closures need their Undo notice to reach the first browser screen.
+            _events.subscriptionCount.first { it > 0 }
+            prefs.observe(PrefKeys.CLOSE_INACTIVE_TABS, CloseInactiveTabs.NEVER.pref).asFlow()
+                .distinctUntilChanged().collect { value ->
+                    val list = tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID).first()
+                    val ids = inactiveTabIds(list, _currentTabId.value, CloseInactiveTabs.fromPref(value), System.currentTimeMillis())
+                    closeTabsInternal(ids, normalTabs = list, inactive = true)?.join()
+                }
         }
         viewModelScope.launch {
             // If the selected tab disappears from the database (closed elsewhere) fall back to another one.
@@ -362,18 +381,38 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun createNewTab(url: String = NEW_TAB_URL, select: Boolean = true, isPrivate: Boolean = false, announce: Boolean = false) {
+    fun createNewTab(
+        url: String = NEW_TAB_URL,
+        select: Boolean = true,
+        isPrivate: Boolean = false,
+        announce: Boolean = false,
+        afterTabId: String? = null,
+    ) {
         viewModelScope.launch {
             startup.join()
-            val list = if (isPrivate) _privateTabs.value else tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID).first()
-            val tab = Tab(
-                workspaceId = DEFAULT_WORKSPACE_ID,
-                url = url,
-                title = if (url == NEW_TAB_URL) { if (isPrivate) "New private tab" else "New tab" } else displayHost(url),
-                isIncognito = isPrivate,
-                sortOrder = (list.maxOfOrNull { it.sortOrder } ?: -1) + 1,
-            )
-            if (isPrivate) _privateTabs.update { it + tab } else tabDao.insertTab(tab)
+            val tab = tabWrites.withLock {
+                val list = if (isPrivate) _privateTabs.value else tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID).first()
+                val anchor = list.firstOrNull { it.id == afterTabId }
+                val insertion = anchor?.let { list.indexOf(it) + 1 } ?: list.size
+                val newTab = Tab(
+                    workspaceId = DEFAULT_WORKSPACE_ID,
+                    parentId = anchor?.parentId,
+                    url = url,
+                    title = if (url == NEW_TAB_URL) { if (isPrivate) "New private tab" else "New tab" } else displayHost(url),
+                    isIncognito = isPrivate,
+                    sortOrder = insertion,
+                )
+                val ordered = list.toMutableList().apply { add(insertion, newTab) }
+                if (isPrivate) {
+                    _privateTabs.value = ordered.mapIndexed { i, t -> t.copy(sortOrder = i) }
+                } else db.withTransaction {
+                    ordered.forEachIndexed { i, t ->
+                        if (t.id == newTab.id) tabDao.insertTab(t.copy(sortOrder = i))
+                        else if (t.sortOrder != i) tabDao.updateTabOrder(t.id, i)
+                    }
+                }
+                newTab
+            }
             if (url != NEW_TAB_URL) downloadTabCandidates.add(tab.id)
             previousTabs[tab.id] = _currentTabId.value
             if (select) {
@@ -459,22 +498,24 @@ class MainViewModel @Inject constructor(
     }
 
     /** Closes [ids]; one Undo restores all of them with their history. */
-    fun closeTabs(ids: Set<String>) = closeTabsInternal(ids)
+    fun closeTabs(ids: Set<String>) { closeTabsInternal(ids) }
 
     private fun closeTabsInternal(
         ids: Set<String>,
         rememberClosed: Boolean = true,
         returnToPrevious: Boolean = false,
         justOpened: Tab? = null,
-    ) {
+        normalTabs: List<Tab>? = null,
+        inactive: Boolean = false,
+    ): Job? {
         // A cached download can finish before Room's tab-list flow observes the new insert.
-        val normal = tabs.value.let { list ->
+        val normal = (normalTabs ?: tabs.value).let { list ->
             if (justOpened != null && !justOpened.isIncognito && list.none { it.id == justOpened.id }) list + justOpened else list
         }
         val privateList = _privateTabs.value
         val list = normal + privateList
         val closing = list.filter { it.id in ids }
-        if (closing.isEmpty()) return
+        if (closing.isEmpty()) return null
         val currentId = _currentTabId.value
         val previous = if (returnToPrevious) openTab(currentId?.let { previousTabs[it] })?.takeUnless { it.id in ids } else null
         val next = previous ?: tabAfterClosing(normal, privateList, currentId, ids,
@@ -515,12 +556,14 @@ class MainViewModel @Inject constructor(
             showTab(next)
         }
         val persistent = closing.filterNot { it.isIncognito }
-        if (persistent.isNotEmpty()) viewModelScope.launch {
+        val deletion = if (persistent.isNotEmpty()) viewModelScope.launch {
             tabWrites.withLock { db.withTransaction { persistent.forEach { tabDao.deleteTab(it.id) } } }
-        }
+        } else null
         if (rememberClosed) _events.tryEmit(
-            if (closing.size == 1) BrowserEvent.TabClosed(closing.single().title) else BrowserEvent.TabsClosed(closing.size)
+            if (inactive) BrowserEvent.InactiveTabsClosed(closing.size)
+            else if (closing.size == 1) BrowserEvent.TabClosed(closing.single().title) else BrowserEvent.TabsClosed(closing.size)
         )
+        return deletion
     }
 
     /** Restore a chosen recent normal tab, or Undo the last batch (including private tabs). */
@@ -737,6 +780,13 @@ class MainViewModel @Inject constructor(
             privateCookieKeeper = null
         }
         session.navigationListener = listenerFor(tab)
+        session.selectionSearchListener = { text ->
+            if (_currentTabId.value == tab.id) {
+                selectionSearchUrl(text, searchEngine.value, searchCustomTemplate.value)?.let { url ->
+                    createNewTab(url, isPrivate = tab.isIncognito, afterTabId = tab.id)
+                }
+            }
+        }
         session.contentListener = object : ZenGeckoSession.ContentListener {
             override fun onFullscreenChange(fullscreen: Boolean) {
                 if (_currentTabId.value == tab.id) _fullscreen.value = fullscreen
@@ -821,9 +871,21 @@ class MainViewModel @Inject constructor(
                 LinkTarget.EXTERNAL_APP -> {
                     // Only a tap by the user may leave the browser; pages can't launch apps on their own.
                     if (request.hasUserGesture && _currentTabId.value == tabId) {
-                        externalLinkFor(request.uri)?.let { link ->
-                            val host = currentTab()?.url?.let(::displayHost).orEmpty()
-                            _events.tryEmit(BrowserEvent.OpenExternal(link, host))
+                        val link = externalLinkFor(request.uri)
+                        viewModelScope.launch {
+                            val setting = OpenLinksInApps.fromPref(prefs.get(PrefKeys.OPEN_LINKS_IN_APPS, OpenLinksInApps.ASK.pref))
+                            when (val decision = decideAppLink(
+                                setting, request.hasUserGesture, _currentTabId.value == tabId,
+                                link?.fallbackUrl, link?.intent?.dataString,
+                            )) {
+                                AppLinkDecision.Ignore -> Unit
+                                AppLinkDecision.Ask, AppLinkDecision.OpenApp -> if (link != null) {
+                                    val host = currentTab()?.url?.let(::displayHost).orEmpty()
+                                    _events.emit(BrowserEvent.OpenExternal(link, host, ask = decision == AppLinkDecision.Ask))
+                                }
+                                is AppLinkDecision.LoadWeb -> sessions[tabId]?.loadUrl(decision.url)
+                                AppLinkDecision.NoWebPage -> _events.emit(BrowserEvent.Message("No web page for this link"))
+                            }
                         }
                     }
                     true
