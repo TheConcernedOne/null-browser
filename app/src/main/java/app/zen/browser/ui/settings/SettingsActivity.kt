@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 @file:OptIn(ExperimentalMaterial3Api::class)
 
 package app.zen.browser.ui.settings
@@ -157,7 +161,7 @@ private enum class Section(val title: String, val summary: String, val icon: Ima
     PERMISSIONS("Site permissions", "Location, camera, microphone, notifications", Icons.Outlined.VerifiedUser),
     DATA("Browsing data", "Delete tabs, history and site data", Icons.Outlined.DeleteSweep),
     ACCESSIBILITY("Accessibility", "Text size, zoom, motion", Icons.Outlined.Accessibility),
-    ABOUT("About Zen", "Version and engine", Icons.Outlined.Info),
+    ABOUT("About", "Version, engine and license", Icons.Outlined.Info),
 }
 
 @Composable
@@ -611,9 +615,10 @@ private fun AboutSettings(viewModel: SettingsViewModel) {
             info.versionName
         }.getOrNull() ?: "unknown"
     }
-    InfoRow("Zen for Android", "Version $version")
+    InfoRow("Zen Android (unofficial)", "Version $version")
     InfoRow("Web engine", "GeckoView ${org.mozilla.geckoview.BuildConfig.MOZILLA_VERSION}")
     Note("Zen has no account and sends no usage data. Searches go to the search engine you choose.")
+    Note("An unofficial community project. It is not made, endorsed or supported by the Zen Browser team or Mozilla. Open source under the Mozilla Public License 2.0.")
     Divider()
     GroupLabel("For developers")
     SwitchRow(
