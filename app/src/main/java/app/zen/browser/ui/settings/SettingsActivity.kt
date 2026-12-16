@@ -102,6 +102,9 @@ import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTheme
 import androidx.compose.foundation.border
 import dagger.hilt.android.AndroidEntryPoint
+import app.zen.browser.prefs.PreferencesRepository
+import javax.inject.Inject
+import androidx.lifecycle.asFlow
 import kotlin.math.roundToInt
 
 @AndroidEntryPoint
@@ -115,13 +118,17 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private val viewModel: SettingsViewModel by viewModels()
+    @Inject lateinit var preferences: PreferencesRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             ZenTheme {
+                val hideToolbar by remember { preferences.observe(PrefKeys.HIDE_TOOLBAR_WHILE_SCROLLING, true).asFlow() }
+                    .collectAsStateWithLifecycle(initialValue = true)
                 SettingsScreen(
                     viewModel = viewModel,
+                    hideToolbarWhileScrolling = hideToolbar,
                     onClose = ::finish,
                     initialSection = intent.getStringExtra(EXTRA_SECTION),
                     onDeleteOpenTabs = {
@@ -153,6 +160,7 @@ fun SettingsScreen(
     onClose: () -> Unit,
     initialSection: String? = null,
     onDeleteOpenTabs: () -> Unit,
+    hideToolbarWhileScrolling: Boolean = true,
 ) {
     // Opened into a section from elsewhere (the tab manager's "Tab settings"): Back leaves Settings directly.
     val deepLinked = remember { Section.entries.firstOrNull { it.name == initialSection } }
@@ -224,7 +232,7 @@ fun SettingsScreen(
                     when (current) {
                         Section.GENERAL -> GeneralSettings(viewModel)
                         Section.TABS -> TabsSettings(viewModel)
-                        Section.APPEARANCE -> AppearanceSettings(viewModel)
+                        Section.APPEARANCE -> AppearanceSettings(viewModel, hideToolbarWhileScrolling)
                         Section.PRIVACY -> PrivacySettings(viewModel)
                         Section.PERMISSIONS -> PermissionsSettings()
                         Section.DATA -> DataSettings(viewModel)
@@ -299,7 +307,7 @@ private fun TabsSettings(viewModel: SettingsViewModel) {
 }
 
 @Composable
-private fun AppearanceSettings(viewModel: SettingsViewModel) {
+private fun AppearanceSettings(viewModel: SettingsViewModel, hideToolbarWhileScrolling: Boolean) {
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val toolbar by viewModel.toolbarPosition.collectAsStateWithLifecycle()
     GroupLabel("Theme")
@@ -315,6 +323,12 @@ private fun AppearanceSettings(viewModel: SettingsViewModel) {
         options = listOf(ToolbarPosition.BOTTOM.pref to "Bottom (easier to reach)", ToolbarPosition.TOP.pref to "Top"),
         selected = ToolbarPosition.fromPref(toolbar).pref,
         onSelect = { viewModel.set(PrefKeys.TOOLBAR_POSITION, it) },
+    )
+    SwitchRow(
+        title = "Hide toolbar while scrolling",
+        summary = "Scroll down to see more of the page. Scroll up to show the toolbar.",
+        checked = hideToolbarWhileScrolling,
+        onChange = { viewModel.set(PrefKeys.HIDE_TOOLBAR_WHILE_SCROLLING, it) },
     )
 }
 

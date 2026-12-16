@@ -255,6 +255,7 @@ class MainViewModel @Inject constructor(
 
     val searchEngine: StateFlow<String> = prefState(PrefKeys.SEARCH_ENGINE, "duckduckgo")
     val searchCustomTemplate: StateFlow<String> = prefState(PrefKeys.SEARCH_CUSTOM_TEMPLATE, "")
+    val hideToolbarWhileScrolling: StateFlow<Boolean> = prefState(PrefKeys.HIDE_TOOLBAR_WHILE_SCROLLING, true)
     val toolbarPosition: StateFlow<ToolbarPosition> = prefs.observe(PrefKeys.TOOLBAR_POSITION, ToolbarPosition.BOTTOM.pref)
         .asFlow().map { ToolbarPosition.fromPref(it) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, ToolbarPosition.BOTTOM)
@@ -797,17 +798,20 @@ class MainViewModel @Inject constructor(
     // Capture the mode too: late callbacks after a private tab closes must never fall through to Room.
     private fun listenerFor(tab: Tab) = object : ZenGeckoSession.NavigationListener {
         private val tabId = tab.id
+        private var lastUrl: String? = null
 
         override fun onLocationChange(url: String) {
+            lastUrl = url
             val now = System.currentTimeMillis()
             if (tab.isIncognito) updatePrivateTab(tabId) { it.copy(url = url, lastAccessed = now) }
             else viewModelScope.launch { tabDao.setTabUrl(tabId, url, now) }
         }
 
         override fun onTitleChange(title: String) {
-            if (title.isBlank()) return
-            if (tab.isIncognito) updatePrivateTab(tabId) { it.copy(title = title) }
-            else viewModelScope.launch { tabDao.setTabTitle(tabId, title) }
+            // A page without a <title> must not keep the previous page's title.
+            val shown = tabTitleFor(title, lastUrl) ?: return
+            if (tab.isIncognito) updatePrivateTab(tabId) { it.copy(title = shown) }
+            else viewModelScope.launch { tabDao.setTabTitle(tabId, shown) }
         }
 
         override fun onLoadRequest(request: GeckoSession.NavigationDelegate.LoadRequest): Boolean {
@@ -960,6 +964,13 @@ class MainViewModel @Inject constructor(
 
 /** The visible new-tab page counts as one even before a persistent tab exists. Saved blank tabs count normally. */
 internal fun visibleTabCount(tabs: List<Tab>): Int = tabs.size.coerceAtLeast(1)
+
+/** The page's title, or its host when the page has none; null when there's nothing to show yet. */
+internal fun tabTitleFor(title: String, url: String?): String? = when {
+    title.isNotBlank() -> title
+    url.isNullOrBlank() -> null
+    else -> displayHost(url).ifBlank { null }
+}
 
 /** Normal metadata only, retained until process death even if the browser activity is finished and reopened. */
 private object RecentlyClosedStore {
