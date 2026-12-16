@@ -337,8 +337,9 @@ class MainViewModel @Inject constructor(
                 val wasEnabled = _privateLockEnabled.value
                 privatePasscode = stored
                 _privateLockEnabled.value = stored.isNotEmpty()
-                // A stored passcode starts locked; enabling it in Settings takes effect at the next lock.
-                setPrivateUnlocked(stored.isNotEmpty() && (!wasEnabled || _privateUnlocked.value) &&
+                // A stored passcode starts locked, including right after it is first saved in Settings.
+                // Changing an existing passcode keeps the current state (the user just typed the old one).
+                setPrivateUnlocked(stored.isNotEmpty() && wasEnabled && _privateUnlocked.value &&
                     !getApplication<ZenBrowserApp>().isInBackground)
                 if (privateHidden.value) lockPrivate()
             }
