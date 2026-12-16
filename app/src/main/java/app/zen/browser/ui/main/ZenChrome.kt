@@ -135,6 +135,7 @@ class ToolbarActions(
     val onCopyLink: () -> Unit,
     val onToggleDesktop: () -> Unit,
     val onSettings: () -> Unit,
+    val onFind: () -> Unit,
 )
 
 /**
@@ -154,11 +155,16 @@ fun BrowserToolbar(
     focusRequester: FocusRequester,
     onFocusChange: (Boolean) -> Unit,
     actions: ToolbarActions,
+    suggest: suspend (String) -> AddressSuggestionResult,
+    onSwitchTab: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val motion = ZenTheme.motion
     val pageUrl = tab?.url?.takeUnless { it == NEW_TAB_URL }.orEmpty()
     var address by remember(tab?.id) { mutableStateOf(TextFieldValue(pageUrl)) }
+    var typedText by remember(tab?.id) { mutableStateOf(pageUrl) }
+    var deleting by remember(tab?.id) { mutableStateOf(false) }
+    var suggestions by remember(tab?.id) { mutableStateOf(AddressSuggestionResult()) }
     var focused by remember { mutableStateOf(false) }
     var selectAllPending by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -176,12 +182,28 @@ fun BrowserToolbar(
         } else {
             selectAllPending = false
             address = TextFieldValue(pageUrl)
+            typedText = pageUrl
         }
     }
 
     val intent = classifyAddressInput(address.text, engine, customTemplate)
     val shownEngine = (intent as? AddressIntent.Search)?.engine ?: engine
     val editing = focused && address.text.trim() != pageUrl
+    LaunchedEffect(typedText, editing, tab?.id) {
+        suggestions = AddressSuggestionResult()
+        if (editing && typedText.isNotBlank()) {
+            delay(100)
+            suggestions = suggest(typedText)
+        }
+    }
+    LaunchedEffect(suggestions, address.composition, address.selection, deleting) {
+        if (editing && suggestions.query == typedText && address.text == typedText &&
+            address.composition == null && address.selection.collapsed) {
+            inlineHostCompletion(typedText, suggestions.completionHost, deleting, address.selection.end)?.let { completed ->
+                address = TextFieldValue(completed, TextRange(typedText.length, completed.length))
+            }
+        }
+    }
     // Keep the last meaningful intent so the hint's exit animation doesn't flash empty text.
     var lastIntent by remember { mutableStateOf<AddressIntent>(AddressIntent.Empty) }
     if (intent !is AddressIntent.Empty) lastIntent = intent
@@ -200,7 +222,16 @@ fun BrowserToolbar(
             enter = expandVertically(motion.standard()) + fadeIn(motion.standard()),
             exit = shrinkVertically(motion.exit()) + fadeOut(motion.exit()),
         ) {
-            AddressHint(lastIntent, top = position == ToolbarPosition.BOTTOM)
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Column {
+                    AddressHint(lastIntent, top = position == ToolbarPosition.BOTTOM)
+                    AddressSuggestionRows(suggestions.rows) { row ->
+                        keyboard?.hide()
+                        focusManager.clearFocus()
+                        if (row.tabId != null) onSwitchTab(row.tabId) else actions.onNavigate(row.url)
+                    }
+                }
+            }
         }
     }
 
@@ -236,6 +267,12 @@ fun BrowserToolbar(
                     value = address,
                     onValueChange = { new ->
                         val selectionOnly = new.text == address.text
+                        if (!selectionOnly) {
+                            selectAllPending = false
+                            deleting = addressEditIsDeletion(address.text.length,
+                                kotlin.math.abs(address.selection.end - address.selection.start), new.text.length)
+                            typedText = new.text
+                        }
                         address = if (selectAllPending && selectionOnly) new.copy(selection = TextRange(0, new.text.length)) else new
                     },
                     modifier = Modifier
@@ -256,7 +293,7 @@ fun BrowserToolbar(
                             focused = focused,
                             placeholder = "Search ${shownEngine.label} or enter address",
                             runtime = runtime,
-                            onClear = { address = TextFieldValue() },
+                            onClear = { address = TextFieldValue(); typedText = ""; deleting = true },
                             onReload = actions.onReload,
                             onStop = actions.onStop,
                             onSiteInfo = actions.onSiteInfo,
@@ -427,6 +464,12 @@ private fun ToolbarMenu(hasPage: Boolean, hasSession: Boolean, runtime: TabRunti
                 onClick = { run(actions.onHistory) },
             )
             if (hasPage) {
+                DropdownMenuItem(
+                    text = { Text("Find in page") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    enabled = hasSession && !runtime.crashed,
+                    onClick = { run(actions.onFind) },
+                )
                 DropdownMenuItem(
                     text = { Text(if (runtime.isLoading) "Stop" else "Reload") },
                     leadingIcon = { Icon(if (runtime.isLoading) Icons.Default.Close else Icons.Default.Refresh, contentDescription = null) },

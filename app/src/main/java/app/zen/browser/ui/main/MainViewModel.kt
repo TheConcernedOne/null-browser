@@ -12,6 +12,10 @@ import app.zen.browser.gecko.ExternalLink
 import app.zen.browser.gecko.HistoryRecorder
 import app.zen.browser.gecko.LinkTarget
 import app.zen.browser.gecko.PagePrompt
+import app.zen.browser.gecko.LinkContext
+import app.zen.browser.gecko.SitePermission
+import app.zen.browser.gecko.SitePermissionState
+import app.zen.browser.gecko.FindResult
 import app.zen.browser.gecko.SiteSecurity
 import app.zen.browser.gecko.TrackingProtection
 import app.zen.browser.gecko.ZenGeckoSession
@@ -80,6 +84,8 @@ sealed interface BrowserEvent {
     data class Message(val text: String) : BrowserEvent
     data class TabClosed(val title: String) : BrowserEvent
     data class TabsClosed(val count: Int) : BrowserEvent
+    data class TabOpened(val tabId: String, val isPrivate: Boolean) : BrowserEvent
+    data class PermissionBlocked(val notice: PermissionNotice) : BrowserEvent
     /** A blank tab was opened: put the cursor in the address field. */
     data object FocusAddress : BrowserEvent
 }
@@ -161,6 +167,63 @@ class MainViewModel @Inject constructor(
     val pagePrompt: StateFlow<PagePrompt?> = _pagePrompt.asStateFlow()
     private val _launchedPagePrompt = MutableStateFlow<PagePrompt?>(null)
     val launchedPagePrompt: StateFlow<PagePrompt?> = _launchedPagePrompt.asStateFlow()
+
+    private val _linkContext = MutableStateFlow<LinkContext?>(null)
+    val linkContext = _linkContext.asStateFlow()
+    fun dismissLinkContext() { _linkContext.value = null }
+    fun downloadContextUrl(url: String) { _currentSession.value?.download(url) }
+
+    private val _findOpen = MutableStateFlow(false)
+    val findOpen = _findOpen.asStateFlow()
+    private val _findResult = MutableStateFlow(FindResult())
+    val findResult = _findResult.asStateFlow()
+    fun openFind() { if (_currentSession.value != null) { _findResult.value = FindResult(); _findOpen.value = true } }
+    fun closeFind() { _currentSession.value?.clearFind(); _findOpen.value = false; _findResult.value = FindResult() }
+    fun find(text: String) { _currentSession.value?.find(text) { _findResult.value = it } }
+    fun findNext(backwards: Boolean) { _currentSession.value?.findNext(backwards) { _findResult.value = it } }
+
+    private val sitePermissions = mutableMapOf<String, SitePermissionState>()
+    private val androidRequests = ArrayDeque<AndroidPermissionRequest>()
+    private val _androidPermissionRequest = MutableStateFlow<AndroidPermissionRequest?>(null)
+    val androidPermissionRequest = _androidPermissionRequest.asStateFlow()
+    var androidPermissionLaunched = false
+    private fun requestAndroid(permissions: List<String>, complete: (Map<String, Boolean>) -> Unit) {
+        val app = getApplication<Application>()
+        if (permissions.all { app.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }) {
+            complete(permissions.associateWith { true }); return
+        }
+        androidRequests.addLast(AndroidPermissionRequest(permissions, complete))
+        if (_androidPermissionRequest.value == null) _androidPermissionRequest.value = androidRequests.first()
+    }
+    fun androidPermissionsReturned(result: Map<String, Boolean>) {
+        val finished = androidRequests.removeFirstOrNull() ?: return
+        androidPermissionLaunched = false
+        _androidPermissionRequest.value = androidRequests.firstOrNull()
+        finished.complete(result)
+    }
+    fun permissionNoticeCurrent(notice: PermissionNotice): Boolean = _currentTabId.value == notice.tabId &&
+        sitePermissions[notice.tabId]?.page == notice.page
+
+    fun allowPermissionOnce(notice: PermissionNotice) {
+        if (!permissionNoticeCurrent(notice)) return
+        requestAndroid(notice.permission.androidPermissions) { result ->
+            val granted = if (notice.permission == SitePermission.LOCATION)
+                result[android.Manifest.permission.ACCESS_COARSE_LOCATION] == true
+            else notice.permission.androidPermissions.all { result[it] == true }
+            if (granted && permissionNoticeCurrent(notice)) {
+                sitePermissions[notice.tabId]?.allow(notice.host, notice.permission)
+                sessions[notice.tabId]?.reload()
+            }
+        }
+    }
+
+    suspend fun suggestAddress(query: String): AddressSuggestionResult {
+        val open = tabs.value + _privateTabs.value
+        val private = currentTab()?.isIncognito == true
+        return withContext(Dispatchers.IO) {
+            addressSuggestions(query, open, historyDao.suggest(query.trim(), 6 + open.size), private)
+        }
+    }
 
     fun markPagePromptLaunched(prompt: PagePrompt) { _launchedPagePrompt.value = prompt }
     fun pagePromptReturned(id: String) {
@@ -271,7 +334,7 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun createNewTab(url: String = NEW_TAB_URL, select: Boolean = true, isPrivate: Boolean = false) {
+    fun createNewTab(url: String = NEW_TAB_URL, select: Boolean = true, isPrivate: Boolean = false, announce: Boolean = false) {
         viewModelScope.launch {
             startup.join()
             val list = if (isPrivate) _privateTabs.value else tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID).first()
@@ -287,6 +350,7 @@ class MainViewModel @Inject constructor(
                 showTab(tab)
                 if (url == NEW_TAB_URL) _events.tryEmit(BrowserEvent.FocusAddress)
             }
+            if (announce) _events.tryEmit(BrowserEvent.TabOpened(tab.id, isPrivate))
         }
     }
 
@@ -296,6 +360,7 @@ class MainViewModel @Inject constructor(
     }
 
     private fun showTab(tab: Tab?) {
+        if (_currentTabId.value != tab?.id) { closeFind(); dismissLinkContext() }
         val previous = _currentTabId.value?.let { sessions[it] }
         val next = tab?.let { t ->
             // A new-tab page needs no engine session until something loads in it.
@@ -342,6 +407,7 @@ class MainViewModel @Inject constructor(
                 // Always return to the empty normal new-tab page, even if a private tab was selected.
                 showTab(null)
                 ids.forEach { id ->
+                    sitePermissions.remove(id)
                     sessions.remove(id)?.destroy()
                     savedStates.remove(id)
                 }
@@ -379,6 +445,7 @@ class MainViewModel @Inject constructor(
             )
         ) privateCookieKeeper = ZenGeckoSession(getApplication(), tabId = "private-cookie-keeper", isIncognito = true)
         closing.forEach { tab ->
+            sitePermissions.remove(tab.id)
             sessions.remove(tab.id)?.destroy()
             savedStates.remove(tab.id)
         }
@@ -579,6 +646,7 @@ class MainViewModel @Inject constructor(
             isIncognito = tab.isIncognito,
             userAgent = tab.userAgent,
             historyRecorder = historyRecorder.takeUnless { tab.isIncognito },
+            sitePermissions = sitePermissions.getOrPut(tab.id) { SitePermissionState() },
         )
         if (tab.isIncognito) {
             // The new private session is open before the temporary cookie keeper closes.
@@ -591,7 +659,22 @@ class MainViewModel @Inject constructor(
                 if (_currentTabId.value == tab.id) _fullscreen.value = fullscreen
             }
 
-            override fun onPermissionRequest(request: GeckoSession.PermissionDelegate.ContentPermission) = Unit
+            override fun onContextMenu(context: LinkContext) {
+                if (_currentTabId.value == tab.id) _linkContext.value = context
+            }
+            override fun onPermissionBlocked(host: String, permission: SitePermission, page: Long) {
+                val state = sitePermissions[tab.id] ?: return
+                if (_currentTabId.value == tab.id && state.shouldNotify(host, permission))
+                    _events.tryEmit(BrowserEvent.PermissionBlocked(PermissionNotice(tab.id, host, permission, page)))
+            }
+            override fun onAndroidPermissionsRequest(permissions: List<String>, result: (Boolean) -> Unit) {
+                if (_currentTabId.value != tab.id) { result(false); return }
+                val page = sitePermissions[tab.id]?.page
+                requestAndroid(permissions) { granted ->
+                    result(_currentTabId.value == tab.id && sitePermissions[tab.id]?.page == page && permissions.all { granted[it] == true })
+                }
+            }
+            override fun onDownloadFailed() { _events.tryEmit(BrowserEvent.Message("Download failed")) }
         }
         session.promptListener = object : ZenGeckoSession.PromptListener {
             override fun onPrompt(prompt: PagePrompt) {
@@ -661,6 +744,10 @@ class MainViewModel @Inject constructor(
         }
 
         override fun onPageStart(url: String) {
+            if (_currentTabId.value == tabId) {
+                dismissLinkContext()
+                if (_findOpen.value) closeFind()
+            }
             updateRuntime(tabId) { it.copy(progress = 0, security = null) }
         }
 
@@ -760,6 +847,9 @@ class MainViewModel @Inject constructor(
         cancelDownload()
         sessions.values.forEach { it.destroy() }
         sessions.clear()
+        sitePermissions.clear()
+        androidRequests.clear()
+        _androidPermissionRequest.value = null
         pendingPagePrompts.clear()
         _launchedPagePrompt.value = null
         refreshPagePrompt()

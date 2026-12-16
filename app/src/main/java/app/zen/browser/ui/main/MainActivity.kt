@@ -21,6 +21,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import app.zen.browser.service.DownloadResult
 import app.zen.browser.service.Downloads
+import app.zen.browser.gecko.blockedPermissionMessage
 import app.zen.browser.service.formatFileSize
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -146,6 +147,17 @@ fun BrowserScreen(viewModel: MainViewModel) {
     val downloadOffer by viewModel.downloadOffer.collectAsStateWithLifecycle()
     val pagePrompt by viewModel.pagePrompt.collectAsStateWithLifecycle()
     val launchedPagePrompt by viewModel.launchedPagePrompt.collectAsStateWithLifecycle()
+    val linkContext by viewModel.linkContext.collectAsStateWithLifecycle()
+    val findOpen by viewModel.findOpen.collectAsStateWithLifecycle()
+    val findResult by viewModel.findResult.collectAsStateWithLifecycle()
+    SitePermissionRequests(viewModel)
+    var activePermissionNotice by remember { mutableStateOf<PermissionNotice?>(null) }
+    LaunchedEffect(currentTabId, runtime.isLoading) {
+        activePermissionNotice?.takeUnless(viewModel::permissionNoticeCurrent)?.let {
+            snackbar.currentSnackbarData?.dismiss()
+            activePermissionNotice = null
+        }
+    }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val historyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
@@ -208,6 +220,22 @@ fun BrowserScreen(viewModel: MainViewModel) {
             when (event) {
                 is BrowserEvent.OpenExternal -> external = event
                 is BrowserEvent.Message -> message(event.text)
+                is BrowserEvent.TabOpened -> scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val result = snackbar.showSnackbar(if (event.isPrivate) "Opened in private tab" else "Opened in new tab",
+                        actionLabel = "Switch", duration = SnackbarDuration.Long)
+                    if (result == SnackbarResult.ActionPerformed) viewModel.selectTab(event.tabId)
+                }
+                is BrowserEvent.PermissionBlocked -> scope.launch {
+                    if (viewModel.permissionNoticeCurrent(event.notice)) {
+                        snackbar.currentSnackbarData?.dismiss()
+                        activePermissionNotice = event.notice
+                        val result = snackbar.showSnackbar(blockedPermissionMessage(event.notice.host, event.notice.permission),
+                            actionLabel = "Allow once", duration = SnackbarDuration.Long)
+                        if (result == SnackbarResult.ActionPerformed) viewModel.allowPermissionOnce(event.notice)
+                        if (activePermissionNotice == event.notice) activePermissionNotice = null
+                    }
+                }
                 is BrowserEvent.TabClosed -> scope.launch {
                     snackbar.currentSnackbarData?.dismiss()
                     val result = snackbar.showSnackbar(
@@ -299,6 +327,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
         onCopyLink = { viewModel.currentUrl()?.let(::copyLink) },
         onToggleDesktop = viewModel::toggleDesktopMode,
         onSettings = { openSettings() },
+        onFind = { focusManager.clearFocus(); viewModel.openFind() },
     )
 
     // A Surface, not a plain background: it sets the content colour, so text and icons that don't pick a
@@ -325,19 +354,25 @@ fun BrowserScreen(viewModel: MainViewModel) {
 
         val toolbar: @Composable () -> Unit = {
             BrowserModeTheme(isPrivate) {
-                BrowserToolbar(
-                    tab = currentTab,
-                    runtime = runtime,
-                    hasSession = session != null,
-                    tabCount = modeTabs.size,
-                    engine = engine,
-                    customTemplate = customTemplate,
-                    position = position,
-                    showTabsButton = true,
-                    focusRequester = addressFocus,
-                    onFocusChange = { addressFocused = it },
-                    actions = toolbarActions,
-                )
+                if (findOpen) {
+                    FindInPage(findResult, viewModel::find, viewModel::findNext, viewModel::closeFind)
+                } else {
+                    BrowserToolbar(
+                        tab = currentTab,
+                        runtime = runtime,
+                        hasSession = session != null,
+                        tabCount = modeTabs.size,
+                        engine = engine,
+                        customTemplate = customTemplate,
+                        position = position,
+                        showTabsButton = true,
+                        focusRequester = addressFocus,
+                        onFocusChange = { addressFocused = it },
+                        actions = toolbarActions,
+                        suggest = viewModel::suggestAddress,
+                        onSwitchTab = viewModel::selectTab,
+                    )
+                }
             }
         }
 
@@ -438,6 +473,12 @@ fun BrowserScreen(viewModel: MainViewModel) {
 
     BrowserModeTheme(isPrivate) {
         PagePromptUi(pagePrompt, launchedPagePrompt, viewModel::markPagePromptLaunched, viewModel::pagePromptReturned, viewModel::pagePromptById)
+        linkContext?.let { item ->
+            LinkContextMenu(item, isPrivate,
+                onOpen = { url, private -> viewModel.createNewTab(url, select = false, isPrivate = private, announce = true) },
+                onCopy = ::copyLink, onShare = { share(it, item.title) },
+                onDownload = viewModel::downloadContextUrl, onDismiss = viewModel::dismissLinkContext)
+        }
     }
 
     downloadOffer?.let { offer ->

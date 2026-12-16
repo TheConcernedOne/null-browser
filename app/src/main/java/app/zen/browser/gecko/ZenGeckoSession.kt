@@ -1,6 +1,7 @@
 package app.zen.browser.gecko
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -18,6 +19,8 @@ import org.mozilla.geckoview.GeckoSession.ProgressDelegate.SecurityInformation
 import org.mozilla.geckoview.GeckoSession.PromptDelegate
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.GeckoWebExecutor
+import org.mozilla.geckoview.WebRequest
 import org.mozilla.geckoview.WebRequestError
 import org.mozilla.geckoview.WebResponse
 import java.io.IOException
@@ -46,6 +49,7 @@ class ZenGeckoSession(
     isIncognito: Boolean = false,
     userAgent: String? = null,
     historyRecorder: HistoryRecorder? = null,
+    private val sitePermissions: SitePermissionState = SitePermissionState(),
 ) {
 
     private val tag = "ZenGeckoSession[${tabId.take(8)}]"
@@ -71,6 +75,8 @@ class ZenGeckoSession(
     var promptListener: PromptListener? = null
     private val pendingPrompts = mutableMapOf<PagePromptResponse, PagePrompt>()
     private var destroyed = false
+    private val privateMode = isIncognito
+    private var findGeneration = 0
 
     private var currentUrl: String? = null
     /** Raw document URL, unlike currentUrl which deliberately retains the failed URL on error pages. */
@@ -132,6 +138,7 @@ class ZenGeckoSession(
 
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
+                sitePermissions.pageStarted()
                 Log.d(tag, "onPageStart url=${url.take(80)}")
                 // Showing our own error page is not a new navigation; keep the failed state.
                 if (!url.startsWith(ERROR_PAGE_PREFIX)) {
@@ -234,6 +241,11 @@ class ZenGeckoSession(
         }
 
         session.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onContextMenu(session: GeckoSession, screenX: Int, screenY: Int, element: GeckoSession.ContentDelegate.ContextElement) {
+                if (element.linkUri.isNullOrBlank() && element.srcUri.isNullOrBlank()) return
+                contentListener?.onContextMenu(LinkContext(element.linkUri, element.srcUri, element.title, element.altText))
+            }
+
             override fun onTitleChange(session: GeckoSession, title: String?) {
                 currentTitle = title
                 historyTitle = title
@@ -308,10 +320,39 @@ class ZenGeckoSession(
                 session: GeckoSession,
                 perm: ContentPermission,
             ): GeckoResult<Int>? {
-                contentListener?.onPermissionRequest(perm)
-                // There is no permission prompt yet, so site permissions (location, notifications, ...) are denied.
-                // Camera/microphone and Android runtime permissions are rejected by GeckoView's default delegate.
-                return GeckoResult.fromValue(ContentPermission.VALUE_DENY)
+                val kind = SitePermission.fromContent(perm.permission)
+                val allowed = kind != null && permissionAllowed(perm.uri, kind)
+                return GeckoResult.fromValue(if (allowed) ContentPermission.VALUE_ALLOW else ContentPermission.VALUE_DENY)
+            }
+
+            override fun onMediaPermissionRequest(
+                session: GeckoSession, uri: String,
+                video: Array<out GeckoSession.PermissionDelegate.MediaSource>?,
+                audio: Array<out GeckoSession.PermissionDelegate.MediaSource>?,
+                callback: GeckoSession.PermissionDelegate.MediaCallback,
+            ) {
+                val camera = video?.isNotEmpty() == true
+                val microphone = audio?.isNotEmpty() == true
+                // Evaluate both so each blocked capability can be offered once.
+                val cameraAllowed = !camera || permissionAllowed(uri, SitePermission.CAMERA)
+                val micAllowed = !microphone || permissionAllowed(uri, SitePermission.MICROPHONE)
+                if (cameraAllowed && micAllowed) callback.grant(video?.firstOrNull(), audio?.firstOrNull())
+                else callback.reject()
+            }
+
+            override fun onAndroidPermissionsRequest(
+                session: GeckoSession, requested: Array<out String>?, callback: GeckoSession.PermissionDelegate.Callback,
+            ) {
+                val permissions = requested.orEmpty().toList().toTypedArray()
+                val uri = currentUrl ?: contentUrl.orEmpty()
+                val permitted = permissions.map { name ->
+                    SitePermission.fromAndroid(name)?.let { permissionAllowed(uri, it, checkAndroid = false) } ?: false
+                }.all { it }
+                if (!permitted || destroyed) { callback.reject(); return }
+                if (permissions.all(::androidPermissionGranted)) { callback.grant(); return }
+                contentListener?.onAndroidPermissionsRequest(permissions.toList()) { granted ->
+                    if (!destroyed && granted && permissions.all(::androidPermissionGranted)) callback.grant() else callback.reject()
+                } ?: callback.reject()
             }
         }
 
@@ -333,6 +374,53 @@ class ZenGeckoSession(
     fun goForward() = session.goForward()
     fun reload() = if (crashed) recover() else session.reload()
     fun stop() = session.stop()
+
+    private fun androidPermissionGranted(name: String) = appContext.checkSelfPermission(name) == PackageManager.PERMISSION_GRANTED
+
+    private fun permissionAllowed(uri: String, kind: SitePermission, checkAndroid: Boolean = true): Boolean {
+        val host = permissionHost(uri) ?: return false
+        val androidGranted = !checkAndroid || kind.androidPermissions.isEmpty() ||
+            if (kind == SitePermission.LOCATION) androidPermissionGranted(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+            else kind.androidPermissions.all(::androidPermissionGranted)
+        if (sitePermissions.allows(host, kind) && androidGranted) return true
+        contentListener?.onPermissionBlocked(host, kind, sitePermissions.page)
+        return false
+    }
+
+    fun find(text: String, callback: (FindResult) -> Unit) {
+        val generation = ++findGeneration
+        if (text.isEmpty()) { session.finder.clear(); callback(FindResult()); return }
+        session.finder.displayFlags = GeckoSession.FINDER_DISPLAY_HIGHLIGHT_ALL
+        session.finder.find(text, 0).accept({ result ->
+            if (generation == findGeneration && !destroyed)
+                callback(result?.let { FindResult(it.current, it.total, it.found) } ?: FindResult())
+        }, { if (generation == findGeneration) callback(FindResult()) })
+    }
+
+    fun findNext(backwards: Boolean, callback: (FindResult) -> Unit) {
+        val generation = ++findGeneration
+        session.finder.find(null, if (backwards) GeckoSession.FINDER_FIND_BACKWARDS else 0).accept({ result ->
+            if (generation == findGeneration && !destroyed)
+                callback(result?.let { FindResult(it.current, it.total, it.found) } ?: FindResult())
+        }, { if (generation == findGeneration) callback(FindResult()) })
+    }
+
+    fun clearFind() { findGeneration++; if (!destroyed && session.isOpen) session.finder.clear() }
+
+    /** Fetch through Gecko's cookie jar (including private mode), then use the existing download offer. */
+    fun download(url: String) {
+        if (isLocalFile(url)) return
+        GeckoWebExecutor(runtime).fetch(
+            WebRequest.Builder(url).referrer(currentUrl).build(),
+            if (privateMode) GeckoWebExecutor.FETCH_FLAGS_PRIVATE else GeckoWebExecutor.FETCH_FLAGS_NONE,
+        ).accept({ response ->
+            when {
+                response == null -> contentListener?.onDownloadFailed()
+                destroyed -> response.body?.close()
+                else -> downloadListener?.onDownloadRequest(response) ?: response.body?.close()
+            }
+        }, { contentListener?.onDownloadFailed() })
+    }
 
     fun canGoBack(): Boolean = canGoBack
     fun canGoForward(): Boolean = canGoForward
@@ -432,6 +520,7 @@ class ZenGeckoSession(
     }
 
     fun destroy() {
+        clearFind()
         destroyed = true
         dismissPrompts()
         attachedView?.get()?.let(::detachView)
@@ -511,7 +600,10 @@ class ZenGeckoSession(
 
     interface ContentListener {
         fun onFullscreenChange(fullscreen: Boolean)
-        fun onPermissionRequest(request: ContentPermission)
+        fun onContextMenu(context: LinkContext) {}
+        fun onPermissionBlocked(host: String, permission: SitePermission, page: Long) {}
+        fun onAndroidPermissionsRequest(permissions: List<String>, result: (Boolean) -> Unit) { result(false) }
+        fun onDownloadFailed() {}
     }
 
     interface DownloadListener {
