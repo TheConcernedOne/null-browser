@@ -22,6 +22,7 @@ import app.zen.browser.gecko.ZenGeckoSession
 import app.zen.browser.gecko.classifyLink
 import app.zen.browser.gecko.externalLinkFor
 import app.zen.browser.model.Tab
+import app.zen.browser.model.Bookmark
 import app.zen.browser.model.TabFolder
 import app.zen.browser.model.Workspace
 import app.zen.browser.prefs.PrefKeys
@@ -43,6 +44,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -66,6 +69,8 @@ data class TabRuntime(
     val security: SiteSecurity? = null,
     val trackersBlocked: Int = 0,
     val desktopMode: Boolean = false,
+    /** Sticky for this tab's lifetime, including session suspension. */
+    val hasShownPage: Boolean = false,
 ) {
     val isLoading: Boolean get() = progress != null
 }
@@ -86,6 +91,7 @@ sealed interface BrowserEvent {
     data class TabsClosed(val count: Int) : BrowserEvent
     data class TabOpened(val tabId: String, val isPrivate: Boolean) : BrowserEvent
     data class PermissionBlocked(val notice: PermissionNotice) : BrowserEvent
+    data class BookmarkChanged(val bookmark: Bookmark, val added: Boolean) : BrowserEvent
     /** A blank tab was opened: put the cursor in the address field. */
     data object FocusAddress : BrowserEvent
 }
@@ -106,6 +112,9 @@ class MainViewModel @Inject constructor(
     private val workspaceDao = db.workspaceDao()
     private val folderDao = db.folderDao()
     private val historyDao = db.historyDao()
+    private val bookmarkDao = db.bookmarkDao()
+    private val bookmarkWrites = Mutex()
+    private val tabWrites = Mutex()
     // Acquire on Main in callback order, then write on IO so a title cannot overtake its visit insert.
     private val historyWrites = Mutex()
     private val historyRecorder = object : HistoryRecorder {
@@ -141,6 +150,11 @@ class MainViewModel @Inject constructor(
 
     private val _currentTabId = MutableStateFlow<String?>(null)
     val currentTabId: StateFlow<String?> = _currentTabId.asStateFlow()
+
+    val isBookmarked: StateFlow<Boolean> = combine(tabs, privateTabs, currentTabId) { normal, private, id ->
+        findOpenTab(normal, private, id)?.url.orEmpty()
+    }.distinctUntilChanged().flatMapLatest { bookmarkDao.isBookmarked(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     private val _currentSession = MutableStateFlow<ZenGeckoSession?>(null)
     /** The engine session on screen; null for a new-tab page that hasn't loaded anything. */
@@ -221,7 +235,9 @@ class MainViewModel @Inject constructor(
         val open = tabs.value + _privateTabs.value
         val private = currentTab()?.isIncognito == true
         return withContext(Dispatchers.IO) {
-            addressSuggestions(query, open, historyDao.suggest(query.trim(), 6 + open.size), private)
+            val bookmarks = bookmarkDao.search(query.trim()).first()
+            addressSuggestions(query, open, historyDao.suggest(query.trim(), 6 + open.size + bookmarks.size), private,
+                bookmarks = bookmarks)
         }
     }
 
@@ -262,6 +278,12 @@ class MainViewModel @Inject constructor(
     }
 
     private var lastClosed: List<Pair<Tab, GeckoSession.SessionState?>> = emptyList()
+    private val _recentlyClosed = RecentlyClosedStore.tabs
+    val recentlyClosed: StateFlow<List<Tab>> = _recentlyClosed.asStateFlow()
+    private val recentlyClosedStates = RecentlyClosedStore.states
+    // Only tabs created here can be download-only: restored tabs may already have displayed a page.
+    private val downloadTabCandidates = mutableSetOf<String>()
+    private val previousTabs = mutableMapOf<String, String?>()
     private val thumbnails = ThumbnailStore(application)
     private var autoSelectOnLoad = true
     /** Converts old workspaces, tidies groups and restores the last tab; anything that creates tabs waits for it. */
@@ -325,6 +347,11 @@ class MainViewModel @Inject constructor(
         if (tab == null) {
             createNewTab(url)
         } else {
+            if (tab.url == NEW_TAB_URL && tab.id !in sessions && tab.id !in savedStates) {
+                downloadTabCandidates.add(tab.id)
+            } else {
+                downloadTabCandidates.remove(tab.id)
+            }
             val session = sessionFor(tab)
             if (_currentSession.value !== session) {
                 session.setVisible(true)
@@ -346,6 +373,8 @@ class MainViewModel @Inject constructor(
                 sortOrder = (list.maxOfOrNull { it.sortOrder } ?: -1) + 1,
             )
             if (isPrivate) _privateTabs.update { it + tab } else tabDao.insertTab(tab)
+            if (url != NEW_TAB_URL) downloadTabCandidates.add(tab.id)
+            previousTabs[tab.id] = _currentTabId.value
             if (select) {
                 showTab(tab)
                 if (url == NEW_TAB_URL) _events.tryEmit(BrowserEvent.FocusAddress)
@@ -391,8 +420,11 @@ class MainViewModel @Inject constructor(
     /** Browsing-data deletion: no Undo, no close event, and private tabs remain in memory. */
     fun deleteAllNormalTabs(onDone: (Boolean) -> Unit) {
         // Invalidate Undo immediately, including a previous batch whose rows have already been deleted.
-        val pendingThumbnails = lastClosed.filterNot { it.first.isIncognito }.map { it.first.id }
+        val pendingThumbnails = (lastClosed.map { it.first } + _recentlyClosed.value)
+            .filterNot { it.isIncognito }.map { it.id }
         lastClosed = emptyList()
+        _recentlyClosed.value = emptyList()
+        recentlyClosedStates.clear()
         viewModelScope.launch {
             val success = try {
                 startup.join()
@@ -407,6 +439,8 @@ class MainViewModel @Inject constructor(
                 // Always return to the empty normal new-tab page, even if a private tab was selected.
                 showTab(null)
                 ids.forEach { id ->
+                    downloadTabCandidates.remove(id)
+                    previousTabs.remove(id)
                     sitePermissions.remove(id)
                     sessions.remove(id)?.destroy()
                     savedStates.remove(id)
@@ -424,19 +458,38 @@ class MainViewModel @Inject constructor(
     }
 
     /** Closes [ids]; one Undo restores all of them with their history. */
-    fun closeTabs(ids: Set<String>) {
-        val normal = tabs.value
+    fun closeTabs(ids: Set<String>) = closeTabsInternal(ids)
+
+    private fun closeTabsInternal(
+        ids: Set<String>,
+        rememberClosed: Boolean = true,
+        returnToPrevious: Boolean = false,
+        justOpened: Tab? = null,
+    ) {
+        // A cached download can finish before Room's tab-list flow observes the new insert.
+        val normal = tabs.value.let { list ->
+            if (justOpened != null && !justOpened.isIncognito && list.none { it.id == justOpened.id }) list + justOpened else list
+        }
         val privateList = _privateTabs.value
         val list = normal + privateList
         val closing = list.filter { it.id in ids }
         if (closing.isEmpty()) return
         val currentId = _currentTabId.value
-        val next = tabAfterClosing(normal, privateList, currentId, ids, closeBehavior.value == "select_next")
-        // Thumbnails of the previous batch are no longer needed once it can't be undone.
-        lastClosed.filterNot { it.first.isIncognito }.forEach { (tab, _) ->
-            viewModelScope.launch { thumbnails.delete(tab.id) }
+        val previous = if (returnToPrevious) openTab(currentId?.let { previousTabs[it] })?.takeUnless { it.id in ids } else null
+        val next = previous ?: tabAfterClosing(normal, privateList, currentId, ids,
+            !returnToPrevious && closeBehavior.value == "select_next")
+        if (rememberClosed) {
+            val old = lastClosed.map { it.first } + _recentlyClosed.value
+            lastClosed = closing.map { tab -> tab to (sessions[tab.id]?.saveState() ?: savedStates[tab.id]) }
+            _recentlyClosed.value = recentlyClosedTabs(_recentlyClosed.value, closing)
+            val retained = _recentlyClosed.value.mapTo(HashSet()) { it.id }
+            recentlyClosedStates.keys.retainAll(retained)
+            lastClosed.filter { it.first.id in retained }.forEach { (tab, state) -> recentlyClosedStates[tab.id] = state }
+            val undoIds = lastClosed.mapTo(HashSet()) { it.first.id }
+            old.distinctBy { it.id }.filter { !it.isIncognito && it.id !in retained && it.id !in undoIds }.forEach { tab ->
+                viewModelScope.launch { thumbnails.delete(tab.id) }
+            }
         }
-        lastClosed = closing.map { tab -> tab to (sessions[tab.id]?.saveState() ?: savedStates[tab.id]) }
         val remainingPrivate = privateList.filterNot { it.id in ids }
         _privateTabs.value = remainingPrivate
         // Keep the jar before destroying the last live private session. Do not load a hidden page just for this.
@@ -445,6 +498,8 @@ class MainViewModel @Inject constructor(
             )
         ) privateCookieKeeper = ZenGeckoSession(getApplication(), tabId = "private-cookie-keeper", isIncognito = true)
         closing.forEach { tab ->
+            downloadTabCandidates.remove(tab.id)
+            previousTabs.remove(tab.id)
             sitePermissions.remove(tab.id)
             sessions.remove(tab.id)?.destroy()
             savedStates.remove(tab.id)
@@ -460,18 +515,22 @@ class MainViewModel @Inject constructor(
         }
         val persistent = closing.filterNot { it.isIncognito }
         if (persistent.isNotEmpty()) viewModelScope.launch {
-            db.withTransaction { persistent.forEach { tabDao.deleteTab(it.id) } }
+            tabWrites.withLock { db.withTransaction { persistent.forEach { tabDao.deleteTab(it.id) } } }
         }
-        _events.tryEmit(
+        if (rememberClosed) _events.tryEmit(
             if (closing.size == 1) BrowserEvent.TabClosed(closing.single().title) else BrowserEvent.TabsClosed(closing.size)
         )
     }
 
-    /** Undo for the last [closeTabs]: same ids, places and history. */
-    fun restoreClosedTab() {
-        val batch = lastClosed
+    /** Restore a chosen recent normal tab, or Undo the last batch (including private tabs). */
+    fun restoreClosedTab(tabId: String? = null) {
+        val batch = if (tabId == null) lastClosed else _recentlyClosed.value.firstOrNull { it.id == tabId }
+            ?.let { listOf(it to recentlyClosedStates[it.id]) }.orEmpty()
         if (batch.isEmpty()) return
-        lastClosed = emptyList()
+        val ids = batch.mapTo(HashSet()) { it.first.id }
+        lastClosed = lastClosed.filterNot { it.first.id in ids }
+        _recentlyClosed.update { list -> list.filterNot { it.id in ids } }
+        ids.forEach { recentlyClosedStates.remove(it) }
         viewModelScope.launch {
             val restored = batch.map { (tab, state) ->
                 state?.let { savedStates[tab.id] = it }
@@ -479,7 +538,9 @@ class MainViewModel @Inject constructor(
             }
             _privateTabs.update { (it + restored.filter { tab -> tab.isIncognito }).sortedBy { tab -> tab.sortOrder } }
             val persistent = restored.filterNot { it.isIncognito }
-            if (persistent.isNotEmpty()) db.withTransaction { persistent.forEach { tabDao.insertTab(it) } }
+            if (persistent.isNotEmpty()) tabWrites.withLock {
+                db.withTransaction { persistent.forEach { tabDao.insertTab(it) } }
+            }
             // A single tab comes back on screen, as before; after "Close all" the one that was showing does.
             val show = restored.singleOrNull() ?: restored.maxByOrNull { it.lastAccessed }
             show?.let { showTab(it.copy(lastAccessed = System.currentTimeMillis())) }
@@ -626,6 +687,27 @@ class MainViewModel @Inject constructor(
 
     fun currentUrl(): String? = currentTab()?.let { sessions[it.id]?.getUrl() ?: it.url }?.takeUnless { it == NEW_TAB_URL }
 
+    fun toggleBookmark() {
+        val url = currentUrl() ?: return
+        val title = currentTab()?.title?.ifBlank { displayHost(url) } ?: displayHost(url)
+        viewModelScope.launch {
+            bookmarkWrites.withLock {
+                val existing = bookmarkDao.get(url)
+                val bookmark = existing ?: Bookmark(url, title, System.currentTimeMillis())
+                if (existing == null) bookmarkDao.add(bookmark) else bookmarkDao.delete(url)
+                _events.emit(BrowserEvent.BookmarkChanged(bookmark, added = existing == null))
+            }
+        }
+    }
+
+    fun undoBookmark(change: BrowserEvent.BookmarkChanged) {
+        viewModelScope.launch {
+            bookmarkWrites.withLock {
+                if (change.added) bookmarkDao.delete(change.bookmark.url) else bookmarkDao.add(change.bookmark)
+            }
+        }
+    }
+
     fun toggleDesktopMode() {
         val tab = currentTab() ?: return
         val session = sessions[tab.id] ?: return
@@ -699,7 +781,9 @@ class MainViewModel @Inject constructor(
             }
         }
         session.downloadListener = object : ZenGeckoSession.DownloadListener {
-            override fun onDownloadRequest(request: WebResponse) = offerDownload(request)
+            override fun onDownloadRequest(request: WebResponse, fromNavigation: Boolean) {
+                offerDownload(tab, session, request, fromNavigation)
+            }
         }
         sessions[tab.id] = session
         val saved = savedStates.remove(tab.id)
@@ -764,6 +848,11 @@ class MainViewModel @Inject constructor(
             updateRuntime(tabId) { it.copy(canGoBack = canGoBack, canGoForward = canGoForward) }
         }
 
+        override fun onFirstContentfulPaint() {
+            updateRuntime(tabId) { it.copy(hasShownPage = true) }
+            downloadTabCandidates.remove(tabId)
+        }
+
         override fun onLoadFailed(failed: Boolean) {
             updateRuntime(tabId) { it.copy(failed = failed) }
         }
@@ -816,7 +905,8 @@ class MainViewModel @Inject constructor(
     // Downloads
     // ---------------------------------------------------------------------------------------------------------
 
-    private fun offerDownload(response: WebResponse) {
+    private fun offerDownload(tab: Tab, session: ZenGeckoSession, response: WebResponse, fromNavigation: Boolean) {
+        val tabId = tab.id
         val body = response.body
         if (body == null) {
             _events.tryEmit(BrowserEvent.Message("Download failed"))
@@ -829,6 +919,16 @@ class MainViewModel @Inject constructor(
         val offer = DownloadOffer(Downloads.newId(), name.fileName, name.mimeType, size, body)
         // A newer download replaces an unanswered prompt; the old response is dropped.
         _downloadOffer.getAndUpdate { offer }?.discard()
+        if (sessions[tabId] === session && shouldCloseDownloadTab(
+                openedForUrl = tabId in downloadTabCandidates,
+                canGoBack = session.canGoBack(),
+                hasShownPage = runtime.value[tabId]?.hasShownPage == true,
+                fromNavigation = fromNavigation,
+            )
+        ) {
+            // The response belongs to the offer now; don't add an empty download tab to Recently closed.
+            closeTabsInternal(setOf(tabId), rememberClosed = false, returnToPrevious = true, justOpened = tab)
+        }
     }
 
     /** The user tapped Download: stream the response to the Downloads folder. */
@@ -857,6 +957,27 @@ class MainViewModel @Inject constructor(
         privateCookieKeeper = null
     }
 }
+
+/** The visible new-tab page counts as one even before a persistent tab exists. Saved blank tabs count normally. */
+internal fun visibleTabCount(tabs: List<Tab>): Int = tabs.size.coerceAtLeast(1)
+
+/** Normal metadata only, retained until process death even if the browser activity is finished and reopened. */
+private object RecentlyClosedStore {
+    val tabs = MutableStateFlow<List<Tab>>(emptyList())
+    val states = mutableMapOf<String, GeckoSession.SessionState?>()
+}
+
+/** Newest close batch first; within a batch, the most recently used tab first. Private metadata never enters it. */
+internal fun recentlyClosedTabs(previous: List<Tab>, closing: List<Tab>): List<Tab> =
+    (closing.sortedByDescending { it.lastAccessed } + previous).filterNot { it.isIncognito }.distinctBy { it.id }.take(10)
+
+/** Only a fresh tab's initial document download may remove the tab; explicit Save link/image never does. */
+internal fun shouldCloseDownloadTab(
+    openedForUrl: Boolean,
+    canGoBack: Boolean,
+    hasShownPage: Boolean,
+    fromNavigation: Boolean,
+): Boolean = openedForUrl && !canGoBack && !hasShownPage && fromNavigation
 
 /**
  * Sidebar order after dragging [dragged] onto [target]: the tab takes the target's place within its own section

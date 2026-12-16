@@ -18,12 +18,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.ReportProblem
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -134,14 +132,12 @@ private fun PageMessage(
 }
 
 /**
- * New-tab page: a search entry and the tabs you used most recently.
+ * New-tab page: the ring mark and the tabs you used most recently. The toolbar holds the only address field.
  * No feeds, no suggestions from the network.
  */
 @Composable
 fun NewTabPage(
     recentTabs: List<Tab>,
-    engineLabel: String,
-    onSearch: () -> Unit,
     onOpenTab: (String) -> Unit,
     isPrivate: Boolean = false,
     modifier: Modifier = Modifier,
@@ -166,30 +162,6 @@ fun NewTabPage(
             ZenMarkLarge(accent = colors.primary, ink = colors.onSurface)
             Spacer(Modifier.height(ZenSpacing.l))
             Spacer(Modifier.height(ZenSpacing.xl))
-            Surface(
-                onClick = onSearch,
-                shape = MaterialTheme.shapes.large,
-                color = colors.surfaceContainerHigh,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.l),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Default.Search, contentDescription = null, tint = colors.onSurfaceVariant)
-                    Spacer(Modifier.size(ZenSpacing.m))
-                    Text(
-                        "Search $engineLabel or enter address",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Spacer(Modifier.height(ZenSpacing.xxl))
             if (isPrivate) {
                 Text(
                     "Private tab: Zen won't save history or this tab.",

@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Settings
@@ -155,6 +156,7 @@ class TabTrayActions(
     val onEditGroup: (groupId: String, name: String, color: GroupColor) -> Unit,
     val onUngroup: (groupId: String) -> Unit,
     val onDeleteGroup: (groupId: String) -> Unit,
+    val onRestoreClosedTab: (String) -> Unit,
 )
 
 /**
@@ -174,6 +176,7 @@ fun TabTray(
     thumbnailVersions: Map<String, Long>,
     loadThumbnail: suspend (String) -> ImageBitmap?,
     actions: TabTrayActions,
+    recentlyClosed: List<Tab> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -184,6 +187,7 @@ fun TabTray(
     var confirmCloseAll by remember(privateMode) { mutableStateOf(false) }
     var openGroupId by rememberSaveable(privateMode) { mutableStateOf<String?>(null) }
     var groupDialog by remember(privateMode) { mutableStateOf<GroupDialog?>(null) }
+    var recentlyClosedOpen by remember(privateMode) { mutableStateOf(false) }
     val drag = remember(privateMode) { TrayDrag() }
     val scope = rememberCoroutineScope()
     val entries = remember(tabs, groups, privateMode) {
@@ -299,12 +303,42 @@ fun TabTray(
                     onTabSettings = actions.onTabSettings,
                     onCloseAll = { confirmCloseAll = true },
                     onNewTab = { actions.onNewTab(privateMode) },
+                    onRecentlyClosed = { recentlyClosedOpen = true },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
         }
     }
     }
+    }
+
+    if (recentlyClosedOpen && !privateMode) {
+        ModalBottomSheet(onDismissRequest = { recentlyClosedOpen = false }) {
+            Column(Modifier.fillMaxWidth().padding(bottom = ZenSpacing.l)) {
+                Text("Recently closed", style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.m))
+                if (recentlyClosed.isEmpty()) {
+                    Text("No recently closed tabs", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(ZenSpacing.l))
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
+                        items(recentlyClosed, key = { it.id }) { tab ->
+                            Column(Modifier.fillMaxWidth().heightIn(min = ZenSize.touchTarget)
+                                .clickable {
+                                    recentlyClosedOpen = false
+                                    actions.onRestoreClosedTab(tab.id)
+                                }.padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.m)) {
+                                Text(tab.title.ifBlank { displayHost(tab.url) }, style = MaterialTheme.typography.bodyLarge,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(tab.url, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if (confirmCloseAll) {
@@ -445,6 +479,7 @@ private fun TrayBottomBar(
     onTabSettings: () -> Unit,
     onCloseAll: () -> Unit,
     onNewTab: () -> Unit,
+    onRecentlyClosed: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -463,6 +498,11 @@ private fun TrayBottomBar(
                     Icon(Icons.Default.MoreVert, contentDescription = "Tab manager menu")
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (!isPrivate) DropdownMenuItem(
+                        text = { Text("Recently closed") },
+                        leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
+                        onClick = { menuOpen = false; onRecentlyClosed() },
+                    )
                     if (!isPrivate) DropdownMenuItem(
                         text = { Text("Select tabs") },
                         leadingIcon = { Icon(Icons.Outlined.CheckBox, contentDescription = null) },

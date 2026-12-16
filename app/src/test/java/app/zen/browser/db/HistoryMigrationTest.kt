@@ -60,12 +60,12 @@ class HistoryMigrationTest {
 
         // No destructive fallback here: a missing or wrong migration makes Room throw instead of wiping the data.
         val room = Room.databaseBuilder(context, ZenDatabase::class.java, DATABASE_NAME)
-            .addMigrations(ZenDatabase.MIGRATION_1_2)
+            .addMigrations(ZenDatabase.MIGRATION_1_2, ZenDatabase.MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
         try {
             val database = room.openHelper.writableDatabase
-            assertEquals(2, database.version)
+            assertEquals(3, database.version)
             database.query("SELECT id, parentId, title, url, isPinned, scrollX, zoomLevel FROM tabs").use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals("saved-tab", cursor.getString(0))

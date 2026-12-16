@@ -39,6 +39,9 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.AddToHomeScreen
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DesktopWindows
@@ -67,6 +70,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -136,6 +140,9 @@ class ToolbarActions(
     val onToggleDesktop: () -> Unit,
     val onSettings: () -> Unit,
     val onFind: () -> Unit,
+    val onToggleBookmark: () -> Unit,
+    val onBookmarks: () -> Unit,
+    val onAddToHomeScreen: () -> Unit,
 )
 
 /**
@@ -157,6 +164,7 @@ fun BrowserToolbar(
     actions: ToolbarActions,
     suggest: suspend (String) -> AddressSuggestionResult,
     onSwitchTab: (String) -> Unit,
+    isBookmarked: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val motion = ZenTheme.motion
@@ -175,6 +183,9 @@ fun BrowserToolbar(
     LaunchedEffect(focused) {
         onFocusChange(focused)
         if (focused) {
+            // A programmatic focus request alone can leave the editor focused with no IME.
+            withFrameNanos { }
+            keyboard?.show()
             selectAllPending = true
             address = address.copy(selection = TextRange(0, address.text.length))
             delay(SELECT_ALL_GRACE_MS)
@@ -246,11 +257,11 @@ fun BrowserToolbar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AnimatedVisibility(
-                    visible = !focused,
+                    visible = !focused && runtime.canGoBack,
                     enter = expandHorizontally(motion.standard()) + fadeIn(motion.standard()),
                     exit = shrinkHorizontally(motion.exit()) + fadeOut(motion.exit()),
                 ) {
-                    IconButton(onClick = actions.onBack, enabled = runtime.canGoBack) {
+                    IconButton(onClick = actions.onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 }
@@ -315,7 +326,8 @@ fun BrowserToolbar(
                                 onClick = actions.onShowTabs,
                             )
                         }
-                        ToolbarMenu(hasPage = pageUrl.isNotEmpty(), hasSession = hasSession, runtime = runtime, actions = actions)
+                        ToolbarMenu(hasPage = pageUrl.isNotEmpty(), hasSession = hasSession, runtime = runtime,
+                            isPrivate = tab?.isIncognito == true, isBookmarked = isBookmarked, actions = actions)
                     }
                 }
             }
@@ -432,7 +444,14 @@ private fun siteIndicator(pageUrl: String, runtime: TabRuntime): SiteIndicator {
 }
 
 @Composable
-private fun ToolbarMenu(hasPage: Boolean, hasSession: Boolean, runtime: TabRuntime, actions: ToolbarActions) {
+private fun ToolbarMenu(
+    hasPage: Boolean,
+    hasSession: Boolean,
+    runtime: TabRuntime,
+    isPrivate: Boolean,
+    isBookmarked: Boolean,
+    actions: ToolbarActions,
+) {
     var expanded by remember { mutableStateOf(false) }
     val run = { action: () -> Unit ->
         expanded = false
@@ -464,6 +483,16 @@ private fun ToolbarMenu(hasPage: Boolean, hasSession: Boolean, runtime: TabRunti
                 onClick = { run(actions.onHistory) },
             )
             if (hasPage) {
+                DropdownMenuItem(
+                    text = { Text(if (isBookmarked) "Remove bookmark" else "Bookmark") },
+                    leadingIcon = { Icon(if (isBookmarked) Icons.Default.Star else Icons.Outlined.StarBorder, contentDescription = null) },
+                    onClick = { run(actions.onToggleBookmark) },
+                )
+                if (!isPrivate) DropdownMenuItem(
+                    text = { Text("Add to home screen") },
+                    leadingIcon = { Icon(Icons.Outlined.AddToHomeScreen, contentDescription = null) },
+                    onClick = { run(actions.onAddToHomeScreen) },
+                )
                 DropdownMenuItem(
                     text = { Text("Find in page") },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
@@ -499,6 +528,11 @@ private fun ToolbarMenu(hasPage: Boolean, hasSession: Boolean, runtime: TabRunti
                 )
             }
             HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text("Bookmarks") },
+                leadingIcon = { Icon(Icons.Default.Star, contentDescription = null) },
+                onClick = { run(actions.onBookmarks) },
+            )
             DropdownMenuItem(
                 text = { Text("Settings") },
                 leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },

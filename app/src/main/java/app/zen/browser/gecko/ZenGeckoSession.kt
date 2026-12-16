@@ -268,7 +268,7 @@ class ZenGeckoSession(
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
                 val listener = downloadListener
                 if (listener != null) {
-                    listener.onDownloadRequest(response)
+                    listener.onDownloadRequest(response, fromNavigation = true)
                 } else {
                     try {
                         response.body?.close()
@@ -417,7 +417,7 @@ class ZenGeckoSession(
             when {
                 response == null -> contentListener?.onDownloadFailed()
                 destroyed -> response.body?.close()
-                else -> downloadListener?.onDownloadRequest(response) ?: response.body?.close()
+                else -> downloadListener?.onDownloadRequest(response, fromNavigation = false) ?: response.body?.close()
             }
         }, { contentListener?.onDownloadFailed() })
     }
@@ -607,7 +607,7 @@ class ZenGeckoSession(
     }
 
     interface DownloadListener {
-        fun onDownloadRequest(request: WebResponse)
+        fun onDownloadRequest(request: WebResponse, fromNavigation: Boolean)
     }
 
     interface PromptListener {

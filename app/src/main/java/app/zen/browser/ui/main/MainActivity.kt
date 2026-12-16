@@ -32,6 +32,12 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.net.Uri
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
+import app.zen.browser.R
+import app.zen.browser.ui.bookmarks.BookmarksActivity
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -131,6 +137,8 @@ fun BrowserScreen(viewModel: MainViewModel) {
     val tabView by viewModel.tabView.collectAsStateWithLifecycle()
     val thumbnailVersions by viewModel.thumbnailVersions.collectAsStateWithLifecycle()
     val protection by viewModel.trackingProtection.collectAsStateWithLifecycle()
+    val isBookmarked by viewModel.isBookmarked.collectAsStateWithLifecycle()
+    val recentlyClosed by viewModel.recentlyClosed.collectAsStateWithLifecycle()
 
     val currentTab = findOpenTab(tabs, privateTabs, currentTabId)
     val isPrivate = currentTab?.isIncognito == true
@@ -161,7 +169,11 @@ fun BrowserScreen(viewModel: MainViewModel) {
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val historyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            result.data?.getStringExtra(HistoryActivity.EXTRA_URL)?.let(viewModel::loadUrl)
+            result.data?.getStringExtra(HistoryActivity.EXTRA_URL)?.let { url ->
+                if (result.data?.getBooleanExtra(BookmarksActivity.EXTRA_NEW_TAB, false) == true) {
+                    viewModel.createNewTab(url, isPrivate = viewModel.currentTab()?.isIncognito == true)
+                } else viewModel.loadUrl(url)
+            }
         }
     }
 
@@ -169,6 +181,27 @@ fun BrowserScreen(viewModel: MainViewModel) {
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             snackbar.showSnackbar(text)
+        }
+    }
+
+    fun addToHomeScreen() {
+        if (isPrivate) return
+        val url = viewModel.currentUrl() ?: return
+        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
+            message("Your launcher doesn't support shortcuts")
+            return
+        }
+        val title = currentTab?.title?.ifBlank { displayHost(url) } ?: displayHost(url)
+        val shortcut = ShortcutInfoCompat.Builder(context, "page-${java.util.UUID.nameUUIDFromBytes(url.toByteArray(Charsets.UTF_8))}")
+            .setShortLabel(title)
+            .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_launcher))
+            .setIntent(Intent(context, MainActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                data = Uri.parse(url)
+            })
+            .build()
+        if (!ShortcutManagerCompat.requestPinShortcut(context, shortcut, null)) {
+            message("Your launcher doesn't support shortcuts")
         }
     }
 
@@ -239,18 +272,24 @@ fun BrowserScreen(viewModel: MainViewModel) {
                 is BrowserEvent.TabClosed -> scope.launch {
                     snackbar.currentSnackbarData?.dismiss()
                     val result = snackbar.showSnackbar(
-                        "Closed “${event.title}”", actionLabel = "Undo", duration = SnackbarDuration.Short,
+                        "Closed “${event.title}”", actionLabel = "Undo", duration = SnackbarDuration.Long,
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.restoreClosedTab()
                 }
                 is BrowserEvent.TabsClosed -> scope.launch {
                     snackbar.currentSnackbarData?.dismiss()
                     val result = snackbar.showSnackbar(
-                        "Tabs closed: ${event.count}", actionLabel = "Undo", duration = SnackbarDuration.Short,
+                        "Tabs closed: ${event.count}", actionLabel = "Undo", duration = SnackbarDuration.Long,
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.restoreClosedTab()
                 }
                 BrowserEvent.FocusAddress -> runCatching { addressFocus.requestFocus() }
+                is BrowserEvent.BookmarkChanged -> scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val result = snackbar.showSnackbar(if (event.added) "Bookmarked" else "Bookmark removed",
+                        actionLabel = "Undo", duration = SnackbarDuration.Long)
+                    if (result == SnackbarResult.ActionPerformed) viewModel.undoBookmark(event)
+                }
             }
         }
     }
@@ -306,6 +345,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
         onEditGroup = viewModel::editGroup,
         onUngroup = viewModel::ungroup,
         onDeleteGroup = viewModel::deleteGroup,
+        onRestoreClosedTab = { id -> viewModel.restoreClosedTab(id); trayOpen = false },
     )
     val toolbarActions = ToolbarActions(
         onNavigate = viewModel::loadUrl,
@@ -328,6 +368,9 @@ fun BrowserScreen(viewModel: MainViewModel) {
         onToggleDesktop = viewModel::toggleDesktopMode,
         onSettings = { openSettings() },
         onFind = { focusManager.clearFocus(); viewModel.openFind() },
+        onToggleBookmark = viewModel::toggleBookmark,
+        onBookmarks = { historyLauncher.launch(Intent(context, BookmarksActivity::class.java)) },
+        onAddToHomeScreen = ::addToHomeScreen,
     )
 
     // A Surface, not a plain background: it sets the content colour, so text and icons that don't pick a
@@ -361,7 +404,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
                         tab = currentTab,
                         runtime = runtime,
                         hasSession = session != null,
-                        tabCount = modeTabs.size,
+                        tabCount = visibleTabCount(modeTabs),
                         engine = engine,
                         customTemplate = customTemplate,
                         position = position,
@@ -371,6 +414,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
                         actions = toolbarActions,
                         suggest = viewModel::suggestAddress,
                         onSwitchTab = viewModel::selectTab,
+                        isBookmarked = isBookmarked,
                     )
                 }
             }
@@ -394,6 +438,8 @@ fun BrowserScreen(viewModel: MainViewModel) {
                     if (!fullscreen && position == ToolbarPosition.TOP) toolbar()
                     PageCard(
                         framed = !fullscreen,
+                        progress = runtime.progress,
+                        toolbarPosition = position,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
@@ -415,8 +461,6 @@ fun BrowserScreen(viewModel: MainViewModel) {
                                     .filter { it.id != currentTabId && it.url != NEW_TAB_URL }
                                     .sortedByDescending { it.lastAccessed }
                                     .take(5),
-                                engineLabel = engine.label,
-                                onSearch = { runCatching { addressFocus.requestFocus() } },
                                 onOpenTab = viewModel::selectTab,
                                 isPrivate = isPrivate,
                             )
@@ -445,6 +489,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
                     thumbnailVersions = thumbnailVersions,
                     loadThumbnail = viewModel::thumbnail,
                     actions = trayActions,
+                    recentlyClosed = recentlyClosed,
                 )
                 SnackbarHost(
                     snackbar,
