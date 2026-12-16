@@ -34,6 +34,8 @@ object PrefKeys {
     const val COOKIE_POLICY = "zen.privacy.cookie_policy"
     const val HTTPS_ONLY = "zen.privacy.https_only_mode"
     const val GLOBAL_PRIVACY_CONTROL = "zen.privacy.gpc"
+    /** Empty when off; otherwise a salted passcode hash. */
+    const val PRIVATE_TABS_PASSCODE = "zen.privacy.private_tabs_passcode"
 
     // Accessibility (applied by EngineSettings)
     /** Web content text scale in percent; ignored while FONT_FOLLOW_SYSTEM is on. */

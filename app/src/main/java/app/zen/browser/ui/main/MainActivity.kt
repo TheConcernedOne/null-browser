@@ -32,6 +32,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import android.net.Uri
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -87,6 +88,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.combine
 import app.zen.browser.ui.settings.SettingsActivity
 import app.zen.browser.ui.history.HistoryActivity
 import app.zen.browser.ui.theme.ZenSize
@@ -102,6 +105,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lifecycleScope.launch {
+            combine(viewModel.privateLockEnabled, viewModel.privateUnlocked) { enabled, unlocked -> enabled && unlocked }
+                .collect { secure ->
+                    if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+        }
         setContent { ZenTheme { BrowserScreen(viewModel) } }
         // A recreated activity (rotation, theme change) must not reopen the launch link.
         if (savedInstanceState == null) openFromIntent(intent)
@@ -137,6 +147,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
     val colors = MaterialTheme.colorScheme
     val tabs by viewModel.tabs.collectAsStateWithLifecycle()
     val privateTabs by viewModel.privateTabs.collectAsStateWithLifecycle()
+    val privateHidden by viewModel.privateHidden.collectAsStateWithLifecycle()
     val groups by viewModel.groups.collectAsStateWithLifecycle()
     val currentTabId by viewModel.currentTabId.collectAsStateWithLifecycle()
     val session by viewModel.currentSession.collectAsStateWithLifecycle()
@@ -158,6 +169,12 @@ fun BrowserScreen(viewModel: MainViewModel) {
     val engine = SearchEngine.fromPref(enginePref)
     val scope = rememberCoroutineScope()
     var trayOpen by rememberSaveable { mutableStateOf(false) }
+    var trayStartPrivate by remember { mutableStateOf(false) }
+
+    fun closeTray() {
+        trayOpen = false
+        if (viewModel.currentTab()?.isIncognito != true) viewModel.lockPrivate()
+    }
     val snackbar = remember { SnackbarHostState() }
     val addressFocus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -187,6 +204,14 @@ fun BrowserScreen(viewModel: MainViewModel) {
     }
     SitePermissionRequests(viewModel)
     var activePermissionNotice by remember { mutableStateOf<PermissionNotice?>(null) }
+    LaunchedEffect(privateHidden) {
+        if (privateHidden) {
+            snackbar.currentSnackbarData?.dismiss()
+            activePermissionNotice = null
+            siteInfoOpen = false
+            external = null
+        }
+    }
     LaunchedEffect(currentTabId, runtime.isLoading) {
         activePermissionNotice?.takeUnless(viewModel::permissionNoticeCurrent)?.let {
             snackbar.currentSnackbarData?.dismiss()
@@ -242,11 +267,12 @@ fun BrowserScreen(viewModel: MainViewModel) {
         if (result.resultCode == Activity.RESULT_OK &&
             result.data?.getBooleanExtra(SettingsActivity.EXTRA_CLOSE_ALL_TABS, false) == true
         ) {
-            trayOpen = false
+            closeTray()
             siteInfoOpen = false
             focusManager.clearFocus()
             snackbar.currentSnackbarData?.dismiss()
             viewModel.deleteAllNormalTabs { success ->
+                if (success) viewModel.lockPrivate()
                 message(if (success) "Browsing data deleted" else "Couldn't delete open tabs. Try again.")
             }
         }
@@ -287,6 +313,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
                 is BrowserEvent.OpenExternal -> if (event.ask) external = event else openExternal(event)
                 is BrowserEvent.Message -> message(event.text)
                 is BrowserEvent.TabOpened -> scope.launch {
+                    if (event.isPrivate && viewModel.privateHidden.value) return@launch
                     snackbar.currentSnackbarData?.dismiss()
                     val result = snackbar.showSnackbar(if (event.isPrivate) "Opened in private tab" else "Opened in new tab",
                         actionLabel = "Switch", duration = SnackbarDuration.Long)
@@ -367,24 +394,31 @@ fun BrowserScreen(viewModel: MainViewModel) {
     }
 
     val trayActions = TabTrayActions(
-        onSelectTab = { id -> viewModel.selectTab(id); trayOpen = false },
+        onSelectTab = { id -> viewModel.selectTab(id); closeTray() },
         onCloseTab = viewModel::closeTab,
         onCloseTabs = viewModel::closeTabs,
         onCloseAll = { privateMode -> viewModel.closeAllTabs(privateMode) },
-        onNewTab = { privateMode -> trayOpen = false; viewModel.createNewTab(isPrivate = privateMode) },
+        onNewTab = { privateMode -> viewModel.createNewTab(isPrivate = privateMode, onCreated = ::closeTray) },
         onMoveTab = viewModel::moveTab,
         onTabSettings = { openSettings(SettingsActivity.SECTION_TABS) },
-        onDismiss = { trayOpen = false },
+        onDismiss = ::closeTray,
         onCreateGroup = viewModel::createGroup,
         onAddToGroup = viewModel::addToGroup,
         onRemoveFromGroup = viewModel::removeFromGroup,
         onEditGroup = viewModel::editGroup,
         onUngroup = viewModel::ungroup,
         onDeleteGroup = viewModel::deleteGroup,
-        onRestoreClosedTab = { id -> viewModel.restoreClosedTab(id); trayOpen = false },
+        onRestoreClosedTab = { id -> viewModel.restoreClosedTab(id); closeTray(); viewModel.lockPrivate() },
     )
     val toolbarActions = ToolbarActions(
         onNavigate = viewModel::loadUrl,
+        onPrivatePasscode = { input ->
+            if (viewModel.tryUnlockPrivate(input)) {
+                trayStartPrivate = true
+                trayOpen = true
+                true
+            } else false
+        },
         onBack = { viewModel.goBack() },
         onForward = { viewModel.goForward() },
         onReload = { viewModel.reload() },
@@ -393,6 +427,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
             // Like Firefox: picture the page as it is now, so the grid shows it.
             viewModel.captureThumbnail()
             focusManager.clearFocus()
+            trayStartPrivate = viewModel.currentTab()?.isIncognito == true
             trayOpen = true
         },
         onNewTab = { viewModel.createNewTab() },
@@ -426,7 +461,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
         BackHandler(enabled = back != BackAction.EXIT) {
             when (back) {
                 BackAction.EXIT_FULLSCREEN -> viewModel.exitFullscreen()
-                BackAction.CLOSE_TABS_PANEL -> trayOpen = false
+                BackAction.CLOSE_TABS_PANEL -> closeTray()
                 BackAction.CLEAR_ADDRESS_FOCUS -> focusManager.clearFocus()
                 BackAction.PAGE_BACK -> viewModel.goBack()
                 BackAction.EXIT -> Unit
@@ -453,6 +488,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
                         suggest = viewModel::suggestAddress,
                         onSwitchTab = viewModel::selectTab,
                         isBookmarked = isBookmarked,
+                        privateHidden = privateHidden,
                     )
                 }
             }
@@ -548,6 +584,8 @@ fun BrowserScreen(viewModel: MainViewModel) {
                     thumbnailVersions = thumbnailVersions,
                     loadThumbnail = viewModel::thumbnail,
                     actions = trayActions,
+                    startPrivate = trayStartPrivate || isPrivate,
+                    privateHidden = privateHidden,
                     recentlyClosed = recentlyClosed,
                 )
                 SnackbarHost(
@@ -578,7 +616,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
     BrowserModeTheme(isPrivate) {
         PagePromptUi(pagePrompt, launchedPagePrompt, viewModel::markPagePromptLaunched, viewModel::pagePromptReturned, viewModel::pagePromptById)
         linkContext?.let { item ->
-            LinkContextMenu(item, isPrivate,
+            LinkContextMenu(item, isPrivate, privateHidden = privateHidden,
                 onOpen = { url, private -> viewModel.createNewTab(url, select = false, isPrivate = private, announce = true) },
                 onCopy = ::copyLink, onShare = { share(it, item.title) },
                 onDownload = viewModel::downloadContextUrl, onDismiss = viewModel::dismissLinkContext)

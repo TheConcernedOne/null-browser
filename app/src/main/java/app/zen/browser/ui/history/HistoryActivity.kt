@@ -65,6 +65,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.asFlow
+import app.zen.browser.prefs.PrefKeys
+import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.model.HistoryEntry
 import app.zen.browser.ui.bookmarks.BookmarksActivity
 import app.zen.browser.ui.theme.ZenSize
@@ -73,6 +76,7 @@ import app.zen.browser.ui.theme.ZenTheme
 import androidx.compose.foundation.border
 import dagger.hilt.android.AndroidEntryPoint
 import java.time.ZoneId
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class HistoryActivity : ComponentActivity() {
@@ -82,12 +86,16 @@ class HistoryActivity : ComponentActivity() {
     }
 
     private val viewModel: HistoryViewModel by viewModels()
+    @Inject lateinit var prefs: PreferencesRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val passcode = prefs.observe(PrefKeys.PRIVATE_TABS_PASSCODE, "").asFlow()
         setContent {
             ZenTheme {
-                HistoryScreen(viewModel, onClose = ::finish, onOpen = { url, newTab, privateTab ->
+                // Hide the action until the preference has loaded as well.
+                val storedPasscode by passcode.collectAsStateWithLifecycle(initialValue = null)
+                HistoryScreen(viewModel, allowPrivate = storedPasscode == "", onClose = ::finish, onOpen = { url, newTab, privateTab ->
                     setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_URL, url)
                         .putExtra(BookmarksActivity.EXTRA_NEW_TAB, newTab)
                         .putExtra(EXTRA_PRIVATE_TAB, privateTab))
@@ -99,7 +107,7 @@ class HistoryActivity : ComponentActivity() {
 }
 
 @Composable
-private fun HistoryScreen(viewModel: HistoryViewModel, onClose: () -> Unit, onOpen: (String, Boolean, Boolean) -> Unit) {
+private fun HistoryScreen(viewModel: HistoryViewModel, allowPrivate: Boolean, onClose: () -> Unit, onOpen: (String, Boolean, Boolean) -> Unit) {
     val query by viewModel.query.collectAsStateWithLifecycle()
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     val hasHistory by viewModel.hasHistory.collectAsStateWithLifecycle()
@@ -178,6 +186,7 @@ private fun HistoryScreen(viewModel: HistoryViewModel, onClose: () -> Unit, onOp
                         }
                         items(visits, key = { it.url }) { entry ->
                             HistoryRow(entry,
+                                allowPrivate = allowPrivate,
                                 onOpen = { newTab, privateTab -> onOpen(entry.url, newTab, privateTab) },
                                 onCopy = {
                                     context.getSystemService(ClipboardManager::class.java)
@@ -235,6 +244,7 @@ private fun HistoryScreen(viewModel: HistoryViewModel, onClose: () -> Unit, onOp
 @Composable
 private fun HistoryRow(
     entry: HistoryEntry,
+    allowPrivate: Boolean,
     onOpen: (Boolean, Boolean) -> Unit,
     onCopy: () -> Unit,
     onShare: () -> Unit,
@@ -269,7 +279,7 @@ private fun HistoryRow(
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(text = { Text("Open in new tab") }, onClick = { menuOpen = false; onOpen(true, false) })
-                DropdownMenuItem(text = { Text("Open in private tab") }, onClick = { menuOpen = false; onOpen(true, true) })
+                if (allowPrivate) DropdownMenuItem(text = { Text("Open in private tab") }, onClick = { menuOpen = false; onOpen(true, true) })
                 DropdownMenuItem(text = { Text("Copy link") }, onClick = { menuOpen = false; onCopy() })
                 DropdownMenuItem(text = { Text("Share") }, onClick = { menuOpen = false; onShare() })
                 DropdownMenuItem(text = { Text("Delete") }, onClick = { menuOpen = false; onDelete() })
