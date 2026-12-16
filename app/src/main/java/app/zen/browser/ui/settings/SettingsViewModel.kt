@@ -10,6 +10,8 @@ import app.zen.browser.gecko.CookiePolicy
 import app.zen.browser.gecko.EngineConfig
 import app.zen.browser.gecko.TrackingProtection
 import app.zen.browser.prefs.PrefKeys
+import app.zen.browser.prefs.CloseInactiveTabs
+import app.zen.browser.prefs.OpenLinksInApps
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.ui.main.DEFAULT_WORKSPACE_ID
 import app.zen.browser.ui.main.SearchEngine
@@ -49,10 +51,12 @@ class SettingsViewModel @Inject constructor(
     // General
     val searchEngine = state(PrefKeys.SEARCH_ENGINE, SearchEngine.DUCKDUCKGO.prefValue)
     val searchCustomTemplate = state(PrefKeys.SEARCH_CUSTOM_TEMPLATE, "")
+    val openLinksInApps = state(PrefKeys.OPEN_LINKS_IN_APPS, OpenLinksInApps.ASK.pref)
 
     // Tabs and workspaces
     val closeTabBehavior = state(PrefKeys.CLOSE_TAB_BEHAVIOR, CLOSE_SELECT_PREVIOUS)
     val tabView = state(PrefKeys.TAB_VIEW, TAB_VIEW_GRID)
+    val closeInactiveTabs = state(PrefKeys.CLOSE_INACTIVE_TABS, CloseInactiveTabs.NEVER.pref)
 
     // Appearance
     val theme = state(PrefKeys.THEME, ThemeMode.SYSTEM.pref)
@@ -70,7 +74,7 @@ class SettingsViewModel @Inject constructor(
     val forceZoom = state(PrefKeys.FORCE_ZOOM, false)
     val reduceMotion = state(PrefKeys.REDUCE_MOTION, false)
 
-    // Advanced
+    // For developers
     val remoteDebugging = state(PrefKeys.REMOTE_DEBUGGING, false)
 
     val normalTabCount = database.tabDao().getTabsByWorkspace(DEFAULT_WORKSPACE_ID)

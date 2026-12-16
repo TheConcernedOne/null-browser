@@ -12,19 +12,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import android.app.Activity
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,6 +39,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +53,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,6 +66,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.zen.browser.model.HistoryEntry
+import app.zen.browser.ui.bookmarks.BookmarksActivity
+import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTheme
 import androidx.compose.foundation.border
@@ -69,6 +78,7 @@ import java.time.ZoneId
 class HistoryActivity : ComponentActivity() {
     companion object {
         const val EXTRA_URL = "history_url"
+        const val EXTRA_PRIVATE_TAB = "history_private_tab"
     }
 
     private val viewModel: HistoryViewModel by viewModels()
@@ -77,8 +87,10 @@ class HistoryActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             ZenTheme {
-                HistoryScreen(viewModel, onClose = ::finish, onOpen = { url ->
-                    setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_URL, url))
+                HistoryScreen(viewModel, onClose = ::finish, onOpen = { url, newTab, privateTab ->
+                    setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_URL, url)
+                        .putExtra(BookmarksActivity.EXTRA_NEW_TAB, newTab)
+                        .putExtra(EXTRA_PRIVATE_TAB, privateTab))
                     finish()
                 })
             }
@@ -87,13 +99,13 @@ class HistoryActivity : ComponentActivity() {
 }
 
 @Composable
-private fun HistoryScreen(viewModel: HistoryViewModel, onClose: () -> Unit, onOpen: (String) -> Unit) {
+private fun HistoryScreen(viewModel: HistoryViewModel, onClose: () -> Unit, onOpen: (String, Boolean, Boolean) -> Unit) {
     val query by viewModel.query.collectAsStateWithLifecycle()
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     val hasHistory by viewModel.hasHistory.collectAsStateWithLifecycle()
     val deleting by viewModel.deleting.collectAsStateWithLifecycle()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
-    val context = LocalContext.current.applicationContext
+    val context = LocalContext.current
     val now = System.currentTimeMillis()
     val zone = ZoneId.systemDefault()
 
@@ -165,7 +177,23 @@ private fun HistoryScreen(viewModel: HistoryViewModel, onClose: () -> Unit, onOp
                             )
                         }
                         items(visits, key = { it.url }) { entry ->
-                            HistoryRow(entry, onOpen = { onOpen(entry.url) }, onDelete = { viewModel.delete(entry.url) })
+                            HistoryRow(entry,
+                                onOpen = { newTab, privateTab -> onOpen(entry.url, newTab, privateTab) },
+                                onCopy = {
+                                    context.getSystemService(ClipboardManager::class.java)
+                                        ?.setPrimaryClip(ClipData.newPlainText("Link", entry.url))
+                                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU)
+                                        Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
+                                },
+                                onShare = {
+                                    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, entry.url)
+                                        entry.title?.let { putExtra(Intent.EXTRA_SUBJECT, it) }
+                                    }, null))
+                                },
+                                onDelete = { viewModel.delete(entry.url) },
+                            )
                         }
                     }
                 }
@@ -205,10 +233,18 @@ private fun HistoryScreen(viewModel: HistoryViewModel, onClose: () -> Unit, onOp
 }
 
 @Composable
-private fun HistoryRow(entry: HistoryEntry, onOpen: () -> Unit, onDelete: () -> Unit) {
+private fun HistoryRow(
+    entry: HistoryEntry,
+    onOpen: (Boolean, Boolean) -> Unit,
+    onCopy: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
     val host = Uri.parse(entry.url).host ?: entry.url
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen)
+        Modifier.fillMaxWidth().heightIn(min = ZenSize.touchTarget)
+            .combinedClickable(onClick = { onOpen(false, false) }, onLongClick = { menuOpen = true }, onLongClickLabel = "History actions")
             .padding(start = ZenSpacing.l, end = ZenSpacing.xs, top = ZenSpacing.s, bottom = ZenSpacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -227,8 +263,17 @@ private fun HistoryRow(entry: HistoryEntry, onOpen: () -> Unit, onDelete: () -> 
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onDelete) {
-            Icon(Icons.Default.Close, contentDescription = "Delete")
+        Box {
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Default.Close, contentDescription = "Delete")
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(text = { Text("Open in new tab") }, onClick = { menuOpen = false; onOpen(true, false) })
+                DropdownMenuItem(text = { Text("Open in private tab") }, onClick = { menuOpen = false; onOpen(true, true) })
+                DropdownMenuItem(text = { Text("Copy link") }, onClick = { menuOpen = false; onCopy() })
+                DropdownMenuItem(text = { Text("Share") }, onClick = { menuOpen = false; onShare() })
+                DropdownMenuItem(text = { Text("Delete") }, onClick = { menuOpen = false; onDelete() })
+            }
         }
     }
 }

@@ -8,6 +8,7 @@ object PrefKeys {
     // General
     const val SEARCH_ENGINE = "zen.general.search_engine"
     const val SEARCH_CUSTOM_TEMPLATE = "zen.general.search_custom_template"
+    const val OPEN_LINKS_IN_APPS = "zen.general.open_links_in_apps"
 
     // Appearance
     /** "system" | "light" | "dark" */
@@ -24,6 +25,7 @@ object PrefKeys {
     const val ACTIVE_WORKSPACE = "zen.workspaces.active"
     /** Tab manager layout: "grid" (default, like Firefox) | "list" */
     const val TAB_VIEW = "zen.tabs.view"
+    const val CLOSE_INACTIVE_TABS = "zen.tabs.close_inactive"
 
     // Privacy and security (applied to the GeckoRuntime by EngineSettings)
     /** "standard" | "strict" */
