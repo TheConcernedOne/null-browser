@@ -213,3 +213,12 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-16 (uncommitted, branch `chore/public-release` working tree): the first save now locks at once (`wasEnabled && _privateUnlocked.value`); changing an existing passcode keeps the state. Build `build-20261216-211218.log` BUILD SUCCESSFUL, 257 tests, 0 failures. Phone (debug, Xiaomi, 21:30-21:34): private tab open, passcode saved in Settings, back to the browser without leaving the app: private tab hidden, theme normal, toolbar "Tabs, 1 open", no FLAG_SECURE; the passcode typed in the address bar + Enter opened the tray on "1 private tab"; passcode turned off again afterwards (menu offers New private tab). Not fixed: preferences are still lost on an uninstall (DbBackup covers the DB only).
 - tried and failed: first build attempt passed two gradle tasks as one comma-joined string from Bash (`Cannot locate tasks that match ':app:test...,:app:assemble...'`); call `verify-build.ps1 -Tasks @(...)` from PowerShell.
 - tags: private-tabs, passcode, backup, datastore
+
+## BUG-021: Android backup saves neither the tabs DB nor the preferences
+- first seen / last seen: 2026-12-17 / 2026-12-17   (found while reading the code for brief 018; not seen on a device)
+- symptom: none reported yet. Related to BUG-020 "passcode lost on reinstall".
+- where: `backup/ZenBackupAgent.kt`; `AndroidManifest.xml` (`android:backupAgent` without `android:fullBackupOnly`, so key/value backup is used and `backup_rules.xml` / `data_extraction_rules.xml` are ignored).
+- root cause (inference from source, unverified on device): `FileBackupHelper(this, "databases/zen_browser.db")` resolves under `filesDir`, not the databases dir. `SharedPreferencesBackupHelper(this, "zen_preferences")` targets SharedPreferences, but the preferences are a DataStore file (`files/datastore/zen_preferences.preferences_pb`). The XML rules also name the DataStore as `sharedpref` domain.
+- fix: not fixed (out of scope for brief 018). Brief 018 added a correct helper for `files/zen_identity.json` only.
+- tried and failed: n/a
+- tags: backup, datastore, reinstall

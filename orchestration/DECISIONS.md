@@ -100,3 +100,7 @@
 - Removed `.github/workflows/build.yml`: stale scaffold (API 34, branches main/dev, signing secrets) that could not build this project. No CI yet.
 - Scrubbed the Windows user name and the Claude config path from tracked docs/scripts. Ignored files (`local.properties`, `orchestration/runs/`) stay out of git.
 - Open for the user: author email in all 95 commits, whether `orchestration/` + agent files stay public, the two tracked `app/build.gradle.kts.bak/.backup`, GitHub repo rename/description, release APKs signed with the debug key.
+
+## 2026-12-17: Welcome back detection after a reinstall
+- Android 11+ orphans a reinstalled app's earlier shared-storage files, so a local file alone can't be found automatically without "All files access".
+- User chose "Backup + file picker": marker in `filesDir/zen_identity.json` (key/value backup, restored on reinstall when Android backup is on) plus a local copy in `Documents/Zen/zen-identity.json`; the Welcome screen's "I've used Zen before" opens the system picker for that file. No storage permission added. Brief 018.

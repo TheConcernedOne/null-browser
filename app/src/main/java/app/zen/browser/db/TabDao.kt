@@ -114,6 +114,9 @@ interface TabDao {
     @Query("SELECT COUNT(*) FROM tabs WHERE workspaceId = :workspaceId")
     suspend fun getTabCount(workspaceId: String): Int
 
+    @Query("SELECT COUNT(*) FROM tabs")
+    suspend fun getTotalTabCount(): Int
+
     @Query("SELECT * FROM tabs WHERE workspaceId = :workspaceId ORDER BY lastAccessed DESC LIMIT :limit")
     fun getRecentTabs(workspaceId: String, limit: Int): Flow<List<Tab>>
 
