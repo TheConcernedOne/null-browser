@@ -12,6 +12,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -76,6 +77,19 @@ import java.util.Date
 @Composable
 fun WelcomeScreen(viewModel: OnboardingViewModel) {
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
+    val chrome = ZenTheme.chrome
+    // While the decision loads, cover the browser with the welcome ground so its new-tab page never
+    // flashes first. It starts opaque (no enter) and fades out if the browser turns out to be wanted.
+    AnimatedVisibility(
+        visible = ui.onboarding == null,
+        enter = EnterTransition.None,
+        exit = fadeOut(tween(220)),
+    ) {
+        Box(Modifier.fillMaxSize().drawWithCache {
+            val ground = chrome.groundBrush(size.height)
+            onDrawBehind { drawRect(ground) }
+        })
+    }
     val onboarding = ui.onboarding ?: return
     if (onboarding == OnboardingState.NONE) return
 
