@@ -240,3 +240,12 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-17: precompile after every install; new `orchestration/bin/install-phone.ps1` does `adb install -r` + `cmd package compile -m speed -f`. After compiling: 1.02 / 0.97 / 0.94 / 1.06 s (Fission on, DuckDuckGo needs a new process); 0.35-0.40 s when its process is already alive. After `compile --reset` (status=verify, reason=install): 1.02 / 0.93 / 1.05 s, so a vdex alone is enough. No app code change.
 - tried and failed: (1) Gecko prefs `dom.ipc.processPrelaunch.enabled: true` + `dom.ipc.processPrelaunch.fission.number: 1` (uncompiled): 2.84 / 4.27 / 4.48 / 4.07 s, no gain. (2) `fission.autostart: false`: uncompiled 2.96 / 2.53 / 2.66 / 2.47 s; compiled 0.97 / 0.32 / 1.01 / 0.30 s (fast only when a content process is already alive). Adopted 2026-12-17 by the user (DECISIONS 2026-12-17); after shipping: 0.60 / 0.99 / 0.86 / 0.93 s. (3) Tapping through the UI with landscape coordinates broke when the phone rotated; measure with VIEW intents instead. uBlock Origin was not installed for any of these runs (the 20:15 install wiped data, BUG-013).
 - tags: performance, search, gecko, fission, dexopt, install
+
+## BUG-024: Google Password Manager popup shows before Zen's own password manager
+- first seen / last seen: 2026-12-17 / 2026-12-17   (Xiaomi, debug build of brief 024)
+- symptom: user: "google password manager shows up first before the app's manager".
+- where: `gecko/ZenGeckoView.kt` init called `setAutofillEnabled(true)` + `IMPORTANT_FOR_AUTOFILL_YES`, so Android autofill services saw page fields alongside Gecko's own login fill (`gecko/LoginStorage.kt`).
+- root cause: two fillers on the same field; Android's autofill dropdown is drawn by the system ahead of Gecko's prompt, and the app cannot order them.
+- fix: 2026-12-17 (9f1e533): new pref `zen.passwords.android_autofill` (default off), toggle "Use other password managers (Android autofill)" in Settings > Privacy > Passwords; `ZenGeckoView.setSystemAutofill` switches `setAutofillEnabled` and `importantForAutofill` (NO_EXCLUDE_DESCENDANTS when off). User checked on the phone: "All good".
+- tried and failed: none.
+- tags: passwords, autofill, ui
