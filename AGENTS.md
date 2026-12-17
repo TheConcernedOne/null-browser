@@ -12,6 +12,7 @@ zen-android (unofficial community project, MPL 2.0): Kotlin, Jetpack Compose, Ge
 ## Build & verify (Windows, JDK 21)
 - `.\orchestration\bin\verify-build.ps1` runs `:app:assembleGeckoviewDebug` and prints a short summary; the full log goes to `orchestration/runs/`.
 - Other tasks: `-Tasks ':app:kaptGeckoviewDebugKotlin'`, `-Tasks ':app:testGeckoviewDebugUnitTest'`.
+- Phone install: `.\orchestration\bin\install-phone.ps1 [-Apk <path>]` runs `adb install -r` and then `cmd package compile -m speed -f`. Uncompiled debug builds are ~4x slower to open pages (BUG-023).
 - A build is "verified" only when the command was run and its output is quoted. "Should work" is not verification.
 
 ## Rules
