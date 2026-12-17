@@ -21,5 +21,7 @@ class ZenBackupAgent : BackupAgentHelper() {
         // Backup preferences
         val prefsHelper = SharedPreferencesBackupHelper(this, "zen_preferences")
         addHelper("zen_preferences", prefsHelper)
+
+        addHelper("zen_identity", FileBackupHelper(this, "zen_identity.json"))
     }
 }

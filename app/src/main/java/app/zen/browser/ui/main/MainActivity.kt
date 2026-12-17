@@ -42,6 +42,8 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import app.zen.browser.R
+import app.zen.browser.onboarding.OnboardingViewModel
+import app.zen.browser.ui.onboarding.WelcomeScreen
 import app.zen.browser.ui.bookmarks.BookmarksActivity
 import app.zen.browser.ui.downloads.DownloadsActivity
 import app.zen.browser.gecko.toolbarHiddenOffset
@@ -106,6 +108,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
+    private val onboardingViewModel: OnboardingViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -116,7 +119,14 @@ class MainActivity : ComponentActivity() {
                     else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 }
         }
-        setContent { ZenTheme { BrowserScreen(viewModel) } }
+        setContent {
+            ZenTheme {
+                Box(Modifier.fillMaxSize()) {
+                    BrowserScreen(viewModel)
+                    WelcomeScreen(onboardingViewModel)
+                }
+            }
+        }
         // A recreated activity (rotation, theme change) must not reopen the launch link.
         if (savedInstanceState == null) openFromIntent(intent)
     }
@@ -140,7 +150,10 @@ class MainActivity : ComponentActivity() {
         if (intent?.action != Intent.ACTION_VIEW) return
         val url = intent.dataString ?: return
         if (url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)) {
-            viewModel.createNewTab(url)
+            lifecycleScope.launch {
+                onboardingViewModel.awaitDecision()
+                viewModel.createNewTab(url)
+            }
         }
     }
 }

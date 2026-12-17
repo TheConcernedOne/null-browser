@@ -213,3 +213,21 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-16 (uncommitted, branch `chore/public-release` working tree): the first save now locks at once (`wasEnabled && _privateUnlocked.value`); changing an existing passcode keeps the state. Build `build-20261216-211218.log` BUILD SUCCESSFUL, 257 tests, 0 failures. Phone (debug, Xiaomi, 21:30-21:34): private tab open, passcode saved in Settings, back to the browser without leaving the app: private tab hidden, theme normal, toolbar "Tabs, 1 open", no FLAG_SECURE; the passcode typed in the address bar + Enter opened the tray on "1 private tab"; passcode turned off again afterwards (menu offers New private tab). Not fixed: preferences are still lost on an uninstall (DbBackup covers the DB only).
 - tried and failed: first build attempt passed two gradle tasks as one comma-joined string from Bash (`Cannot locate tasks that match ':app:test...,:app:assemble...'`); call `verify-build.ps1 -Tasks @(...)` from PowerShell.
 - tags: private-tabs, passcode, backup, datastore
+
+## BUG-021: Android backup saves neither the tabs DB nor the preferences
+- first seen / last seen: 2026-12-17 / 2026-12-17   (found while reading the code for brief 018; not seen on a device)
+- symptom: none reported yet. Related to BUG-020 "passcode lost on reinstall".
+- where: `backup/ZenBackupAgent.kt`; `AndroidManifest.xml` (`android:backupAgent` without `android:fullBackupOnly`, so key/value backup is used and `backup_rules.xml` / `data_extraction_rules.xml` are ignored).
+- root cause (inference from source, unverified on device): `FileBackupHelper(this, "databases/zen_browser.db")` resolves under `filesDir`, not the databases dir. `SharedPreferencesBackupHelper(this, "zen_preferences")` targets SharedPreferences, but the preferences are a DataStore file (`files/datastore/zen_preferences.preferences_pb`). The XML rules also name the DataStore as `sharedpref` domain.
+- fix: not fixed (out of scope for brief 018). Brief 018 added a correct helper for `files/zen_identity.json` only.
+- tried and failed: n/a
+- tags: backup, datastore, reinstall
+
+## BUG-022: Welcome marker duplicated in Documents/Zen; picker opened on Recent
+- first seen / last seen: 2026-12-17 / 2026-12-17   (Xiaomi, Android 17, debug build of brief 018)
+- symptom: (1) Continue on Welcome back created `zen-identity (1).json` next to the existing marker. (2) "I've used Zen before" opened the picker on Recent, whose search only covers Recent, so the marker couldn't be found.
+- where: `onboarding/MarkerStore.kt` (`write`), `ui/onboarding/WelcomeScreen.kt` (picker contract).
+- root cause: (1) the shared URI was only kept in memory, so a new process inserted again. (2) no `EXTRA_INITIAL_URI`.
+- fix: 2026-12-17, a3570f1 (query MediaStore for the app's own `Documents/Zen/zen-identity.json` before inserting) and 2943b08 (picker opens at `primary:Documents/Zen`). Phone re-check 17:01: picker opened in Documents/Zen, picked marker updated in place (firstUsedAt kept), no new file.
+- tried and failed: n/a. Expected, not a bug: after a reinstall without backup restore, finishing via Get started/back writes a new copy, because the new install can't see the orphaned one.
+- tags: onboarding, mediastore, saf

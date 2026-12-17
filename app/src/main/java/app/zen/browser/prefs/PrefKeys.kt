@@ -9,6 +9,8 @@ package app.zen.browser.prefs
  * a consumer; keys from the old desktop-mirroring list (PreferenceKeys.java) that nothing reads are not exposed.
  */
 object PrefKeys {
+    const val ONBOARDING_DONE = "zen.onboarding.done"
+
     // General
     const val SEARCH_ENGINE = "zen.general.search_engine"
     const val SEARCH_CUSTOM_TEMPLATE = "zen.general.search_custom_template"
