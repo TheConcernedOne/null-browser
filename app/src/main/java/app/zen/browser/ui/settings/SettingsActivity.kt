@@ -167,6 +167,7 @@ private enum class Section(val title: String, val summary: String, val icon: Ima
     TABS("Tabs", "Grid or list, closing tabs", Icons.Outlined.Tab),
     APPEARANCE("Appearance", "Toolbar position", Icons.Outlined.Palette),
     PRIVACY("Privacy and security", "Tracking protection, cookies, HTTPS-Only", Icons.Outlined.Security),
+    PASSWORDS("Passwords", "Saved logins and exceptions", Icons.Outlined.Security),
     EXTENSIONS("Extensions", "uBlock Origin and installed extensions", Icons.Outlined.Extension),
     PERMISSIONS("Site permissions", "Location, camera, microphone, notifications", Icons.Outlined.VerifiedUser),
     DATA("Browsing data", "Delete tabs, history and site data", Icons.Outlined.DeleteSweep),
@@ -191,7 +192,7 @@ fun SettingsScreen(
     val clearResult by viewModel.clearResult.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     BackHandler(enabled = deleting || (section != null && deepLinked == null)) {
-        if (!deleting) section = null
+        if (!deleting) section = if (section == Section.PASSWORDS) Section.PRIVACY else null
     }
     LaunchedEffect(clearResult) {
         clearResult?.let { result ->
@@ -216,7 +217,7 @@ fun SettingsScreen(
                 title = { Text(section?.title ?: "Settings") },
                 navigationIcon = {
                     IconButton(
-                        onClick = { if (section != null && deepLinked == null) section = null else onClose() },
+                        onClick = { if (section == Section.PASSWORDS) section = Section.PRIVACY else if (section != null && deepLinked == null) section = null else onClose() },
                         enabled = !deleting,
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -245,16 +246,18 @@ fun SettingsScreen(
             val content = Modifier.widthIn(max = 640.dp).fillMaxWidth()
             when (val current = section) {
                 null -> LazyColumn(content, contentPadding = PaddingValues(vertical = ZenSpacing.s)) {
-                    Section.entries.forEach { s ->
+                    Section.entries.filter { it != Section.PASSWORDS }.forEach { s ->
                         item(key = s.name) { NavRow(s.icon, s.title, s.summary) { section = s } }
                     }
                 }
+                Section.PASSWORDS -> PasswordSettings(viewModel, content)
                 else -> Column(content.verticalScroll(rememberScrollState()).padding(bottom = ZenSpacing.xl)) {
                     when (current) {
                         Section.GENERAL -> GeneralSettings(viewModel)
                         Section.TABS -> TabsSettings(viewModel)
                         Section.APPEARANCE -> AppearanceSettings(viewModel, hideToolbarWhileScrolling)
-                        Section.PRIVACY -> PrivacySettings(viewModel)
+                        Section.PRIVACY -> PrivacySettings(viewModel, onPasswords = { section = Section.PASSWORDS })
+                        Section.PASSWORDS -> Unit
                         Section.EXTENSIONS -> ExtensionsSettings(viewModel)
                         Section.PERMISSIONS -> PermissionsSettings()
                         Section.DATA -> DataSettings(viewModel)
@@ -275,6 +278,7 @@ fun SettingsScreen(
 @Composable
 private fun GeneralSettings(viewModel: SettingsViewModel) {
     val context = LocalContext.current
+    val backgroundMedia by viewModel.playMediaInBackground.collectAsStateWithLifecycle()
     val enginePref by viewModel.searchEngine.collectAsStateWithLifecycle()
     val template by viewModel.searchCustomTemplate.collectAsStateWithLifecycle()
     val appLinks by viewModel.openLinksInApps.collectAsStateWithLifecycle()
@@ -285,6 +289,12 @@ private fun GeneralSettings(viewModel: SettingsViewModel) {
     NavRow(null, "Default browser app", "Choose Zen in Android's default apps settings") {
         runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
     }
+    SwitchRow(
+        title = "Play media in background",
+        summary = "Keep audio playing when you switch tabs or leave Zen.",
+        checked = backgroundMedia,
+        onChange = { viewModel.set(PrefKeys.PLAY_MEDIA_IN_BACKGROUND, it) },
+    )
     Divider()
     GroupLabel("Open links in apps")
     RadioGroup(
@@ -383,13 +393,14 @@ private fun MiscSettings(viewModel: SettingsViewModel) {
 }
 
 @Composable
-private fun PrivacySettings(viewModel: SettingsViewModel) {
+private fun PrivacySettings(viewModel: SettingsViewModel, onPasswords: () -> Unit) {
     val tracking by viewModel.trackingProtection.collectAsStateWithLifecycle()
     val cookies by viewModel.cookiePolicy.collectAsStateWithLifecycle()
     val httpsOnly by viewModel.httpsOnly.collectAsStateWithLifecycle()
     val gpc by viewModel.globalPrivacyControl.collectAsStateWithLifecycle()
     val privatePasscode by viewModel.privateTabsPasscode.collectAsStateWithLifecycle()
     var passcodeDialog by remember { mutableStateOf(false) }
+    NavRow(icon = null, title = "Passwords", summary = "Save, fill and manage logins", onClick = onPasswords)
     GroupLabel("Tracking protection")
     RadioGroup(
         options = TrackingProtection.entries.map { it.pref to it.label },
@@ -623,6 +634,7 @@ private fun DataSettings(viewModel: SettingsViewModel) {
         val summary = when (target) {
             SettingsViewModel.ClearTarget.OPEN_TABS -> if (tabCount == 1) "1 tab" else "$tabCount tabs"
             SettingsViewModel.ClearTarget.HISTORY -> if (historyCount == 1) "1 address" else "$historyCount addresses"
+            SettingsViewModel.ClearTarget.PASSWORDS -> "Deletes all saved logins from this device"
             SettingsViewModel.ClearTarget.SITE_DATA -> "You'll be signed out of most sites"
             SettingsViewModel.ClearTarget.CACHE -> "Frees up storage space"
             SettingsViewModel.ClearTarget.PERMISSIONS -> null

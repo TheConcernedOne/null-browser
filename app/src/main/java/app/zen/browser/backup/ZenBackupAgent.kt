@@ -6,8 +6,6 @@ package app.zen.browser.backup
 
 import android.app.backup.BackupAgentHelper
 import android.app.backup.FileBackupHelper
-import android.app.backup.SharedPreferencesBackupHelper
-import app.zen.browser.ZenBrowserApp
 
 class ZenBackupAgent : BackupAgentHelper() {
 
@@ -18,8 +16,8 @@ class ZenBackupAgent : BackupAgentHelper() {
         val dbHelper = FileBackupHelper(this, "databases/zen_browser.db")
         addHelper("zen_database", dbHelper)
 
-        // Backup preferences
-        val prefsHelper = SharedPreferencesBackupHelper(this, "zen_preferences")
+        // FileBackupHelper paths are relative to filesDir; settings use Preferences DataStore.
+        val prefsHelper = FileBackupHelper(this, DbBackup.PREFERENCES_PATH)
         addHelper("zen_preferences", prefsHelper)
 
         addHelper("zen_identity", FileBackupHelper(this, "zen_identity.json"))

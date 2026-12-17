@@ -50,6 +50,7 @@ data class EngineConfig(
     val fontScalePercent: Int = 100,
     val forceZoom: Boolean = false,
     val remoteDebugging: Boolean = false,
+    val autofillLogins: Boolean = true,
     val theme: String = "dark",
 ) {
     val cookieBehavior: Int
@@ -101,6 +102,7 @@ data class EngineConfig(
         .apply { if (!fontFollowSystem) fontSizeFactor(fontSizeFactor) }
         .forceUserScalableEnabled(forceZoom)
         .remoteDebuggingEnabled(remoteDebugging)
+        .loginAutofillEnabled(autofillLogins)
         .build()
 
     fun applyTo(runtime: GeckoRuntime) {
@@ -117,6 +119,7 @@ data class EngineConfig(
         if (!fontFollowSystem) settings.setFontSizeFactor(fontSizeFactor)
         settings.setForceUserScalableEnabled(forceZoom)
         settings.setRemoteDebuggingEnabled(remoteDebugging)
+        settings.setLoginAutofillEnabled(autofillLogins)
     }
 
     companion object {
@@ -132,6 +135,7 @@ data class EngineConfig(
             fontScalePercent = prefs.get(PrefKeys.FONT_SCALE_PERCENT, 100),
             forceZoom = prefs.get(PrefKeys.FORCE_ZOOM, false),
             remoteDebugging = prefs.get(PrefKeys.REMOTE_DEBUGGING, false),
+            autofillLogins = prefs.get(PrefKeys.AUTOFILL_LOGINS, true),
             theme = prefs.get(PrefKeys.THEME, "dark"),
         )
     }
@@ -148,6 +152,7 @@ object EngineSettings {
         PrefKeys.FONT_SCALE_PERCENT to 100,
         PrefKeys.FORCE_ZOOM to false,
         PrefKeys.REMOTE_DEBUGGING to false,
+        PrefKeys.AUTOFILL_LOGINS to true,
         PrefKeys.THEME to "dark",
     )
 

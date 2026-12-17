@@ -11,7 +11,7 @@ import android.util.Log
 
 /**
  * `adb shell am broadcast -n app.zen.browser/.backup.DbBackupReceiver -a app.zen.browser.action.EXPORT_DB`
- * copies the database to `Android/data/app.zen.browser/files/backup/` for `adb pull`.
+ * copies the database and settings to `Android/data/app.zen.browser/files/backup/` for `adb pull`.
  * The manifest guards it with android.permission.DUMP, which only the adb shell and the system hold.
  */
 class DbBackupReceiver : BroadcastReceiver() {
@@ -20,7 +20,7 @@ class DbBackupReceiver : BroadcastReceiver() {
         val result = runCatching {
             val target = DbBackup.exportDir(context) ?: error("External files dir unavailable")
             val databaseDir = context.getDatabasePath(DbBackup.DB_NAME).parentFile ?: error("No database dir")
-            DbBackup.export(databaseDir, target)
+            DbBackup.export(databaseDir, target, filesDir = context.filesDir)
         }
         result.onSuccess { files ->
             Log.i(TAG, "Exported ${files.joinToString { "${it.name} ${it.length()}" }}")

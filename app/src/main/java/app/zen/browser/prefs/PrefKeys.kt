@@ -15,6 +15,7 @@ object PrefKeys {
     const val SEARCH_ENGINE = "zen.general.search_engine"
     const val SEARCH_CUSTOM_TEMPLATE = "zen.general.search_custom_template"
     const val OPEN_LINKS_IN_APPS = "zen.general.open_links_in_apps"
+    const val PLAY_MEDIA_IN_BACKGROUND = "zen.general.play_media_in_background"
 
     // Appearance
     /** "dark" (default) | "system" | "light". Shown as Settings > Miscellaneous > Light colours. */
@@ -42,6 +43,10 @@ object PrefKeys {
     const val GLOBAL_PRIVACY_CONTROL = "zen.privacy.gpc"
     /** Empty when off; otherwise a salted passcode hash. */
     const val PRIVATE_TABS_PASSCODE = "zen.privacy.private_tabs_passcode"
+    const val SAVE_PASSWORDS = "zen.passwords.save"
+    const val AUTOFILL_LOGINS = "zen.passwords.autofill"
+    /** Lets system autofill services (Google Password Manager, Bitwarden) see page fields. Off: only Zen fills. */
+    const val ANDROID_AUTOFILL = "zen.passwords.android_autofill"
 
     // Accessibility (applied by EngineSettings)
     /** Web content text scale in percent; ignored while FONT_FOLLOW_SYSTEM is on. */

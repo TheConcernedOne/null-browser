@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
 import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.Autocomplete
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession.PromptDelegate
 import java.net.URI
@@ -96,6 +97,33 @@ sealed class PagePrompt private constructor(val host: String, internal val respo
     class Share internal constructor(host: String, val title: String, val text: String, val uri: String, response: PagePromptResponse) : PagePrompt(host, response) {
         fun confirm() = answer { (it as PromptDelegate.SharePrompt).confirm(PromptDelegate.SharePrompt.Result.SUCCESS) }
         fun abort() = answer { (it as PromptDelegate.SharePrompt).confirm(PromptDelegate.SharePrompt.Result.ABORT) }
+    }
+    class LoginSave internal constructor(
+        host: String, val options: List<Autocomplete.LoginSaveOption>,
+        private val approve: (Autocomplete.LoginEntry) -> Unit,
+        private val rememberException: suspend (String) -> Unit,
+        response: PagePromptResponse,
+    ) : PagePrompt(host, response) {
+        var updating: Boolean = false
+            internal set
+        val origin: String get() = options.first().value.origin
+
+        fun save(index: Int) = answer {
+            val option = options[index]
+            approve(option.value)
+            (it as PromptDelegate.AutocompleteRequest<*>).confirm(option)
+        }
+
+        suspend fun never() {
+            if (!active) return
+            rememberException(origin)
+            dismiss()
+        }
+    }
+    class LoginSelect internal constructor(
+        host: String, val options: List<Autocomplete.LoginSelectOption>, response: PagePromptResponse,
+    ) : PagePrompt(host, response) {
+        fun select(index: Int) = answer { (it as PromptDelegate.AutocompleteRequest<*>).confirm(options[index]) }
     }
 }
 

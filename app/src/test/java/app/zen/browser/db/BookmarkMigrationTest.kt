@@ -28,8 +28,9 @@ class BookmarkMigrationTest {
     @Before fun removeOldDatabase() { context.deleteDatabase(DATABASE_NAME) }
     @After fun deleteDatabase() { context.deleteDatabase(DATABASE_NAME) }
 
-    @Test fun upgrade2To3PreservesTabsAndHistoryAndCreatesEmptyBookmarks() = checkUpgrade(2)
-    @Test fun upgrade1To3UsesBothRegisteredMigrations() = checkUpgrade(1)
+    @Test fun upgrade2To4PreservesTabsAndHistoryAndCreatesEmptyBookmarks() = checkUpgrade(2)
+    @Test fun upgrade1To4UsesAllRegisteredMigrations() = checkUpgrade(1)
+    @Test fun upgrade3To4PreservesTabsHistoryAndBookmarksAndCreatesPasswordTables() = checkUpgrade(3)
 
     private fun checkUpgrade(version: Int) {
         createOldDatabase(version).use { helper ->
@@ -45,17 +46,20 @@ class BookmarkMigrationTest {
                 VALUES ('saved-tab', 'default', 'saved-group', 'Saved page', 'https://example.com/', NULL,
                     1, 0, 0, 1, 0, 12, 34, 1.25, 200, 100, 3, 0, NULL, NULL)
             """.trimIndent())
-            if (version == 2) database.execSQL(
+            if (version >= 2) database.execSQL(
                 "INSERT INTO history (url, title, lastVisitedAt, visitCount) VALUES ('https://example.com/', 'Saved visit', 300, 7)"
             )
+            if (version >= 3) database.execSQL(
+                "INSERT INTO bookmarks (url, title, createdAt) VALUES ('https://before.example/', 'Before upgrade', 350)"
+            )
         }
-        // No destructive fallback: Room must find the path and validate it against the generated v3 schema.
+        // No destructive fallback: Room must find the path and validate it against the current schema.
         val room = Room.databaseBuilder(context, ZenDatabase::class.java, DATABASE_NAME)
-            .addMigrations(ZenDatabase.MIGRATION_1_2, ZenDatabase.MIGRATION_2_3)
+            .addMigrations(ZenDatabase.MIGRATION_1_2, ZenDatabase.MIGRATION_2_3, ZenDatabase.MIGRATION_3_4)
             .allowMainThreadQueries().build()
         try {
             val database = room.openHelper.writableDatabase
-            assertEquals(3, database.version)
+            assertEquals(4, database.version)
             database.query("SELECT id, parentId, title, url, isPinned, scrollX, zoomLevel FROM tabs").use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals("saved-tab", cursor.getString(0))
@@ -72,7 +76,7 @@ class BookmarkMigrationTest {
                 assertEquals("Saved group", cursor.getString(0))
             }
             database.query("SELECT url, title, lastVisitedAt, visitCount FROM history").use { cursor ->
-                if (version == 2) {
+                if (version >= 2) {
                     assertTrue(cursor.moveToFirst())
                     assertEquals("https://example.com/", cursor.getString(0))
                     assertEquals("Saved visit", cursor.getString(1))
@@ -81,9 +85,18 @@ class BookmarkMigrationTest {
                 }
                 assertFalse(cursor.moveToNext())
             }
-            database.query("SELECT * FROM bookmarks").use { assertEquals(0, it.count) }
+            database.query("SELECT title, createdAt FROM bookmarks").use {
+                assertEquals(if (version >= 3) 1 else 0, it.count)
+                if (version >= 3) {
+                    assertTrue(it.moveToFirst())
+                    assertEquals("Before upgrade", it.getString(0))
+                    assertEquals(350L, it.getLong(1))
+                }
+            }
+            database.query("SELECT * FROM logins").use { assertEquals(0, it.count) }
+            database.query("SELECT * FROM login_exceptions").use { assertEquals(0, it.count) }
             database.execSQL("INSERT INTO bookmarks (url, title, createdAt) VALUES ('https://saved.example/', 'Saved', 400)")
-            database.query("SELECT title FROM bookmarks").use { cursor ->
+            database.query("SELECT title FROM bookmarks WHERE url = 'https://saved.example/'").use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals("Saved", cursor.getString(0))
             }

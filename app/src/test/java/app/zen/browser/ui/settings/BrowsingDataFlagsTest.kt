@@ -13,7 +13,7 @@ class BrowsingDataFlagsTest {
     @Test
     fun noEngineSelections_hasNoFlags() {
         assertEquals(0L, browsingDataFlags(emptySet()))
-        assertEquals(0L, browsingDataFlags(setOf(ClearTarget.OPEN_TABS, ClearTarget.HISTORY)))
+        assertEquals(0L, browsingDataFlags(setOf(ClearTarget.OPEN_TABS, ClearTarget.HISTORY, ClearTarget.PASSWORDS)))
     }
 
     @Test

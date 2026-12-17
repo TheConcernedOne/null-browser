@@ -21,6 +21,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
 import kotlin.coroutines.resume
@@ -33,6 +36,9 @@ data class ExtensionInstallPrompt(
     val canAllowPrivate: Boolean,
 )
 
+/** An ephemeral engine surface, never registered as a browser tab or attached to a history recorder. */
+data class ExtensionPopup(val extensionId: String, val title: String, val session: GeckoSession)
+
 /** Application-owned. Gecko owns the installed extensions and persists their settings in its profile.
  * All entry points and Gecko callbacks run on Main; the mutex serializes changes and list snapshots.
  */
@@ -40,7 +46,14 @@ class Extensions(private val preferences: PreferencesRepository) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val operations = Mutex()
     private lateinit var controller: WebExtensionController
+    private lateinit var runtime: GeckoRuntime
     private var installed = emptyList<WebExtension>()
+    private val sessionActions = mutableMapOf<GeckoSession, MutableMap<String, WebExtension.Action>>()
+    private val defaultActions = mutableMapOf<String, WebExtension.Action>()
+    private var activeSession: GeckoSession? = null
+    private var clickedSession: GeckoSession? = null
+    private var clickedExtensionId: String? = null
+    private var popupHost: Any? = null
     private val errors = mutableMapOf<String, String>()
     private var busyId: String? = null
     private var promptHost: Any? = null
@@ -60,10 +73,15 @@ class Extensions(private val preferences: PreferencesRepository) {
     val listError = _listError.asStateFlow()
     private val _pendingPrompt = MutableStateFlow<ExtensionInstallPrompt?>(null)
     val pendingPrompt = _pendingPrompt.asStateFlow()
+    private val _browserActions = MutableStateFlow<Map<String, ExtensionBrowserAction>>(emptyMap())
+    val browserActions = _browserActions.asStateFlow()
+    private val _popup = MutableStateFlow<ExtensionPopup?>(null)
+    val popup = _popup.asStateFlow()
 
     /** Called once, in the lazy runtime initializer, before the first session opens. */
     internal fun start(runtime: GeckoRuntime) {
         check(!::controller.isInitialized)
+        this.runtime = runtime
         controller = runtime.webExtensionController
         controller.promptDelegate = object : WebExtensionController.PromptDelegate {
             override fun onInstallPromptRequest(
@@ -124,6 +142,129 @@ class Extensions(private val preferences: PreferencesRepository) {
             }
             updateAfterStart()
         }
+    }
+
+    /** Register tab sessions even before extensions finish loading, so installs also bind existing tabs. */
+    internal fun attachSession(session: GeckoSession) {
+        sessionActions.getOrPut(session) { mutableMapOf() }
+        installed.forEach { session.webExtensionController.setActionDelegate(it, actionDelegate(session)) }
+    }
+
+    internal fun detachSession(session: GeckoSession) {
+        setSessionActive(session, false)
+        sessionActions.remove(session)
+        installed.forEach { session.webExtensionController.setActionDelegate(it, null) }
+    }
+
+    internal fun setSessionActive(session: GeckoSession, active: Boolean) {
+        // Rendering activity alone does not set the active tab exposed by the WebExtension tabs API.
+        if (active) {
+            if (activeSession !== session) {
+                activeSession?.let { controller.setTabActive(it, false) }
+                dismissPopup()
+                activeSession = session
+            }
+        } else if (activeSession === session) {
+            dismissPopup()
+            activeSession = null
+        }
+        controller.setTabActive(session, active)
+        publishActions()
+    }
+
+    fun setPopupHost(host: Any, resumed: Boolean) {
+        if (resumed) popupHost = host
+        else if (popupHost === host) {
+            popupHost = null
+            dismissPopup()
+        }
+    }
+
+    fun clickBrowserAction(id: String, session: GeckoSession) {
+        if (session !== activeSession || popupHost == null) return
+        val extension = installed.firstOrNull { it.id == id && canUseAction(it, session) } ?: return
+        val action = effectiveAction(extension.id, session)?.takeUnless { it.enabled == false } ?: return
+        controller.setTabActive(session, true)
+        clickedSession = session
+        clickedExtensionId = id
+        action.click()
+    }
+
+    /** Session identity prevents a stale sheet's disposal from closing a newer popup. */
+    fun dismissPopup(session: GeckoSession? = _popup.value?.session) {
+        if (session != null && _popup.value?.session !== session) return
+        clickedSession = null
+        clickedExtensionId = null
+        val current = _popup.value ?: return
+        _popup.value = null
+        current.session.setActive(false)
+        if (current.session.isOpen) current.session.close()
+    }
+
+    private fun actionDelegate(source: GeckoSession? = null) = object : WebExtension.ActionDelegate {
+        override fun onBrowserAction(extension: WebExtension, session: GeckoSession?, action: WebExtension.Action) {
+            if (session == null) defaultActions[extension.id] = action
+            else sessionActions[session]?.set(extension.id, action)
+            publishActions()
+        }
+
+        override fun onTogglePopup(extension: WebExtension, action: WebExtension.Action): GeckoResult<GeckoSession>? {
+            val opener = clickedSession?.takeIf { clickedExtensionId == extension.id } ?: return null
+            clickedSession = null
+            clickedExtensionId = null
+            if (_popup.value?.extensionId == extension.id) {
+                dismissPopup()
+                return null
+            }
+            return openPopup(extension, action, opener)
+        }
+
+        override fun onOpenPopup(extension: WebExtension, action: WebExtension.Action): GeckoResult<GeckoSession>? =
+            (source ?: activeSession)?.let { openPopup(extension, action, it) }
+    }
+
+    private fun canUseAction(extension: WebExtension, session: GeckoSession): Boolean =
+        extension.metaData?.enabled == true &&
+            (!session.settings.usePrivateMode || extension.metaData?.allowedInPrivateBrowsing == true)
+
+    private fun effectiveAction(id: String, session: GeckoSession): WebExtension.Action? {
+        val tabAction = sessionActions[session]?.get(id)
+        val default = defaultActions[id]
+        return if (tabAction != null && default != null) tabAction.withDefault(default) else tabAction ?: default
+    }
+
+    private fun publishActions() {
+        val session = activeSession
+        _browserActions.value = if (session == null) emptyMap() else installed.mapNotNull { extension ->
+            if (!canUseAction(extension, session)) return@mapNotNull null
+            val action = effectiveAction(extension.id, session) ?: return@mapNotNull null
+            extension.id to ExtensionBrowserAction(
+                action.title?.takeIf { it.isNotBlank() } ?: extension.metaData?.name ?: extension.id,
+                action.enabled != false, action.badgeText.orEmpty(),
+            )
+        }.toMap()
+    }
+
+    private fun openPopup(extension: WebExtension, action: WebExtension.Action, opener: GeckoSession): GeckoResult<GeckoSession>? {
+        val current = installed.firstOrNull { it.id == extension.id } ?: return null
+        if (popupHost == null || opener !== activeSession || !opener.isOpen || !canUseAction(current, opener)) return null
+        dismissPopup()
+        val session = GeckoSession(GeckoSessionSettings.Builder().usePrivateMode(opener.settings.usePrivateMode).build())
+        session.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onCloseRequest(session: GeckoSession) { dismissPopup(session) }
+            override fun onCrash(session: GeckoSession) { dismissPopup(session) }
+            override fun onKill(session: GeckoSession) { dismissPopup(session) }
+        }
+        session.webExtensionController.setTabDelegate(current, object : WebExtension.SessionTabDelegate {
+            override fun onCloseTab(extension: WebExtension?, session: GeckoSession): GeckoResult<AllowOrDeny> {
+                dismissPopup(session)
+                return GeckoResult.allow()
+            }
+        })
+        session.open(runtime)
+        _popup.value = ExtensionPopup(extension.id, action.title ?: current.metaData?.name ?: extension.id, session)
+        // Action.openPopup marks this as an extension popup and loads its URI after this result resolves.
+        return GeckoResult.fromValue(session)
     }
 
     fun setPromptHost(host: Any, resumed: Boolean) {
@@ -222,7 +363,24 @@ class Extensions(private val preferences: PreferencesRepository) {
     }
 
     private suspend fun readInstalled() {
+        val previous = installed
         installed = checkNotNull(controller.list().awaitResult())
+        val ids = installed.map { it.id }.toSet()
+        previous.filterNot { it.id in ids }.forEach { extension ->
+            extension.setActionDelegate(null)
+            sessionActions.keys.forEach { it.webExtensionController.setActionDelegate(extension, null) }
+        }
+        defaultActions.keys.retainAll(ids)
+        sessionActions.values.forEach { it.keys.retainAll(ids) }
+        installed.forEach { extension ->
+            sessionActions.keys.forEach { it.webExtensionController.setActionDelegate(extension, actionDelegate(it)) }
+            extension.setActionDelegate(actionDelegate())
+        }
+        _popup.value?.let { popup ->
+            val extension = installed.firstOrNull { it.id == popup.extensionId }
+            val opener = activeSession
+            if (extension == null || opener == null || !canUseAction(extension, opener)) dismissPopup()
+        }
         errors.keys.retainAll(installed.map { it.id }.toSet())
         _listError.value = null
         publish()
@@ -248,6 +406,7 @@ class Extensions(private val preferences: PreferencesRepository) {
                 isBusy = extension.id == busyId, error = errors[extension.id],
             )
         }
+        publishActions()
     }
 
     private suspend fun updateAfterStart() {

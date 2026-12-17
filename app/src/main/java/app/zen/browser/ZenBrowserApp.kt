@@ -38,6 +38,8 @@ class ZenBrowserApp : Application(), Configuration.Provider {
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
 
+    @Inject lateinit var loginStorage: app.zen.browser.gecko.LoginStorage
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
@@ -50,13 +52,14 @@ class ZenBrowserApp : Application(), Configuration.Provider {
         val config = runBlocking { EngineConfig.load(preferencesRepository) }
         val geckoConfig = GeckoPrefs.writeConfig(noBackupFilesDir)
         GeckoRuntime.create(this, config.runtimeSettings(geckoConfig)).also { runtime ->
+            runtime.setAutocompleteStorageDelegate(loginStorage)
             extensions.start(runtime)
             EngineSettings.observe(runtime, preferencesRepository, MainScope())
         }
     }
 
     override fun onCreate() {
-        // Before Hilt injection and before anything can open Room; Gecko's child processes skip it.
+        // Before Hilt injection and before anything can open Room or DataStore; Gecko's child processes skip it.
         if (isMainProcess()) DbBackup.restorePendingOnStart(this)
         super.onCreate()
         INSTANCE = this
@@ -66,12 +69,14 @@ class ZenBrowserApp : Application(), Configuration.Provider {
             override fun onActivityStarted(activity: Activity) {
                 started++
                 isInBackground = false
+                mediaPlayback.setAppInBackground(false)
             }
 
             override fun onActivityStopped(activity: Activity) {
                 started--
                 if (started == 0 && !activity.isChangingConfigurations) {
                     isInBackground = true
+                    mediaPlayback.setAppInBackground(true)
                     _backgroundEvents.value++
                 }
             }
@@ -107,4 +112,6 @@ class ZenBrowserApp : Application(), Configuration.Provider {
     }
 
     val extensions by lazy { Extensions(preferencesRepository) }
+
+    val mediaPlayback by lazy { app.zen.browser.service.MediaPlaybackController(this, preferencesRepository) }
 }

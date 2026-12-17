@@ -200,6 +200,24 @@ class MainViewModel @Inject constructor(
     /** The engine session on screen; null for a new-tab page that hasn't loaded anything. */
     val currentSession: StateFlow<ZenGeckoSession?> = _currentSession.asStateFlow()
 
+    val mediaPlayback = getApplication<ZenBrowserApp>().mediaPlayback
+    private var browserVisible = true
+
+    fun setBrowserVisible(visible: Boolean) {
+        browserVisible = visible
+        sessions.values.toList().forEach { it.setBrowserVisible(visible) }
+    }
+
+    fun setPictureInPicture(enabled: Boolean) { _currentSession.value?.setPictureInPicture(enabled) }
+
+    /** Notification taps respect the existing private-tab lock; locked tabs require the passcode. */
+    fun openMediaTab(tabId: String) {
+        viewModelScope.launch {
+            startup.join()
+            selectTab(tabId)
+        }
+    }
+
     private val runtime = MutableStateFlow<Map<String, TabRuntime>>(emptyMap())
     val currentRuntime: StateFlow<TabRuntime> = combine(runtime, _currentTabId) { map, id ->
         id?.let { map[it] } ?: TabRuntime()
@@ -296,6 +314,7 @@ class MainViewModel @Inject constructor(
 
     val searchEngine: StateFlow<String> = prefState(PrefKeys.SEARCH_ENGINE, "duckduckgo")
     val searchCustomTemplate: StateFlow<String> = prefState(PrefKeys.SEARCH_CUSTOM_TEMPLATE, "")
+    val androidAutofill: StateFlow<Boolean> = prefState(PrefKeys.ANDROID_AUTOFILL, false)
     val hideToolbarWhileScrolling: StateFlow<Boolean> = prefState(PrefKeys.HIDE_TOOLBAR_WHILE_SCROLLING, true)
     val toolbarPosition: StateFlow<ToolbarPosition> = prefs.observe(PrefKeys.TOOLBAR_POSITION, ToolbarPosition.BOTTOM.pref)
         .asFlow().map { ToolbarPosition.fromPref(it) }
@@ -369,7 +388,7 @@ class MainViewModel @Inject constructor(
             prefs.observe(PrefKeys.CLOSE_INACTIVE_TABS, CloseInactiveTabs.NEVER.pref).asFlow()
                 .distinctUntilChanged().collect { value ->
                     val list = tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID).first()
-                    val ids = inactiveTabIds(list, _currentTabId.value, CloseInactiveTabs.fromPref(value), System.currentTimeMillis())
+                    val ids = inactiveTabIds(list, _currentTabId.value, CloseInactiveTabs.fromPref(value), System.currentTimeMillis()) - playingSessionIds()
                     closeTabsInternal(ids, normalTabs = list, inactive = true)?.join()
                 }
         }
@@ -834,6 +853,7 @@ class MainViewModel @Inject constructor(
             historyRecorder = historyRecorder.takeUnless { tab.isIncognito },
             sitePermissions = sitePermissions.getOrPut(tab.id) { SitePermissionState() },
         )
+        session.setBrowserVisible(browserVisible)
         if (tab.isIncognito) {
             // The new private session is open before the temporary cookie keeper closes.
             privateCookieKeeper?.destroy()
@@ -1000,12 +1020,14 @@ class MainViewModel @Inject constructor(
         runtime.update { map -> map + (tabId to change(map[tabId] ?: TabRuntime())) }
     }
 
-    /** Suspends the least recently used hidden sessions beyond the memory budget. */
+    private fun playingSessionIds(): Set<String> = sessions.entries.filter { it.value.isPlayingMedia }.mapTo(HashSet()) { it.key }
+
+    /** Suspends the least recently used hidden sessions beyond the memory budget, excluding playback. */
     private fun trimSessions() {
         val current = _currentTabId.value
         val excess = sessions.size - maxLiveSessions
         if (excess <= 0) return
-        suspendableSessionIds(sessions.keys.toList(), current, _privateTabs.value.mapTo(HashSet()) { it.id })
+        suspendableSessionIds(sessions.keys.toList(), current, _privateTabs.value.mapTo(HashSet()) { it.id }, playingSessionIds())
             .filterNot { it in pendingPagePrompts }
             .take(excess).forEach { id ->
                 val session = sessions.remove(id) ?: return@forEach
@@ -1015,10 +1037,10 @@ class MainViewModel @Inject constructor(
             }
     }
 
-    /** Keep the visible session and one private session (if any) so private cookies survive memory pressure. */
+    /** Keep playback, the visible session, and a private cookie keeper through memory pressure. */
     fun onTrimMemory() {
         val current = _currentTabId.value
-        suspendableSessionIds(sessions.keys.toList(), current, _privateTabs.value.mapTo(HashSet()) { it.id })
+        suspendableSessionIds(sessions.keys.toList(), current, _privateTabs.value.mapTo(HashSet()) { it.id }, playingSessionIds())
             .filterNot { it in pendingPagePrompts }.forEach { id ->
                 sessions.remove(id)?.let { session ->
                     session.saveState()?.let { savedStates[id] = it }

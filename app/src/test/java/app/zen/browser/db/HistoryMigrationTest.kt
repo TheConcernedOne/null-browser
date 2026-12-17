@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
  *
  * Room's MigrationTestHelper cannot open databases on Windows under Robolectric (its driver compares the bare name
  * with a `C:\...` path), so the v1 database is built here from Room's exported 1.json and then opened with Room, which
- * runs [ZenDatabase.MIGRATION_1_2] and validates the result against the v2 schema.
+ * runs all registered migrations and validates the result against the current schema.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
@@ -64,12 +64,12 @@ class HistoryMigrationTest {
 
         // No destructive fallback here: a missing or wrong migration makes Room throw instead of wiping the data.
         val room = Room.databaseBuilder(context, ZenDatabase::class.java, DATABASE_NAME)
-            .addMigrations(ZenDatabase.MIGRATION_1_2, ZenDatabase.MIGRATION_2_3)
+            .addMigrations(ZenDatabase.MIGRATION_1_2, ZenDatabase.MIGRATION_2_3, ZenDatabase.MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
         try {
             val database = room.openHelper.writableDatabase
-            assertEquals(3, database.version)
+            assertEquals(4, database.version)
             database.query("SELECT id, parentId, title, url, isPinned, scrollX, zoomLevel FROM tabs").use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals("saved-tab", cursor.getString(0))

@@ -34,6 +34,16 @@ internal fun canStartPull(atTop: Boolean, browserHandled: Boolean, canScrollUp: 
 
 /** Sends DOWN through the detailed API once, never dispatching that event to Gecko twice. */
 class ZenGeckoView(context: Context) : GeckoView(context) {
+    init {
+        setSystemAutofill(false)
+    }
+
+    /** Zen's own login manager fills through Gecko either way; this only exposes fields to Android autofill. */
+    fun setSystemAutofill(enabled: Boolean) {
+        setAutofillEnabled(enabled)
+        importantForAutofill = if (enabled) IMPORTANT_FOR_AUTOFILL_YES else IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+    }
+
     var onPull: (Float) -> Unit = {}
     var onRefresh: () -> Unit = {}
     var pageAtTop = true

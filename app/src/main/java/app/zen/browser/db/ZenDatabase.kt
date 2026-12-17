@@ -40,8 +40,10 @@ import kotlinx.serialization.json.Json
         Extension::class,
         HistoryEntry::class,
         Bookmark::class,
+        app.zen.browser.model.SavedLogin::class,
+        app.zen.browser.model.LoginException::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -56,6 +58,7 @@ abstract class ZenDatabase : RoomDatabase() {
     abstract fun extensionDao(): ExtensionDao
     abstract fun historyDao(): HistoryDao
     abstract fun bookmarkDao(): BookmarkDao
+    abstract fun loginDao(): LoginDao
 
     companion object {
         @Volatile private var INSTANCE: ZenDatabase? = null
@@ -67,11 +70,23 @@ abstract class ZenDatabase : RoomDatabase() {
                     ZenDatabase::class.java,
                     "zen_browser.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
-                    .fallbackToDestructiveMigration()
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                 INSTANCE = instance
                 instance
+            }
+        }
+
+        internal val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `logins` (`guid` TEXT NOT NULL, `origin` TEXT NOT NULL, " +
+                        "`formActionOrigin` TEXT, `httpRealm` TEXT, `username` TEXT NOT NULL, " +
+                        "`encryptedPassword` TEXT NOT NULL, `timesUsed` INTEGER NOT NULL, `timeCreated` INTEGER NOT NULL, " +
+                        "`timeLastUsed` INTEGER NOT NULL, `timePasswordChanged` INTEGER NOT NULL, PRIMARY KEY(`guid`))"
+                )
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_logins_origin` ON `logins` (`origin`)")
+                database.execSQL("CREATE TABLE IF NOT EXISTS `login_exceptions` (`origin` TEXT NOT NULL, PRIMARY KEY(`origin`))")
             }
         }
 

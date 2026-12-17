@@ -5,6 +5,7 @@
 package app.zen.browser.backup
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -48,6 +49,34 @@ class DbBackupTest {
     }
 
     @Test
+    fun export_copiesPreferencesAlongsideDatabase() {
+        val db = dir("databases")
+        val files = dir("files")
+        val out = dir("backup")
+        db.write(DbBackup.DB_NAME, "main")
+        val settings = byteArrayOf(0, 10, 127, -1, -128)
+        File(files, DbBackup.PREFERENCES_PATH).apply { parentFile!!.mkdirs(); writeBytes(settings) }
+
+        val written = DbBackup.export(db, out, filesDir = files)
+
+        assertEquals(listOf(DbBackup.DB_NAME, DbBackup.PREFERENCES_NAME), written.map { it.name })
+        assertArrayEquals(settings, File(out, DbBackup.PREFERENCES_NAME).readBytes())
+    }
+
+    @Test
+    fun export_withoutPreferences_skipsAndRemovesStaleCopy() {
+        val db = dir("databases")
+        val out = dir("backup")
+        db.write(DbBackup.DB_NAME, "main")
+        out.write(DbBackup.PREFERENCES_NAME, "stale settings")
+
+        val written = DbBackup.export(db, out, filesDir = dir("files"))
+
+        assertEquals(listOf(DbBackup.DB_NAME), written.map { it.name })
+        assertFalse(File(out, DbBackup.PREFERENCES_NAME).exists())
+    }
+
+    @Test
     fun restore_withoutPendingFile_doesNothing() {
         val db = dir("databases")
         db.write("zen_browser.db", "current")
@@ -84,5 +113,67 @@ class DbBackupTest {
 
         assertTrue(DbBackup.restorePending(db, restore))
         assertEquals("restored", File(db, "zen_browser.db").readText())
+    }
+
+    @Test
+    fun restore_preferencesOnly_createsDataStoreDirectoryAndPreservesDatabase() {
+        val db = dir("databases")
+        val files = File(tmp.root, "fresh/files")
+        val restore = dir("restore")
+        db.write(DbBackup.DB_NAME, "current")
+        db.write("${DbBackup.DB_NAME}-wal", "wal")
+        val settings = byteArrayOf(0, 10, -1, -128)
+        File(restore, DbBackup.PREFERENCES_NAME).writeBytes(settings)
+
+        assertTrue(DbBackup.restorePending(db, restore, filesDir = files))
+
+        assertArrayEquals(settings, File(files, DbBackup.PREFERENCES_PATH).readBytes())
+        assertFalse(File(restore, DbBackup.PREFERENCES_NAME).exists())
+        assertFalse(File(files, "${DbBackup.PREFERENCES_PATH}.restore-tmp").exists())
+        assertEquals("current", File(db, DbBackup.DB_NAME).readText())
+        assertEquals("wal", File(db, "${DbBackup.DB_NAME}-wal").readText())
+        assertFalse(DbBackup.restorePending(db, restore, filesDir = files))
+    }
+
+    @Test
+    fun restore_replacesPreferencesAndDatabaseAndConsumesBoth() {
+        val db = dir("databases")
+        val files = dir("files")
+        val restore = dir("restore")
+        File(files, DbBackup.PREFERENCES_PATH).apply { parentFile!!.mkdirs(); writeText("old settings") }
+        restore.write(DbBackup.DB_NAME, "restored db")
+        restore.write(DbBackup.PREFERENCES_NAME, "restored settings")
+
+        assertTrue(DbBackup.restorePending(db, restore, filesDir = files))
+
+        assertEquals("restored db", File(db, DbBackup.DB_NAME).readText())
+        assertEquals("restored settings", File(files, DbBackup.PREFERENCES_PATH).readText())
+        assertFalse(File(restore, DbBackup.DB_NAME).exists())
+        assertFalse(File(restore, DbBackup.PREFERENCES_NAME).exists())
+        assertFalse(DbBackup.restorePending(db, restore, filesDir = files))
+    }
+
+    @Test
+    fun restore_databaseOnly_preservesExistingPreferences() {
+        val db = dir("databases")
+        val files = dir("files")
+        val restore = dir("restore")
+        File(files, DbBackup.PREFERENCES_PATH).apply { parentFile!!.mkdirs(); writeText("current settings") }
+        restore.write(DbBackup.DB_NAME, "restored db")
+
+        assertTrue(DbBackup.restorePending(db, restore, filesDir = files))
+
+        assertEquals("current settings", File(files, DbBackup.PREFERENCES_PATH).readText())
+        assertEquals("restored db", File(db, DbBackup.DB_NAME).readText())
+    }
+
+    @Test
+    fun restore_withoutEitherPendingFile_leavesPreferencesAlone() {
+        val files = dir("files")
+        File(files, DbBackup.PREFERENCES_PATH).apply { parentFile!!.mkdirs(); writeText("current settings") }
+
+        assertFalse(DbBackup.restorePending(dir("databases"), dir("restore"), filesDir = files))
+
+        assertEquals("current settings", File(files, DbBackup.PREFERENCES_PATH).readText())
     }
 }

@@ -31,6 +31,14 @@ class GeckoPrefsTest {
     }
 
     @Test
+    fun loginCandidatesAreFilteredByExactOriginWithoutDisablingCapture() {
+        val text = File(GeckoPrefs.writeConfig(tmp.root)).readText()
+        assertTrue(text.contains("  signon.rememberSignons: true\n"))
+        assertTrue(text.contains("  signon.schemeUpgrades: false\n"))
+        assertTrue(text.contains("  signon.includeOtherSubdomainsInLookup: false\n"))
+    }
+
+    @Test
     fun overwritesAnOlderConfig() {
         File(tmp.root, "geckoview-config.yaml").writeText("prefs:\n  something.else: true\n")
         val path = GeckoPrefs.writeConfig(tmp.root)

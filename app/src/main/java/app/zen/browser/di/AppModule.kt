@@ -36,6 +36,10 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideLoginDao(database: ZenDatabase): app.zen.browser.db.LoginDao = database.loginDao()
+
+    @Provides
+    @Singleton
     fun provideWorkManagerConfig(hiltWorkerFactory: HiltWorkerFactory): Configuration {
         return Configuration.Builder()
             .setWorkerFactory(hiltWorkerFactory)
