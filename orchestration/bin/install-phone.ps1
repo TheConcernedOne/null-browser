@@ -10,7 +10,7 @@
 .EXAMPLE
   .\orchestration\bin\install-phone.ps1                       # debug APK of this checkout
   .\orchestration\bin\install-phone.ps1 -Apk app\build\outputs\apk\geckoview\release\app-geckoview-release.apk
-  .\orchestration\bin\install-phone.ps1 -Serial 192.168.100.28:45279
+  .\orchestration\bin\install-phone.ps1 -Serial <ip>:<port>
 #>
 [CmdletBinding()]
 param(
