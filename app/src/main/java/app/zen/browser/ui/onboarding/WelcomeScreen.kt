@@ -4,6 +4,9 @@
 
 package app.zen.browser.ui.onboarding
 
+import android.content.Context
+import android.content.Intent
+import android.provider.DocumentsContract
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -48,7 +51,7 @@ fun WelcomeScreen(viewModel: OnboardingViewModel) {
     val onboarding = ui.onboarding ?: return
     if (onboarding == OnboardingState.NONE) return
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val picker = rememberLauncherForActivityResult(ZenMarkerOpenDocument()) { uri ->
         uri?.let(viewModel::picked)
     }
     BackHandler { viewModel.finish() }
@@ -107,4 +110,14 @@ fun WelcomeScreen(viewModel: OnboardingViewModel) {
             }
         }
     }
+}
+
+private class ZenMarkerOpenDocument : ActivityResultContracts.OpenDocument() {
+    override fun createIntent(context: Context, input: Array<String>): Intent =
+        super.createIntent(context, input).apply {
+            putExtra(
+                DocumentsContract.EXTRA_INITIAL_URI,
+                DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents/Zen"),
+            )
+        }
 }
