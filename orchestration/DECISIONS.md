@@ -104,3 +104,8 @@
 ## 2026-12-17: Welcome back detection after a reinstall
 - Android 11+ orphans a reinstalled app's earlier shared-storage files, so a local file alone can't be found automatically without "All files access".
 - User chose "Backup + file picker": marker in `filesDir/zen_identity.json` (key/value backup, restored on reinstall when Android backup is on) plus a local copy in `Documents/Zen/zen-identity.json`; the Welcome screen's "I've used Zen before" opens the system picker for that file. No storage permission added. Brief 018.
+
+## 2026-12-17: Fission (site isolation) off for search speed
+- User: "let's do fission off", after seeing the numbers (BUG-023). `GeckoPrefs.CONFIG_YAML` adds `fission.autostart: false`.
+- Effect on the Xiaomi (debug, compiled, new-tab search): Fission on 0.94-1.06 s with two content-process starts; off 0.60-0.99 s with at most one, 0.3 s when a content process is already alive. Fewer processes also means less memory on the 3.6 GB phone.
+- Trade-off accepted: pages from different sites can share a content process, so a compromised content process can reach other sites' data in it. Revert by removing the line (GeckoPrefsTest `writesConfigThatTurnsOffFission` pins it).

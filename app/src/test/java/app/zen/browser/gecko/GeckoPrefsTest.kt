@@ -25,6 +25,12 @@ class GeckoPrefsTest {
     }
 
     @Test
+    fun writesConfigThatTurnsOffFission() {
+        val text = File(GeckoPrefs.writeConfig(tmp.root)).readText()
+        assertTrue(text.contains("  fission.autostart: false\n"))
+    }
+
+    @Test
     fun overwritesAnOlderConfig() {
         File(tmp.root, "geckoview-config.yaml").writeText("prefs:\n  something.else: true\n")
         val path = GeckoPrefs.writeConfig(tmp.root)
