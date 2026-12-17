@@ -39,6 +39,8 @@ class OnboardingViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(OnboardingUiState())
     val uiState = _uiState.asStateFlow()
     private var pickedUri: Uri? = null
+    /** Set by [replay]: the existing marker, so finishing a replay keeps the original first-use date. */
+    private var replayMarker: ZenMarker? = null
 
     init {
         viewModelScope.launch {
@@ -69,6 +71,17 @@ class OnboardingViewModel @Inject constructor(
         uiState.first { it.onboarding != null }
     }
 
+    /** Settings > General > "Show welcome screen again": shows the first-run Welcome screen once more. */
+    fun replay() {
+        val current = _uiState.value
+        if (current.onboarding != OnboardingState.NONE || current.busy) return
+        viewModelScope.launch {
+            replayMarker = markerStore.readInternal()
+            pickedUri = null
+            _uiState.value = OnboardingUiState(OnboardingState.WELCOME)
+        }
+    }
+
     fun picked(uri: Uri) {
         val current = _uiState.value
         if (current.onboarding != OnboardingState.WELCOME || current.busy) return
@@ -94,9 +107,10 @@ class OnboardingViewModel @Inject constructor(
         _uiState.value = current.copy(busy = true, error = null)
         viewModelScope.launch {
             try {
-                val marker = updatedMarker((onboarding as? OnboardingState.WELCOME_BACK)?.marker)
+                val marker = updatedMarker((onboarding as? OnboardingState.WELCOME_BACK)?.marker ?: replayMarker)
                 check(markerStore.write(marker, pickedUri)) { "Internal Zen marker was not saved" }
                 prefs.update(PrefKeys.ONBOARDING_DONE, true)
+                replayMarker = null
                 _uiState.value = OnboardingUiState(OnboardingState.NONE)
             } catch (error: CancellationException) {
                 throw error
