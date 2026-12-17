@@ -66,12 +66,14 @@ class ZenBrowserApp : Application(), Configuration.Provider {
             override fun onActivityStarted(activity: Activity) {
                 started++
                 isInBackground = false
+                mediaPlayback.setAppInBackground(false)
             }
 
             override fun onActivityStopped(activity: Activity) {
                 started--
                 if (started == 0 && !activity.isChangingConfigurations) {
                     isInBackground = true
+                    mediaPlayback.setAppInBackground(true)
                     _backgroundEvents.value++
                 }
             }
@@ -107,4 +109,6 @@ class ZenBrowserApp : Application(), Configuration.Provider {
     }
 
     val extensions by lazy { Extensions(preferencesRepository) }
+
+    val mediaPlayback by lazy { app.zen.browser.service.MediaPlaybackController(this, preferencesRepository) }
 }

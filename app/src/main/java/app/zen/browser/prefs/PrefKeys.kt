@@ -15,6 +15,7 @@ object PrefKeys {
     const val SEARCH_ENGINE = "zen.general.search_engine"
     const val SEARCH_CUSTOM_TEMPLATE = "zen.general.search_custom_template"
     const val OPEN_LINKS_IN_APPS = "zen.general.open_links_in_apps"
+    const val PLAY_MEDIA_IN_BACKGROUND = "zen.general.play_media_in_background"
 
     // Appearance
     /** "dark" (default) | "system" | "light". Shown as Settings > Miscellaneous > Light colours. */

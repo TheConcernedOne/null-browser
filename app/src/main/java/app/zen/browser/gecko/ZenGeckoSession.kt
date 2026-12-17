@@ -17,6 +17,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import app.zen.browser.ZenBrowserApp
+import app.zen.browser.service.MediaCommand
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoResult
@@ -49,7 +50,7 @@ data class SiteSecurity(
 
 /**
  * One tab's Gecko engine session plus the delegates the UI needs. The UI attaches it to a single shared
- * [GeckoView] with [attachView]; only the visible session is marked active ([setVisible]).
+ * [GeckoView] with [attachView]; visible and background-playing sessions stay active ([setVisible]).
  */
 class ZenGeckoSession(
     context: Context,
@@ -120,6 +121,12 @@ class ZenGeckoSession(
     /** Android killed the content process while this tab was hidden; it is restored when shown. */
     private var killedInBackground = false
 
+    private var browserVisible = true
+    private var pictureInPicture = false
+    private val mediaController = (appContext as ZenBrowserApp).mediaPlayback
+    private val media = GeckoMediaSession(tabId, isIncognito, mediaController, ::refreshMediaActivity)
+    val isPlayingMedia: Boolean get() = media.mediaState.playing
+
     /**
      * Set while a page is being restored or first loaded, until it reports its real location. A new or reopened
      * session passes through about:blank first; reporting that would blank the address bar and save about:blank
@@ -131,6 +138,7 @@ class ZenGeckoSession(
     private var reportedLocation = false
 
     init {
+        session.setMediaSessionDelegate(media)
         session.scrollDelegate = object : GeckoSession.ScrollDelegate {
             override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
                 pageScrollY = scrollY
@@ -220,6 +228,7 @@ class ZenGeckoSession(
                 contentUrl = url
                 val shown = if (isErrorPage) failedUrl ?: url else url
                 currentUrl = shown
+                media.locationChanged(shown)
                 shown?.let { navigationListener?.onLocationChange(it) }
             }
 
@@ -284,6 +293,7 @@ class ZenGeckoSession(
             }
 
             override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
+                media.elementFullscreen(fullScreen)
                 contentListener?.onFullscreenChange(fullScreen)
             }
 
@@ -315,6 +325,7 @@ class ZenGeckoSession(
                 // background. That is not a fault of the page: restore it quietly, now if it is on screen,
                 // otherwise the next time it is shown. Only real crashes show the "stopped working" page.
                 Log.w(tag, "onKill (content process killed), visible=$visible")
+                media.reset()
                 dismissPrompts()
                 if (visible) recover() else killedInBackground = true
             }
@@ -455,20 +466,55 @@ class ZenGeckoSession(
     fun getUrl(): String? = currentUrl
 
     /**
-     * Only the tab on screen should render and get CPU priority; hidden tabs are throttled by Gecko.
+     * Media tabs retain activity/priority without retaining input focus or a background compositor.
      */
     fun setVisible(visible: Boolean) {
         this.visible = visible
-        if (!visible) releaseSelectionDelegate()
+        if (!visible) {
+            pictureInPicture = false
+            releaseSelectionDelegate()
+        }
         if (visible && killedInBackground) recover()
-        session.setActive(visible)
         extensions.setSessionActive(session, visible)
-        session.setPriorityHint(if (visible) GeckoSession.PRIORITY_HIGH else GeckoSession.PRIORITY_DEFAULT)
+        refreshMediaActivity()
+    }
+
+    /** Focus follows the browser; media retention also covers GeckoView's automatic surface teardown. */
+    fun setBrowserVisible(visible: Boolean) {
+        browserVisible = visible
+        val view = attachedView?.get()
+        if (!visible && !pictureInPicture) {
+            releaseSelectionDelegate()
+        } else if (this.visible && view?.isAttachedToWindow == true && view.session !== session) {
+            attachView(view)
+        }
+        refreshMediaActivity()
+    }
+
+    fun setPictureInPicture(enabled: Boolean) {
+        pictureInPicture = enabled
+        setBrowserVisible(browserVisible)
+    }
+
+    private fun refreshMediaActivity() {
+        if (destroyed || !session.isOpen) return
+        val shown = visible && (browserVisible || pictureInPicture)
+        val keepPlaying = isPlayingMedia && (mediaController.backgroundPlaybackEnabled || pictureInPicture)
+        // GeckoView's Display uses maybeSetActive(false) when its surface disappears or is released.
+        // In GV 162 this public flag defers that deactivation, including across tab/view swaps.
+        session.sessionPictureInPicture.setKeepActive(keepPlaying || pictureInPicture)
+        if (!shown && isPlayingMedia && !keepPlaying) media.command(MediaCommand.PAUSE)
+        session.setFocused(shown)
+        session.setActive(shown || keepPlaying)
+        session.setPriorityHint(if (shown || keepPlaying) GeckoSession.PRIORITY_HIGH else GeckoSession.PRIORITY_DEFAULT)
     }
 
     /** Shows this session in [view]. GeckoView releases whichever session it showed before. */
     fun attachView(view: GeckoView) {
+        if (destroyed) return
         attachedView?.get()?.takeIf { it !== view }?.let(::detachView)
+        attachedView = WeakReference(view)
+        if (!session.isOpen || !visible || !browserVisible && !pictureInPicture) return
         if (view.session !== session) view.setSession(session)
         // The wrapper is owned by the ViewModel and has an application Context. Resolve the current
         // Activity from the attached view so rotation cannot leave the selection bar on an old Activity.
@@ -481,7 +527,7 @@ class ZenGeckoSession(
                 selectionLifecycle?.addObserver(selectionLifecycleObserver)
             }
         }
-        attachedView = WeakReference(view)
+        refreshMediaActivity()
     }
 
     fun detachView(view: GeckoView) {
@@ -492,6 +538,7 @@ class ZenGeckoSession(
         if (attachedView?.get() === view) {
             attachedView = null
         }
+        refreshMediaActivity()
     }
 
     private fun releaseSelectionDelegate() {
@@ -521,6 +568,7 @@ class ZenGeckoSession(
     }
 
     private fun markCrashed() {
+        media.reset()
         dismissPrompts()
         crashed = true
         navigationListener?.onPageStop(false)
@@ -571,6 +619,9 @@ class ZenGeckoSession(
         releaseSelectionDelegate()
         selectionSearchListener = null
         destroyed = true
+        session.sessionPictureInPicture.setKeepActive(false)
+        media.close()
+        session.setMediaSessionDelegate(null)
         dismissPrompts()
         attachedView?.get()?.let(::detachView)
         extensions.detachSession(session)

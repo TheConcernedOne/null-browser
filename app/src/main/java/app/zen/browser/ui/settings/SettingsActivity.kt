@@ -275,6 +275,7 @@ fun SettingsScreen(
 @Composable
 private fun GeneralSettings(viewModel: SettingsViewModel) {
     val context = LocalContext.current
+    val backgroundMedia by viewModel.playMediaInBackground.collectAsStateWithLifecycle()
     val enginePref by viewModel.searchEngine.collectAsStateWithLifecycle()
     val template by viewModel.searchCustomTemplate.collectAsStateWithLifecycle()
     val appLinks by viewModel.openLinksInApps.collectAsStateWithLifecycle()
@@ -285,6 +286,12 @@ private fun GeneralSettings(viewModel: SettingsViewModel) {
     NavRow(null, "Default browser app", "Choose Zen in Android's default apps settings") {
         runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
     }
+    SwitchRow(
+        title = "Play media in background",
+        summary = "Keep audio playing when you switch tabs or leave Zen.",
+        checked = backgroundMedia,
+        onChange = { viewModel.set(PrefKeys.PLAY_MEDIA_IN_BACKGROUND, it) },
+    )
     Divider()
     GroupLabel("Open links in apps")
     RadioGroup(

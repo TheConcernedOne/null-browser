@@ -59,6 +59,7 @@ class SettingsViewModel @Inject constructor(
         prefs.observe(key, default).asFlow().stateIn(viewModelScope, SharingStarted.Eagerly, default)
 
     // General
+    val playMediaInBackground = state(PrefKeys.PLAY_MEDIA_IN_BACKGROUND, true)
     val searchEngine = state(PrefKeys.SEARCH_ENGINE, SearchEngine.DUCKDUCKGO.prefValue)
     val searchCustomTemplate = state(PrefKeys.SEARCH_CUSTOM_TEMPLATE, "")
     val openLinksInApps = state(PrefKeys.OPEN_LINKS_IN_APPS, OpenLinksInApps.ASK.pref)

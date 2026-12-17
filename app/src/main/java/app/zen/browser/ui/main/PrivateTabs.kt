@@ -33,10 +33,11 @@ internal fun tabAfterClosing(
 }
 
 /** Keep one private session alive while private tabs are open, so trimming doesn't discard their cookies. */
-internal fun suspendableSessionIds(sessionIds: List<String>, currentId: String?, privateIds: Set<String>): List<String> {
+internal fun suspendableSessionIds(sessionIds: List<String>, currentId: String?, privateIds: Set<String>,
+    playingIds: Set<String> = emptySet()): List<String> {
     val privateKeeper = currentId?.takeIf { it in privateIds && it in sessionIds }
         ?: sessionIds.lastOrNull { it in privateIds }
-    return sessionIds.filter { it != currentId && it != privateKeeper }
+    return sessionIds.filter { it != currentId && it != privateKeeper && it !in playingIds }
 }
 
 /** Closing the last loaded private page must retain cookies if blank/suspended private tabs remain. */

@@ -19,12 +19,20 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedVisibility
 import android.Manifest
 import android.app.Activity
+import android.app.PictureInPictureParams
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.util.Rational
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import app.zen.browser.service.DownloadResult
 import app.zen.browser.service.Downloads
+import app.zen.browser.service.MediaCommand
+import app.zen.browser.service.MediaPlaybackService
+import app.zen.browser.service.MediaPlaybackState
+import app.zen.browser.service.pipAspectRatio
 import app.zen.browser.gecko.blockedPermissionMessage
 import app.zen.browser.service.formatFileSize
 import android.content.ActivityNotFoundException
@@ -111,9 +119,22 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
     private val onboardingViewModel: OnboardingViewModel by viewModels()
+    private var pictureInPicture by mutableStateOf(false)
+    private var pipTabId: String? = null
+    private var pipCandidate: MediaPlaybackState? = null
+    private var pipAllowed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pipAllowed = packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        lifecycleScope.launch {
+            combine(viewModel.mediaPlayback.states, viewModel.currentTabId, viewModel.fullscreen) { states, tabId, fullscreen ->
+                states[tabId]?.let { it.copy(fullscreen = it.fullscreen || fullscreen) }
+            }.collect { state ->
+                pipCandidate = state
+                updatePipParams(state)
+            }
+        }
         lifecycleScope.launch {
             combine(viewModel.privateLockEnabled, viewModel.privateUnlocked) { enabled, unlocked -> enabled && unlocked }
                 .collect { secure ->
@@ -123,12 +144,12 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             ZenTheme {
-                ExtensionPromptUi((application as ZenBrowserApp).extensions)
+                if (!pictureInPicture) ExtensionPromptUi((application as ZenBrowserApp).extensions)
                 val markAnchor = remember { ZenMarkAnchor() }
                 CompositionLocalProvider(LocalZenMarkAnchor provides markAnchor) {
                     Box(Modifier.fillMaxSize()) {
-                        BrowserScreen(viewModel)
-                        WelcomeScreen(onboardingViewModel)
+                        BrowserScreen(viewModel, pictureInPicture)
+                        if (!pictureInPicture) WelcomeScreen(onboardingViewModel)
                     }
                 }
             }
@@ -143,6 +164,72 @@ class MainActivity : ComponentActivity() {
         openFromIntent(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        viewModel.setBrowserVisible(true)
+    }
+
+    override fun onStop() {
+        // onPause also happens while PiP is visible; only onStop means the page has left the screen.
+        if (pictureInPicture && !isChangingConfigurations) {
+            pipTabId?.let { viewModel.mediaPlayback.command(it, MediaCommand.PAUSE) }
+            viewModel.setPictureInPicture(false)
+        }
+        viewModel.setBrowserVisible(false)
+        super.onStop()
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT < 31 && pipEligible(pipCandidate)) {
+            try {
+                enterPictureInPictureMode(pipParams(pipCandidate))
+            } catch (error: IllegalStateException) {
+                Log.w("ZenMedia", "Picture-in-picture is unavailable", error)
+            } catch (error: IllegalArgumentException) {
+                Log.w("ZenMedia", "Picture-in-picture was rejected", error)
+            }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        pictureInPicture = isInPictureInPictureMode
+        if (isInPictureInPictureMode) pipTabId = viewModel.currentTabId.value
+        viewModel.setPictureInPicture(isInPictureInPictureMode)
+        if (!isInPictureInPictureMode) {
+            viewModel.exitFullscreen()
+            pipTabId = null
+        }
+    }
+
+    private fun pipEligible(state: MediaPlaybackState?): Boolean =
+        pipAllowed && state?.playing == true && state.fullscreen && !isFinishing &&
+            !(viewModel.privateHidden.value && state.private)
+
+    private fun pipParams(state: MediaPlaybackState?): PictureInPictureParams {
+        val ratio = pipAspectRatio(state?.videoWidth ?: 0, state?.videoHeight ?: 0)
+        return PictureInPictureParams.Builder().setAspectRatio(Rational(ratio.width, ratio.height))
+            .setActions(state?.let { listOf(MediaPlaybackService.pipAction(this, it)) } ?: emptyList())
+            .apply {
+                if (Build.VERSION.SDK_INT >= 31) {
+                    setAutoEnterEnabled(pipEligible(state))
+                    setSeamlessResizeEnabled(true)
+                }
+            }.build()
+    }
+
+    private fun updatePipParams(state: MediaPlaybackState?) {
+        if (!pipAllowed) return
+        try {
+            setPictureInPictureParams(pipParams(state))
+        } catch (error: IllegalStateException) {
+            Log.w("ZenMedia", "Picture-in-picture parameters unavailable", error)
+        } catch (error: IllegalArgumentException) {
+            Log.w("ZenMedia", "Picture-in-picture parameters rejected", error)
+        }
+    }
+
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
@@ -153,6 +240,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openFromIntent(intent: Intent?) {
+        if (intent?.action == MediaPlaybackService.ACTION_OPEN_TAB) {
+            intent.getStringExtra(MediaPlaybackService.EXTRA_TAB_ID)?.let(viewModel::openMediaTab)
+            return
+        }
         if (intent?.action == ACTION_REPLAY_WELCOME) {
             lifecycleScope.launch {
                 onboardingViewModel.awaitDecision()
@@ -177,7 +268,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun BrowserScreen(viewModel: MainViewModel) {
+fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     val context = LocalContext.current
     val extensions = (context.applicationContext as ZenBrowserApp).extensions
     val browserActions by extensions.browserActions.collectAsStateWithLifecycle()
@@ -189,7 +280,8 @@ fun BrowserScreen(viewModel: MainViewModel) {
     val currentTabId by viewModel.currentTabId.collectAsStateWithLifecycle()
     val session by viewModel.currentSession.collectAsStateWithLifecycle()
     val runtime by viewModel.currentRuntime.collectAsStateWithLifecycle()
-    val fullscreen by viewModel.fullscreen.collectAsStateWithLifecycle()
+    val pageFullscreen by viewModel.fullscreen.collectAsStateWithLifecycle()
+    val fullscreen = pageFullscreen || pictureInPicture
     val enginePref by viewModel.searchEngine.collectAsStateWithLifecycle()
     val customTemplate by viewModel.searchCustomTemplate.collectAsStateWithLifecycle()
     val position by viewModel.toolbarPosition.collectAsStateWithLifecycle()
@@ -561,7 +653,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
                         page = {
                             PageCard(
                                 framed = !fullscreen,
-                                progress = runtime.progress,
+                                progress = if (pictureInPicture) null else runtime.progress,
                                 toolbarPosition = position,
                                 bottomOcclusionPx = { visibleToolbar },
                                 modifier = Modifier
@@ -603,7 +695,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
                                             modifier = Modifier.padding(ZenSpacing.s).size(32.dp))
                                     }
                                 }
-                                if (!trayOpen) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)
+                                if (!trayOpen && !pictureInPicture) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)
                                     .offset { IntOffset(0, -visibleToolbar) })
                             }
                         },
@@ -641,6 +733,8 @@ fun BrowserScreen(viewModel: MainViewModel) {
     }
     }
     }
+
+    if (pictureInPicture) return
 
     if (siteInfoOpen) {
         val url = viewModel.currentUrl()

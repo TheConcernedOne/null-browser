@@ -107,7 +107,11 @@ fun PageViewport(session: ZenGeckoSession?, modifier: Modifier = Modifier,
         } else if (geckoView.session != null) {
             geckoView.releaseSession()
         }
-        onDispose { session?.scrollListener = null; geckoView.cancelPull() }
+        onDispose {
+            session?.scrollListener = null
+            session?.detachView(geckoView)
+            geckoView.cancelPull()
+        }
     }
     DisposableEffect(geckoView) {
         onDispose { if (geckoView.session != null) geckoView.releaseSession() }
