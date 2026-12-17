@@ -37,6 +37,14 @@ class AddressInputTest {
     }
 
     @Test
+    fun extensionDashboardIsNavigationAndNeverASearch() {
+        listOf("moz-extension://uuid/dashboard.html", "MOZ-EXTENSION://uuid/dashboard.html#settings").forEach { url ->
+            assertEquals(url, resolve(url))
+            assertEquals(AddressIntent.Navigate(url), classifyAddressInput(url, SearchEngine.DUCKDUCKGO, null))
+        }
+    }
+
+    @Test
     fun searchesWebAddressesWithMissingHostsOrWhitespace() {
         assertEquals("https://duckduckgo.com/?q=https%3A%2F%2F", resolve("https://"))
         assertEquals("https://duckduckgo.com/?q=http%3A%2F%2F%2Fx", resolve("http:///x"))

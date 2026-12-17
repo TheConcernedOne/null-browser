@@ -50,6 +50,11 @@ class SettingsViewModel @Inject constructor(
     private val database: ZenDatabase,
 ) : AndroidViewModel(application) {
 
+    val extensionManager = getApplication<ZenBrowserApp>().let { app ->
+        app.geckoRuntime
+        app.extensions
+    }
+
     private fun <T> state(key: String, default: T): StateFlow<T> =
         prefs.observe(key, default).asFlow().stateIn(viewModelScope, SharingStarted.Eagerly, default)
 

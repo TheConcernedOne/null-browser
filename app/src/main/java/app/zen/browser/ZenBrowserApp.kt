@@ -17,6 +17,7 @@ import app.zen.browser.prefs.PreferencesRepositoryImpl
 import dagger.hilt.android.HiltAndroidApp
 import app.zen.browser.gecko.EngineConfig
 import app.zen.browser.gecko.EngineSettings
+import app.zen.browser.gecko.Extensions
 import app.zen.browser.gecko.GeckoPrefs
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,6 +50,7 @@ class ZenBrowserApp : Application(), Configuration.Provider {
         val config = runBlocking { EngineConfig.load(preferencesRepository) }
         val geckoConfig = GeckoPrefs.writeConfig(noBackupFilesDir)
         GeckoRuntime.create(this, config.runtimeSettings(geckoConfig)).also { runtime ->
+            extensions.start(runtime)
             EngineSettings.observe(runtime, preferencesRepository, MainScope())
         }
     }
@@ -103,4 +105,6 @@ class ZenBrowserApp : Application(), Configuration.Provider {
     val preferencesRepository by lazy {
         PreferencesRepositoryImpl(this)
     }
+
+    val extensions by lazy { Extensions(preferencesRepository) }
 }

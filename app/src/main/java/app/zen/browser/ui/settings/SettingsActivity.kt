@@ -7,6 +7,10 @@
 package app.zen.browser.ui.settings
 
 import app.zen.browser.ui.main.MainActivity
+import app.zen.browser.ui.main.ExtensionPromptUi
+import app.zen.browser.ui.history.HistoryActivity
+import app.zen.browser.ui.bookmarks.BookmarksActivity
+import app.zen.browser.gecko.UBLOCK_EXTENSION_ID
 import app.zen.browser.ui.main.PageCardRadius
 import app.zen.browser.ui.main.PageCardInset
 import app.zen.browser.ui.main.zenGround
@@ -48,6 +52,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Accessibility
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Palette
@@ -58,6 +63,7 @@ import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -137,6 +143,7 @@ class SettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             ZenTheme {
+                ExtensionPromptUi(viewModel.extensionManager)
                 val hideToolbar by remember { preferences.observe(PrefKeys.HIDE_TOOLBAR_WHILE_SCROLLING, true).asFlow() }
                     .collectAsStateWithLifecycle(initialValue = true)
                 SettingsScreen(
@@ -160,6 +167,7 @@ private enum class Section(val title: String, val summary: String, val icon: Ima
     TABS("Tabs", "Grid or list, closing tabs", Icons.Outlined.Tab),
     APPEARANCE("Appearance", "Toolbar position", Icons.Outlined.Palette),
     PRIVACY("Privacy and security", "Tracking protection, cookies, HTTPS-Only", Icons.Outlined.Security),
+    EXTENSIONS("Extensions", "uBlock Origin and installed extensions", Icons.Outlined.Extension),
     PERMISSIONS("Site permissions", "Location, camera, microphone, notifications", Icons.Outlined.VerifiedUser),
     DATA("Browsing data", "Delete tabs, history and site data", Icons.Outlined.DeleteSweep),
     ACCESSIBILITY("Accessibility", "Text size, zoom, motion", Icons.Outlined.Accessibility),
@@ -247,6 +255,7 @@ fun SettingsScreen(
                         Section.TABS -> TabsSettings(viewModel)
                         Section.APPEARANCE -> AppearanceSettings(viewModel, hideToolbarWhileScrolling)
                         Section.PRIVACY -> PrivacySettings(viewModel)
+                        Section.EXTENSIONS -> ExtensionsSettings(viewModel)
                         Section.PERMISSIONS -> PermissionsSettings()
                         Section.DATA -> DataSettings(viewModel)
                         Section.ACCESSIBILITY -> AccessibilitySettings(viewModel)
@@ -425,6 +434,103 @@ private fun PrivacySettings(viewModel: SettingsViewModel) {
             passcodeDialog = false
         },
     )
+}
+
+@Composable
+private fun ExtensionsSettings(viewModel: SettingsViewModel) {
+    val manager = viewModel.extensionManager
+    val extensions by manager.extensions.collectAsStateWithLifecycle()
+    val installing by manager.installing.collectAsStateWithLifecycle()
+    val installError by manager.installError.collectAsStateWithLifecycle()
+    val refreshing by manager.refreshing.collectAsStateWithLifecycle()
+    val listError by manager.listError.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var removeId by rememberSaveable { mutableStateOf<String?>(null) }
+    val busy = installing || refreshing || extensions.any { it.isBusy }
+
+    if (refreshing) {
+        Row(
+            Modifier.fillMaxWidth().padding(ZenSpacing.l),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ZenSpacing.m),
+        ) {
+            CircularProgressIndicator(Modifier.size(24.dp))
+            Text("Loading extensions")
+        }
+    }
+    listError?.let { error ->
+        Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = ZenSpacing.l))
+        TextButton(onClick = manager::refresh, enabled = !busy, modifier = Modifier.padding(horizontal = ZenSpacing.l)) {
+            Text("Retry")
+        }
+    }
+    if (!refreshing && listError == null && extensions.none { it.id == UBLOCK_EXTENSION_ID }) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ZenSpacing.m),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("uBlock Origin", style = MaterialTheme.typography.bodyLarge)
+                Text("Block ads and trackers", style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (installing) CircularProgressIndicator(Modifier.size(24.dp))
+            Button(onClick = manager::installUblock, enabled = !busy) {
+                Text(if (installing) "Installing" else "Install")
+            }
+        }
+        installError?.let { error ->
+            Text(error, color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.s))
+        }
+    }
+    extensions.forEach { extension ->
+        GroupLabel(extension.name)
+        InfoRow("Version", extension.version)
+        if (extension.isBusy) {
+            CircularProgressIndicator(Modifier.padding(horizontal = ZenSpacing.l).size(24.dp))
+        }
+        SwitchRow("Enabled", null, extension.enabled,
+            onChange = { manager.setEnabled(extension.id, it) }, enabled = !busy)
+        SwitchRow("Allow in private tabs", null, extension.allowedInPrivate,
+            onChange = { manager.setAllowedInPrivate(extension.id, it) }, enabled = !busy)
+        Row(Modifier.padding(horizontal = ZenSpacing.l), horizontalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {
+            extension.optionsPageUrl?.let { url ->
+                TextButton(onClick = {
+                    // Use the same activity result contract as History/Bookmarks, always in a normal tab.
+                    (context as? Activity)?.let { activity ->
+                        activity.setResult(Activity.RESULT_OK, Intent()
+                            .putExtra(HistoryActivity.EXTRA_URL, url)
+                            .putExtra(BookmarksActivity.EXTRA_NEW_TAB, true)
+                            .putExtra(HistoryActivity.EXTRA_PRIVATE_TAB, false))
+                        activity.finish()
+                    }
+                }, enabled = !busy) { Text("Settings") }
+            }
+            TextButton(onClick = { removeId = extension.id }, enabled = !busy) {
+                Text("Remove", color = MaterialTheme.colorScheme.error)
+            }
+        }
+        extension.error?.let { error ->
+            Text(error, color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.s))
+        }
+        Divider()
+    }
+    extensions.firstOrNull { it.id == removeId }?.let { extension ->
+        AlertDialog(
+            onDismissRequest = { removeId = null },
+            title = { Text("Remove ${extension.name}?") },
+            text = { Text("This removes the extension and its saved settings.") },
+            confirmButton = {
+                TextButton(onClick = { removeId = null; manager.uninstall(extension.id) }, enabled = !busy) {
+                    Text("Remove", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { removeId = null }) { Text("Cancel") } },
+        )
+    }
 }
 
 @Composable
@@ -670,12 +776,12 @@ private fun NavRow(icon: ImageVector?, title: String, summary: String?, onClick:
 }
 
 @Composable
-private fun SwitchRow(title: String, summary: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(title: String, summary: String?, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
             .padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -683,7 +789,7 @@ private fun SwitchRow(title: String, summary: String?, checked: Boolean, onChang
             Text(title, style = MaterialTheme.typography.bodyLarge)
             summary?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        Switch(checked = checked, onCheckedChange = null)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
