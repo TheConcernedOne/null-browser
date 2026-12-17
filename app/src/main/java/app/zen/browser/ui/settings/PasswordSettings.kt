@@ -73,6 +73,7 @@ internal fun PasswordSettings(viewModel: SettingsViewModel, modifier: Modifier =
     val exceptions by viewModel.loginExceptions.collectAsStateWithLifecycle()
     val save by viewModel.savePasswords.collectAsStateWithLifecycle()
     val autofill by viewModel.autofillLogins.collectAsStateWithLifecycle()
+    val androidAutofill by viewModel.androidAutofill.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var showExceptions by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<String?>(null) }
@@ -101,6 +102,9 @@ internal fun PasswordSettings(viewModel: SettingsViewModel, modifier: Modifier =
             item {
                 PasswordSwitch("Save passwords", save) { viewModel.set(PrefKeys.SAVE_PASSWORDS, it) }
                 PasswordSwitch("Autofill saved logins", autofill) { viewModel.set(PrefKeys.AUTOFILL_LOGINS, it) }
+                PasswordSwitch("Use other password managers (Android autofill)", androidAutofill) {
+                    viewModel.set(PrefKeys.ANDROID_AUTOFILL, it)
+                }
                 TextButton(onClick = { showExceptions = true }) { Text("Exceptions (${exceptions.size})") }
                 HorizontalDivider()
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(ZenSpacing.m),

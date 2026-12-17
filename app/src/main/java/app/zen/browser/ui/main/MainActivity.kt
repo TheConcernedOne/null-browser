@@ -284,6 +284,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     val fullscreen = pageFullscreen || pictureInPicture
     val enginePref by viewModel.searchEngine.collectAsStateWithLifecycle()
     val customTemplate by viewModel.searchCustomTemplate.collectAsStateWithLifecycle()
+    val androidAutofill by viewModel.androidAutofill.collectAsStateWithLifecycle()
     val position by viewModel.toolbarPosition.collectAsStateWithLifecycle()
     val hideToolbar by viewModel.hideToolbarWhileScrolling.collectAsStateWithLifecycle()
     val tabView by viewModel.tabView.collectAsStateWithLifecycle()
@@ -672,6 +673,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                             ) {
                                 PageViewport(session, toolbarHeightPx = effectiveHeight, hiddenPx = { animatedHidden.value },
                                     pullEnabled = !runtime.isLoading && !runtime.crashed && !fullscreen && !trayOpen,
+                                    androidAutofill = androidAutofill,
                                     onScroll = { delta, atTop ->
                                         toolbarHidden = toolbarHiddenOffset(toolbarHidden, delta, toolbarHeight.toFloat(),
                                             atTop, hideToolbar, forceToolbar)

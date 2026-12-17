@@ -84,6 +84,7 @@ class SettingsViewModel @Inject constructor(
             runBlocking { prefs.get(PrefKeys.PRIVATE_TABS_PASSCODE, "") })
     val savePasswords = state(PrefKeys.SAVE_PASSWORDS, true)
     val autofillLogins = state(PrefKeys.AUTOFILL_LOGINS, true)
+    val androidAutofill = state(PrefKeys.ANDROID_AUTOFILL, false)
     val savedLogins = passwords.logins.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val loginExceptions = passwords.exceptions.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

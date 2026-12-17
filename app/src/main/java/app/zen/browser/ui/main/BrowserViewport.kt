@@ -66,7 +66,8 @@ import org.mozilla.geckoview.GeckoView
 @Composable
 fun PageViewport(session: ZenGeckoSession?, modifier: Modifier = Modifier,
     toolbarHeightPx: Int = 0, hiddenPx: () -> Float = { 0f },
-    pullEnabled: Boolean = true, onScroll: (Float, Boolean) -> Unit = { _, _ -> },
+    pullEnabled: Boolean = true, androidAutofill: Boolean = false,
+    onScroll: (Float, Boolean) -> Unit = { _, _ -> },
     onPull: (Float) -> Unit = {}, onRefresh: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -78,6 +79,7 @@ fun PageViewport(session: ZenGeckoSession?, modifier: Modifier = Modifier,
 
     AndroidView(factory = { geckoView }, modifier = modifier.fillMaxSize(), update = {
         it.pullEnabled = pullEnabled && session != null
+        it.setSystemAutofill(androidAutofill)
         it.onPull = { value -> pull(value) }
         it.onRefresh = { refresh() }
     })

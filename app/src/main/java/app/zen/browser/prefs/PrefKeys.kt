@@ -45,6 +45,8 @@ object PrefKeys {
     const val PRIVATE_TABS_PASSCODE = "zen.privacy.private_tabs_passcode"
     const val SAVE_PASSWORDS = "zen.passwords.save"
     const val AUTOFILL_LOGINS = "zen.passwords.autofill"
+    /** Lets system autofill services (Google Password Manager, Bitwarden) see page fields. Off: only Zen fills. */
+    const val ANDROID_AUTOFILL = "zen.passwords.android_autofill"
 
     // Accessibility (applied by EngineSettings)
     /** Web content text scale in percent; ignored while FONT_FOLLOW_SYSTEM is on. */
