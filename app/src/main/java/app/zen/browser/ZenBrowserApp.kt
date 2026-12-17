@@ -56,7 +56,7 @@ class ZenBrowserApp : Application(), Configuration.Provider {
     }
 
     override fun onCreate() {
-        // Before Hilt injection and before anything can open Room; Gecko's child processes skip it.
+        // Before Hilt injection and before anything can open Room or DataStore; Gecko's child processes skip it.
         if (isMainProcess()) DbBackup.restorePendingOnStart(this)
         super.onCreate()
         INSTANCE = this

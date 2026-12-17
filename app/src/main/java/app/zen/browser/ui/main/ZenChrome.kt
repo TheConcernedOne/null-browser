@@ -106,6 +106,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.zen.browser.model.Tab
+import app.zen.browser.gecko.ExtensionBrowserAction
 import app.zen.browser.ui.theme.AddressTextStyle
 import app.zen.browser.ui.theme.ZenRadius
 import app.zen.browser.ui.theme.LocalZenChrome
@@ -157,6 +158,7 @@ class ToolbarActions(
     val onPrivatePasscode: (String) -> Boolean = { false },
     val onDownloads: () -> Unit = {},
     val onMenuVisibilityChange: (Boolean) -> Unit = {},
+    val onUblock: () -> Unit = {},
 )
 
 /**
@@ -180,6 +182,7 @@ fun BrowserToolbar(
     onSwitchTab: (String) -> Unit,
     isBookmarked: Boolean = false,
     privateHidden: Boolean = false,
+    ublockAction: ExtensionBrowserAction? = null,
     modifier: Modifier = Modifier,
 ) {
     val motion = ZenTheme.motion
@@ -351,7 +354,7 @@ fun BrowserToolbar(
                         }
                         ToolbarMenu(hasPage = pageUrl.isNotEmpty(), hasSession = hasSession, runtime = runtime,
                             isPrivate = tab?.isIncognito == true, isBookmarked = isBookmarked,
-                            privateHidden = privateHidden, actions = actions)
+                            privateHidden = privateHidden, ublockAction = ublockAction, actions = actions)
                     }
                 }
             }
@@ -475,6 +478,7 @@ private fun ToolbarMenu(
     isPrivate: Boolean,
     isBookmarked: Boolean,
     privateHidden: Boolean,
+    ublockAction: ExtensionBrowserAction?,
     actions: ToolbarActions,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -550,6 +554,15 @@ private fun ToolbarMenu(
                     enabled = hasPage && hasSession,
                     onClick = { run(actions.onToggleDesktop) },
                 )
+            ublockAction?.let { action ->
+                DropdownMenuItem(
+                    text = { Text(action.title) },
+                    leadingIcon = { Icon(Icons.Outlined.Shield, contentDescription = null) },
+                    trailingIcon = { if (action.badgeText.isNotBlank()) Text(action.badgeText) },
+                    enabled = hasSession && !runtime.crashed && action.enabled,
+                    onClick = { run(actions.onUblock) },
+                )
+            }
             HorizontalDivider()
             DropdownMenuItem(
                 text = { Text("Settings") },

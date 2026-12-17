@@ -63,6 +63,7 @@ class ZenGeckoSession(
 
     private val tag = "ZenGeckoSession[${tabId.take(8)}]"
     private val appContext = context.applicationContext
+    private val extensions = (appContext as ZenBrowserApp).extensions
     // Drop the sink as well as omitting the delegate: private title callbacks cannot persist anything.
     private val historyRecorder = historyRecorder.takeUnless { isIncognito }
 
@@ -382,6 +383,7 @@ class ZenGeckoSession(
         }
 
         session.open(runtime)
+        extensions.attachSession(session)
     }
 
     fun loadUrl(url: String) {
@@ -460,6 +462,7 @@ class ZenGeckoSession(
         if (!visible) releaseSelectionDelegate()
         if (visible && killedInBackground) recover()
         session.setActive(visible)
+        extensions.setSessionActive(session, visible)
         session.setPriorityHint(if (visible) GeckoSession.PRIORITY_HIGH else GeckoSession.PRIORITY_DEFAULT)
     }
 
@@ -570,6 +573,7 @@ class ZenGeckoSession(
         destroyed = true
         dismissPrompts()
         attachedView?.get()?.let(::detachView)
+        extensions.detachSession(session)
         if (session.isOpen) {
             session.close()
         }

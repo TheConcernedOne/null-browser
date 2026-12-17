@@ -98,6 +98,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.combine
 import app.zen.browser.ui.settings.SettingsActivity
 import app.zen.browser.ZenBrowserApp
+import app.zen.browser.gecko.UBLOCK_EXTENSION_ID
 import app.zen.browser.ui.history.HistoryActivity
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
@@ -178,6 +179,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun BrowserScreen(viewModel: MainViewModel) {
     val context = LocalContext.current
+    val extensions = (context.applicationContext as ZenBrowserApp).extensions
+    val browserActions by extensions.browserActions.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
     val tabs by viewModel.tabs.collectAsStateWithLifecycle()
     val privateTabs by viewModel.privateTabs.collectAsStateWithLifecycle()
@@ -483,6 +486,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
         onAddToHomeScreen = ::addToHomeScreen,
         onDownloads = { context.startActivity(Intent(context, DownloadsActivity::class.java)) },
         onMenuVisibilityChange = { menuOpen = it; if (it) toolbarHidden = 0f },
+        onUblock = { session?.let { extensions.clickBrowserAction(UBLOCK_EXTENSION_ID, it.session) } },
     )
 
     // A Surface, not a plain background: it sets the content colour, so text and icons that don't pick a
@@ -528,6 +532,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
                         onSwitchTab = viewModel::selectTab,
                         isBookmarked = isBookmarked,
                         privateHidden = privateHidden,
+                        ublockAction = browserActions[UBLOCK_EXTENSION_ID],
                     )
                 }
             }
@@ -653,6 +658,7 @@ fun BrowserScreen(viewModel: MainViewModel) {
     }
 
     BrowserModeTheme(isPrivate) {
+        ExtensionPopupUi(extensions)
         PagePromptUi(pagePrompt, launchedPagePrompt, viewModel::markPagePromptLaunched, viewModel::pagePromptReturned, viewModel::pagePromptById)
         linkContext?.let { item ->
             LinkContextMenu(item, isPrivate, privateHidden = privateHidden,

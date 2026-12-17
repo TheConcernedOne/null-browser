@@ -8,6 +8,9 @@ const val UBLOCK_EXTENSION_ID = "uBlock0@raymondhill.net"
 const val UBLOCK_INSTALL_URL = "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi"
 internal const val EXTENSION_UPDATE_INTERVAL_MS = 24L * 60 * 60 * 1000
 
+/** The effective browser action for the visible tab, after applying extension defaults. */
+data class ExtensionBrowserAction(val title: String, val enabled: Boolean, val badgeText: String)
+
 data class ExtensionInfo(
     val id: String,
     val name: String,
