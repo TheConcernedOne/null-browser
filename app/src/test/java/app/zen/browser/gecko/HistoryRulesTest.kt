@@ -52,6 +52,14 @@ class HistoryRulesTest {
     }
 
     @Test
+    fun extensionDashboardIsExcludedFromVisitsAndFallbackHistory() {
+        listOf("moz-extension://uuid/dashboard.html", "MOZ-EXTENSION://uuid/dashboard.html").forEach { url ->
+            assertFalse(shouldRecordVisit(url, topLevel))
+            assertFalse(needsFallbackVisit(url, true, null))
+        }
+    }
+
+    @Test
     fun fallbackVisit_recordsLoadedPagesGeckoDidNotReport() {
         // A Cross-Origin-Opener-Policy page: Gecko reported nothing (or an earlier page) for this tab.
         assertTrue(needsFallbackVisit("https://www.iana.org/help/example-domains", true, null))

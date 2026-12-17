@@ -63,7 +63,8 @@ private fun addressUrl(input: String): String? {
     if (input.any(Char::isWhitespace)) return null
     val isWebUrl = input.startsWith("http://", ignoreCase = true) ||
         input.startsWith("https://", ignoreCase = true)
-    if (isWebUrl && hasHost(input)) return input
+    val isExtensionUrl = input.startsWith("moz-extension://", ignoreCase = true)
+    if ((isWebUrl || isExtensionUrl) && hasHost(input)) return input
     if ("://" !in input && isBareAddress(input)) return "https://$input"
     return null
 }

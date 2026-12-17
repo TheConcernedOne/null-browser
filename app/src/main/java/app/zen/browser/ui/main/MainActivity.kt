@@ -97,6 +97,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.combine
 import app.zen.browser.ui.settings.SettingsActivity
+import app.zen.browser.ZenBrowserApp
 import app.zen.browser.ui.history.HistoryActivity
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
@@ -121,6 +122,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             ZenTheme {
+                ExtensionPromptUi((application as ZenBrowserApp).extensions)
                 val markAnchor = remember { ZenMarkAnchor() }
                 CompositionLocalProvider(LocalZenMarkAnchor provides markAnchor) {
                     Box(Modifier.fillMaxSize()) {
@@ -296,6 +298,11 @@ fun BrowserScreen(viewModel: MainViewModel) {
     }
 
     val settingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            result.data?.getStringExtra(HistoryActivity.EXTRA_URL)?.let { url ->
+                viewModel.createNewTab(url, isPrivate = false)
+            }
+        }
         if (result.resultCode == Activity.RESULT_OK &&
             result.data?.getBooleanExtra(SettingsActivity.EXTRA_CLOSE_ALL_TABS, false) == true
         ) {

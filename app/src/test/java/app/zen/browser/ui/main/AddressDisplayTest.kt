@@ -32,6 +32,7 @@ class AddressDisplayTest {
         assertEquals("", displayHost(""))
         assertEquals("", displayHost("about:blank"))
         assertEquals("about:config", displayHost("about:config"))
+        assertEquals("moz-extension://uuid/dashboard.html", displayHost("moz-extension://uuid/dashboard.html"))
         assertEquals("file:///sdcard/a.html", displayHost("file:///sdcard/a.html"))
         assertEquals("data:text/plain,hello", displayHost("data:text/plain,hello"))
     }

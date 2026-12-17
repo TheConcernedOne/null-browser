@@ -52,5 +52,6 @@ object PrefKeys {
     const val REDUCE_MOTION = "zen.a11y.reduce_motion"
 
     // Advanced
+    const val EXTENSIONS_LAST_UPDATE_ATTEMPT = "zen.extensions.last_update_attempt"
     const val REMOTE_DEBUGGING = "zen.developer.remote_debugging"
 }
