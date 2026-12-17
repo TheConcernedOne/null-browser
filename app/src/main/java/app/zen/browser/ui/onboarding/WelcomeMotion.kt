@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -31,6 +32,9 @@ internal val WelcomeOutExpo = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 internal val WelcomeOutCubic = CubicBezierEasing(0.33f, 1f, 0.68f, 1f)
 internal val WelcomeOutQuint = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 internal val WelcomeInOutCubic = CubicBezierEasing(0.65f, 0f, 0.35f, 1f)
+internal val WelcomeFlightEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+internal val WelcomeFlightYEasing = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)
+internal const val WelcomeFlightDuration = 720
 private val WelcomeInCubic = CubicBezierEasing(0.32f, 0f, 0.67f, 0f)
 private val WelcomeAccelerate = CubicBezierEasing(0.7f, 0f, 0.84f, 0f)
 
@@ -38,6 +42,8 @@ private val WelcomeAccelerate = CubicBezierEasing(0.7f, 0f, 0.84f, 0f)
 internal class WelcomeMotion(val reduced: Boolean) {
     val entrance = Animatable(if (reduced) 4_000f else 0f)
     val exit = Animatable(0f)
+    var flight: WelcomeRingFlight? by mutableStateOf(null)
+    var flightComplete by mutableStateOf(false)
     var seconds by mutableFloatStateOf(0f)
         private set
 
@@ -53,11 +59,15 @@ internal class WelcomeMotion(val reduced: Boolean) {
     fun enter(start: Int, duration: Int, easing: Easing = WelcomeOutCubic): Float =
         if (reduced) 1f else easing.transform(((entrance.value - start) / duration).coerceIn(0f, 1f))
 
-    fun leave(order: Int): Float =
+    fun leave(order: Int): Float = if (flight == null) {
         WelcomeInCubic.transform(((exit.value * 520f - order * 40f) / 260f).coerceIn(0f, 1f))
+    } else {
+        WelcomeInCubic.transform(((exit.value * WelcomeFlightDuration - order * 20f) / 180f).coerceIn(0f, 1f))
+    }
 
     fun surfaceAlpha(): Float = (if (reduced) 1f else enter(0, 600, ZenMotionSpec.Standard)) *
-        (1f - exit.value)
+        (1f - if (flight == null) exit.value else
+            ((exit.value * WelcomeFlightDuration - 120f) / 400f).coerceIn(0f, 1f))
 
     fun heroExpansion(): Float = 1f + 8f * WelcomeAccelerate.transform(exit.value)
 

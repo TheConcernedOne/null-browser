@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -39,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -47,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.isTraversalGroup
@@ -60,6 +63,7 @@ import app.zen.browser.onboarding.OnboardingError
 import app.zen.browser.onboarding.OnboardingState
 import app.zen.browser.onboarding.OnboardingUiState
 import app.zen.browser.onboarding.OnboardingViewModel
+import app.zen.browser.ui.main.LocalZenMarkAnchor
 import app.zen.browser.ui.theme.ZenRadius
 import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTheme
@@ -99,6 +103,9 @@ private fun WelcomeScene(
     openPicker: () -> Unit,
 ) {
     val motion = rememberWelcomeMotion(reduced)
+    val rings = remember { WelcomeRingState() }
+    val anchor = LocalZenMarkAnchor.current
+    val screenDensity = LocalDensity.current
     val chrome = ZenTheme.chrome
     val motionTokens = ZenTheme.motion
     val haptics = LocalHapticFeedback.current
@@ -116,12 +123,24 @@ private fun WelcomeScene(
     val descriptionStart = lastWordStart + 140
     val actionsStart = descriptionStart + 290
 
+    DisposableEffect(anchor, motion) {
+        onDispose {
+            anchor?.handoff = false
+            motion.flight = null
+            motion.flightComplete = false
+        }
+    }
     LaunchedEffect(ui.error) { ui.error?.let { lastError = it } }
     // finish() can fail after the visual exit. Restore the same scene so the error and retry stay usable.
     LaunchedEffect(ui.busy, ui.error, submitted) {
         val current = viewModel.uiState.value
         if (!current.busy && current.error == OnboardingError.SAVE_FAILED && submitted) {
             motion.exit.snapTo(0f)
+            Snapshot.withMutableSnapshot {
+                anchor?.handoff = false
+                motion.flight = null
+                motion.flightComplete = false
+            }
             submitted = false
             exiting = false
         }
@@ -148,8 +167,24 @@ private fun WelcomeScene(
                 submitted = true
                 viewModel.finish()
             } else {
+                val target = anchor?.bounds?.takeUnless { it.isEmpty }
+                val flight = target?.let { rings.captureFlight(motion, it, screenDensity.density, returning != null) }
+                if (flight != null) Snapshot.withMutableSnapshot {
+                    motion.flight = flight
+                    anchor?.handoff = true
+                }
                 exitJob = scope.launch {
-                    motion.exit.animateTo(1f, tween(520, easing = LinearEasing))
+                    try {
+                        motion.exit.animateTo(1f, tween(
+                            if (flight == null) 520 else WelcomeFlightDuration, easing = LinearEasing,
+                        ))
+                    } finally {
+                        // Release ownership atomically, including when Back cancels an in-flight exit.
+                        if (flight != null) Snapshot.withMutableSnapshot {
+                            motion.flightComplete = true
+                            anchor?.handoff = false
+                        }
+                    }
                     if (!submitted) {
                         submitted = true
                         viewModel.finish()
@@ -162,85 +197,88 @@ private fun WelcomeScene(
         modifier = Modifier.fillMaxSize().semantics {
             paneTitle = title
             isTraversalGroup = true
-        }.graphicsLayer {
-            // This fades the entire drawing (including the ground), revealing BrowserScreen below.
-            alpha = motion.surfaceAlpha()
         },
         color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
-        Box(Modifier.fillMaxSize().drawWithCache {
-            val ground = chrome.groundBrush(size.height)
-            onDrawBehind { drawRect(ground) }
-        }) {
-            WelcomeAurora(motion, Modifier.fillMaxSize().graphicsLayer {
-                translationX = motion.cameraX() * density
-                translationY = motion.cameraY() * density
-            })
-            Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
-                Column(
-                    modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()
-                        .verticalScroll(rememberScrollState()).padding(ZenSpacing.xxl),
-                    verticalArrangement = Arrangement.spacedBy(ZenSpacing.xl),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    ZenRings(motion, returning != null, enabled)
-                    WelcomeTitle(title, words, accentIndex, motion)
-                    Text(
-                        text = if (returning == null) stringResource(R.string.onboarding_description)
-                        else stringResource(R.string.onboarding_first_used,
-                            DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(returning.marker.firstUsedAt))),
-                        style = MaterialTheme.typography.bodyLarge,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.welcomeReveal(motion, descriptionStart, 550, 12.dp, 3),
-                    )
-                    AnimatedVisibility(
-                        visible = ui.error != null,
-                        enter = fadeIn(motionTokens.fast()) + expandVertically(motionTokens.standard()),
-                        exit = fadeOut(motionTokens.fast()) + shrinkVertically(motionTokens.standard()),
-                        modifier = Modifier.welcomeReveal(motion, descriptionStart, 550, 12.dp, 3),
-                    ) {
-                        Text(
-                            stringResource(when (ui.error ?: lastError) {
-                                OnboardingError.INVALID_FILE -> R.string.onboarding_invalid_file
-                                else -> R.string.onboarding_save_failed
-                            }),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyMedium,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
+        Box(Modifier.fillMaxSize()) {
+            // The flying mark is a sibling of this fading scene, outside its scroll clipping.
+            Box(Modifier.fillMaxSize().graphicsLayer {
+                alpha = motion.surfaceAlpha()
+            }.drawWithCache {
+                val ground = chrome.groundBrush(size.height)
+                onDrawBehind { drawRect(ground) }
+            }) {
+                WelcomeAurora(motion, Modifier.fillMaxSize().graphicsLayer {
+                    translationX = motion.cameraX() * density
+                    translationY = motion.cameraY() * density
+                })
+                Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
                     Column(
-                        Modifier.fillMaxWidth().drawWithCache {
-                            val radius = CornerRadius(ZenRadius.xl.toPx())
-                            val edge = Stroke(1.dp.toPx())
-                            onDrawBehind {
-                                val opacity = motion.enter(actionsStart, 600, WelcomeOutQuint) * (1f - motion.leave(2))
-                                drawRoundRect(chrome.tile, cornerRadius = radius, alpha = opacity)
-                                drawRoundRect(chrome.cardEdge, cornerRadius = radius, alpha = opacity, style = edge)
-                            }
-                        }.padding(ZenSpacing.l),
-                        verticalArrangement = Arrangement.spacedBy(ZenSpacing.s),
+                        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()
+                            .verticalScroll(rememberScrollState()).padding(ZenSpacing.xxl),
+                        verticalArrangement = Arrangement.spacedBy(ZenSpacing.xl),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        WelcomePrimaryAction(
-                            stringResource(if (returning == null) R.string.onboarding_get_started else R.string.onboarding_continue),
-                            enabled, actionsStart, motion, finish,
+                        ZenRings(motion, returning != null, enabled, rings)
+                        WelcomeTitle(title, words, accentIndex, motion)
+                        Text(
+                            text = if (returning == null) stringResource(R.string.onboarding_description)
+                            else stringResource(R.string.onboarding_first_used,
+                                DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(returning.marker.firstUsedAt))),
+                            style = MaterialTheme.typography.bodyLarge,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.welcomeReveal(motion, descriptionStart, 550, 12.dp, 3),
                         )
-                        if (returning == null) {
-                            WelcomeSecondaryAction(stringResource(R.string.onboarding_used_before),
-                                enabled, actionsStart + 120, motion, openPicker)
+                        AnimatedVisibility(
+                            visible = ui.error != null,
+                            enter = fadeIn(motionTokens.fast()) + expandVertically(motionTokens.standard()),
+                            exit = fadeOut(motionTokens.fast()) + shrinkVertically(motionTokens.standard()),
+                            modifier = Modifier.welcomeReveal(motion, descriptionStart, 550, 12.dp, 3),
+                        ) {
                             Text(
-                                stringResource(R.string.onboarding_marker_note),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                stringResource(when (ui.error ?: lastError) {
+                                    OnboardingError.INVALID_FILE -> R.string.onboarding_invalid_file
+                                    else -> R.string.onboarding_save_failed
+                                }),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodyMedium,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.welcomeReveal(motion, actionsStart + 220, 520, 10.dp, 0),
                             )
+                        }
+                        Column(
+                            Modifier.fillMaxWidth().drawWithCache {
+                                val radius = CornerRadius(ZenRadius.xl.toPx())
+                                val edge = Stroke(1.dp.toPx())
+                                onDrawBehind {
+                                    val opacity = motion.enter(actionsStart, 600, WelcomeOutQuint) * (1f - motion.leave(2))
+                                    drawRoundRect(chrome.tile, cornerRadius = radius, alpha = opacity)
+                                    drawRoundRect(chrome.cardEdge, cornerRadius = radius, alpha = opacity, style = edge)
+                                }
+                            }.padding(ZenSpacing.l),
+                            verticalArrangement = Arrangement.spacedBy(ZenSpacing.s),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            WelcomePrimaryAction(
+                                stringResource(if (returning == null) R.string.onboarding_get_started else R.string.onboarding_continue),
+                                enabled, actionsStart, motion, finish,
+                            )
+                            if (returning == null) {
+                                WelcomeSecondaryAction(stringResource(R.string.onboarding_used_before),
+                                    enabled, actionsStart + 120, motion, openPicker)
+                                Text(
+                                    stringResource(R.string.onboarding_marker_note),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.welcomeReveal(motion, actionsStart + 220, 520, 10.dp, 0),
+                                )
+                            }
                         }
                     }
                 }
             }
+            WelcomeFlyingRings(motion, Modifier.matchParentSize())
         }
     }
 }

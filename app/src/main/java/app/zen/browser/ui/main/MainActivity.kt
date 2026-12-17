@@ -121,9 +121,12 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             ZenTheme {
-                Box(Modifier.fillMaxSize()) {
-                    BrowserScreen(viewModel)
-                    WelcomeScreen(onboardingViewModel)
+                val markAnchor = remember { ZenMarkAnchor() }
+                CompositionLocalProvider(LocalZenMarkAnchor provides markAnchor) {
+                    Box(Modifier.fillMaxSize()) {
+                        BrowserScreen(viewModel)
+                        WelcomeScreen(onboardingViewModel)
+                    }
                 }
             }
         }

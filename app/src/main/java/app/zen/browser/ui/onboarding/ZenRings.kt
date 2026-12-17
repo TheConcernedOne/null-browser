@@ -6,7 +6,6 @@ package app.zen.browser.ui.onboarding
 
 import android.os.Build
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -14,8 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,19 +28,21 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun ZenRings(motion: WelcomeMotion, returning: Boolean, enabled: Boolean) {
+internal fun ZenRings(motion: WelcomeMotion, returning: Boolean, enabled: Boolean, state: WelcomeRingState) {
     val colors = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val ripples = remember { mutableStateListOf<Animatable<Float, AnimationVector1D>>() }
+    val ripples = state.ripples
     Box(
         Modifier.size(216.dp).graphicsLayer {
+            alpha = if (motion.flight == null) 1f else 0f
             val arrival = motion.enter(120, 850, WelcomeOutExpo)
             val zoom = (1.18f - 0.18f * arrival) * motion.heroExpansion()
             scaleX = zoom
@@ -56,6 +55,7 @@ internal fun ZenRings(motion: WelcomeMotion, returning: Boolean, enabled: Boolea
     ) {
         Canvas(
             Modifier.size(168.dp)
+                .onGloballyPositioned { state.coordinates = it }
                 .pointerInput(motion.reduced, enabled) {
                     if (!motion.reduced && enabled) detectTapGestures {
                         runCatching {
