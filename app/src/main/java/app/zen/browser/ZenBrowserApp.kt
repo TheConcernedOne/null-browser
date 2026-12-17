@@ -38,6 +38,8 @@ class ZenBrowserApp : Application(), Configuration.Provider {
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
 
+    @Inject lateinit var loginStorage: app.zen.browser.gecko.LoginStorage
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
@@ -50,6 +52,7 @@ class ZenBrowserApp : Application(), Configuration.Provider {
         val config = runBlocking { EngineConfig.load(preferencesRepository) }
         val geckoConfig = GeckoPrefs.writeConfig(noBackupFilesDir)
         GeckoRuntime.create(this, config.runtimeSettings(geckoConfig)).also { runtime ->
+            runtime.setAutocompleteStorageDelegate(loginStorage)
             extensions.start(runtime)
             EngineSettings.observe(runtime, preferencesRepository, MainScope())
         }

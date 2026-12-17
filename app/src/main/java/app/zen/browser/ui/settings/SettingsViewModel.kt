@@ -48,6 +48,7 @@ class SettingsViewModel @Inject constructor(
     application: Application,
     private val prefs: PreferencesRepository,
     private val database: ZenDatabase,
+    val passwords: app.zen.browser.passwords.LoginRepository,
 ) : AndroidViewModel(application) {
 
     val extensionManager = getApplication<ZenBrowserApp>().let { app ->
@@ -81,6 +82,10 @@ class SettingsViewModel @Inject constructor(
     val privateTabsPasscode = prefs.observe(PrefKeys.PRIVATE_TABS_PASSCODE, "").asFlow()
         .stateIn(viewModelScope, SharingStarted.Eagerly,
             runBlocking { prefs.get(PrefKeys.PRIVATE_TABS_PASSCODE, "") })
+    val savePasswords = state(PrefKeys.SAVE_PASSWORDS, true)
+    val autofillLogins = state(PrefKeys.AUTOFILL_LOGINS, true)
+    val savedLogins = passwords.logins.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val loginExceptions = passwords.exceptions.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // Accessibility
     val fontFollowSystem = state(PrefKeys.FONT_FOLLOW_SYSTEM, true)
@@ -132,6 +137,15 @@ class SettingsViewModel @Inject constructor(
                         failed += ClearTarget.HISTORY
                     }
                 }
+                if (ClearTarget.PASSWORDS in selected) {
+                    try {
+                        database.loginDao().deleteAll()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        failed += ClearTarget.PASSWORDS
+                    }
+                }
                 _clearResult.value = ClearResult(ClearTarget.OPEN_TABS in selected, failed)
             } finally {
                 _deleting.value = false
@@ -166,6 +180,7 @@ class SettingsViewModel @Inject constructor(
     enum class ClearTarget(val title: String, val flags: Long = 0L) {
         OPEN_TABS("Open tabs"),
         HISTORY("Browsing history"),
+        PASSWORDS("Saved passwords"),
         /** Cookies, local storage, IndexedDB, service workers and other per-site storage. */
         SITE_DATA("Cookies and site data", StorageController.ClearFlags.SITE_DATA),
         CACHE("Cached images and files", StorageController.ClearFlags.ALL_CACHES),

@@ -20,7 +20,11 @@ internal object GeckoPrefs {
      * process per site. A new-tab search then needs at most one process start instead of two: 0.3-1.0 s instead of ~1.0 s
      * on the Xiaomi (BUG-023). Trade-off: no site isolation between pages in the same content process.
      */
-    const val CONFIG_YAML = "prefs:\n  pdfjs.enableHWA: false\n  fission.autostart: false\n"
+    // Keep capture enabled even with Save passwords off: our prompt delegate enforces that preference,
+    // while existing logins must still fill. Gecko filters eTLD+1 candidates by exact scheme/host/port.
+    const val CONFIG_YAML = "prefs:\n  pdfjs.enableHWA: false\n  fission.autostart: false\n" +
+        "  signon.rememberSignons: true\n  signon.schemeUpgrades: false\n" +
+        "  signon.includeOtherSubdomainsInLookup: false\n"
 
     /** Writes the config file into [dir] and returns its path. */
     fun writeConfig(dir: File): String =

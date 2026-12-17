@@ -34,6 +34,11 @@ internal fun canStartPull(atTop: Boolean, browserHandled: Boolean, canScrollUp: 
 
 /** Sends DOWN through the detailed API once, never dispatching that event to Gecko twice. */
 class ZenGeckoView(context: Context) : GeckoView(context) {
+    init {
+        setAutofillEnabled(true)
+        importantForAutofill = IMPORTANT_FOR_AUTOFILL_YES
+    }
+
     var onPull: (Float) -> Unit = {}
     var onRefresh: () -> Unit = {}
     var pageAtTop = true

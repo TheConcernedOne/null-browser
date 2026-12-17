@@ -19,6 +19,12 @@ import androidx.lifecycle.LifecycleOwner
 import app.zen.browser.ZenBrowserApp
 import app.zen.browser.service.MediaCommand
 import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.Autocomplete
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withContext
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
@@ -91,6 +97,8 @@ class ZenGeckoSession(
     private val pendingPrompts = mutableMapOf<PagePromptResponse, PagePrompt>()
     private var destroyed = false
     private val privateMode = isIncognito
+    private val loginStorage = (appContext as ZenBrowserApp).loginStorage
+    private val promptScope = MainScope()
     private var findGeneration = 0
 
     private var currentUrl: String? = null
@@ -339,6 +347,36 @@ class ZenGeckoSession(
         }
 
         session.promptDelegate = object : PromptDelegate {
+            override fun onLoginSave(session: GeckoSession, request: PromptDelegate.AutocompleteRequest<Autocomplete.LoginSaveOption>): GeckoResult<PromptDelegate.PromptResponse> {
+                if (privateMode || request.options.isEmpty()) return GeckoResult.fromValue(request.dismiss())
+                return offerPrompt(request, createModel = { raw, response ->
+                    @Suppress("UNCHECKED_CAST")
+                    val options = (raw as PromptDelegate.AutocompleteRequest<Autocomplete.LoginSaveOption>).options.toList()
+                    PagePrompt.LoginSave(pagePromptHost(options.first().value.origin), options,
+                        loginStorage::approve, { origin -> withContext(Dispatchers.IO) { loginStorage.repository.neverSave(origin) } }, response)
+                }, prepare = { model ->
+                    val save = model as PagePrompt.LoginSave
+                    withContext(Dispatchers.IO) {
+                        val allowed = loginStorage.repository.canSave(save.origin, privateMode)
+                        save.updating = allowed && loginStorage.repository.existing(save.options.first().value.toInput()) != null
+                        allowed
+                    }
+                })
+            }
+
+            override fun onLoginSelect(session: GeckoSession, request: PromptDelegate.AutocompleteRequest<Autocomplete.LoginSelectOption>): GeckoResult<PromptDelegate.PromptResponse> {
+                if (request.options.isEmpty()) return GeckoResult.fromValue(request.dismiss())
+                return offerPrompt(request, createModel = { raw, response ->
+                    @Suppress("UNCHECKED_CAST")
+                    val options = (raw as PromptDelegate.AutocompleteRequest<Autocomplete.LoginSelectOption>).options.toList()
+                    PagePrompt.LoginSelect(pagePromptHost(options.first().value.origin), options, response)
+                }, prepare = {
+                    withContext(Dispatchers.IO) {
+                        (appContext as ZenBrowserApp).preferencesRepository.get(app.zen.browser.prefs.PrefKeys.AUTOFILL_LOGINS, true)
+                    }
+                })
+            }
+
             override fun onAlertPrompt(session: GeckoSession, prompt: PromptDelegate.AlertPrompt) = offerPrompt(prompt)
             override fun onButtonPrompt(session: GeckoSession, prompt: PromptDelegate.ButtonPrompt) = offerPrompt(prompt)
             override fun onTextPrompt(session: GeckoSession, prompt: PromptDelegate.TextPrompt) = offerPrompt(prompt)
@@ -623,6 +661,7 @@ class ZenGeckoSession(
         media.close()
         session.setMediaSessionDelegate(null)
         dismissPrompts()
+        promptScope.cancel()
         attachedView?.get()?.let(::detachView)
         extensions.detachSession(session)
         if (session.isOpen) {
@@ -630,19 +669,41 @@ class ZenGeckoSession(
         }
     }
 
-    private fun offerPrompt(raw: PromptDelegate.BasePrompt): GeckoResult<PromptDelegate.PromptResponse> {
+    private fun offerPrompt(
+        raw: PromptDelegate.BasePrompt,
+        createModel: ((PromptDelegate.BasePrompt, PagePromptResponse) -> PagePrompt)? = null,
+        prepare: (suspend (PagePrompt) -> Boolean)? = null,
+    ): GeckoResult<PromptDelegate.PromptResponse> {
         val response = PagePromptResponse(raw)
         if (destroyed) {
             response.dismiss()
             return response.result
         }
         val origin = contentUrl ?: currentUrl
-        val model = toPagePrompt(raw, origin, response)
+        var delivered: PagePrompt? = null
+        fun modelFor(prompt: PromptDelegate.BasePrompt) = createModel?.invoke(prompt, response) ?: toPagePrompt(prompt, origin, response)
+        fun notifyListener(model: PagePrompt) {
+            val previous = delivered
+            delivered = model
+            if (previous == null) promptListener?.onPrompt(model) ?: model.dismiss()
+            else promptListener?.onPromptUpdated(previous, model) ?: model.dismiss()
+        }
+        fun deliver(model: PagePrompt) {
+            if (prepare == null) {
+                notifyListener(model)
+            } else promptScope.launch {
+                val allowed = try { prepare(model) } catch (_: Exception) { false }
+                if (!model.active || response.completed || destroyed) return@launch
+                if (!allowed) model.dismiss()
+                else notifyListener(model)
+            }
+        }
+        val model = modelFor(raw)
         pendingPrompts[response] = model
         response.onFinished = {
             pendingPrompts.remove(response)?.let { finished ->
                 finished.active = false
-                promptListener?.onPromptDismissed(finished)
+                delivered?.let { promptListener?.onPromptDismissed(it) }
             }
         }
         raw.setDelegate(object : PromptDelegate.PromptInstanceDelegate {
@@ -655,13 +716,13 @@ class ZenGeckoSession(
                 val previous = pendingPrompts[response] ?: return
                 response.prompt.setDelegate(null)
                 response.prompt = prompt
-                val updated = toPagePrompt(prompt, origin, response)
+                val updated = runCatching { modelFor(prompt) }.getOrElse { response.dismiss(); return }
                 previous.active = false
                 pendingPrompts[response] = updated
-                promptListener?.onPromptUpdated(previous, updated)
+                deliver(updated)
             }
         })
-        promptListener?.onPrompt(model) ?: model.dismiss()
+        deliver(model)
         return response.result
     }
 

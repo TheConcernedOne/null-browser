@@ -60,6 +60,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -181,6 +183,8 @@ fun PagePromptUi(prompt: PagePrompt?, launchedPrompt: PagePrompt?, onLaunch: (Pa
     if (prompt != null) key(prompt) {
         when (prompt) {
             is PagePrompt.Alert -> SimplePromptDialog(prompt, "${prompt.host} says", prompt.message, "OK", prompt::confirm, showCancel = false)
+            is PagePrompt.LoginSave -> LoginSaveSheet(prompt)
+            is PagePrompt.LoginSelect -> LoginSelectSheet(prompt)
             is PagePrompt.Confirm -> SimplePromptDialog(prompt, "${prompt.host} says", prompt.message, "OK", prompt::confirm)
             is PagePrompt.Text -> TextPromptDialog(prompt)
             is PagePrompt.Auth -> AuthPromptDialog(prompt)
@@ -190,6 +194,53 @@ fun PagePromptUi(prompt: PagePrompt?, launchedPrompt: PagePrompt?, onLaunch: (Pa
             is PagePrompt.BeforeUnload -> SimplePromptDialog(prompt, "Leave this page?", "Changes you made may not be saved.", "Leave", prompt::confirm, cancelLabel = "Stay")
             is PagePrompt.Repost -> SimplePromptDialog(prompt, "Resend data?", "This page needs to resend data to load again.", "Resend", prompt::confirm)
             is PagePrompt.File, is PagePrompt.Share -> Unit
+        }
+    }
+}
+
+@Composable
+private fun LoginSaveSheet(prompt: PagePrompt.LoginSave) {
+    var selected by remember { mutableStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    ModalBottomSheet(onDismissRequest = { if (!busy) prompt.dismiss() }) {
+        Column(Modifier.fillMaxWidth().padding(ZenSpacing.xl), verticalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {
+            Text(if (prompt.updating) "Update password for ${prompt.host}?" else "Save password for ${prompt.host}?", style = MaterialTheme.typography.titleLarge)
+            // Include the scheme and port so different origins are distinguishable.
+            Text(prompt.origin, style = MaterialTheme.typography.bodySmall)
+            prompt.options.forEachIndexed { index, option ->
+                Row(Modifier.fillMaxWidth().clickable(enabled = !busy) { selected = index }.padding(vertical = ZenSpacing.s)) {
+                    if (prompt.options.size > 1) RadioButton(selected == index, onClick = null)
+                    Text(option.value.username.ifEmpty { "No username" })
+                }
+            }
+            TextButton(enabled = !busy, onClick = { prompt.save(selected) }) { Text(if (prompt.updating) "Update" else "Save") }
+            TextButton(enabled = !busy, onClick = {
+                busy = true
+                scope.launch {
+                    try { prompt.never() } catch (_: Exception) { error = true } finally { busy = false }
+                }
+            }) { Text("Never for this site") }
+            TextButton(enabled = !busy, onClick = prompt::dismiss) { Text("Not now") }
+            if (error) Text("Couldn't save exception. Try again.", color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+@Composable
+private fun LoginSelectSheet(prompt: PagePrompt.LoginSelect) {
+    ModalBottomSheet(onDismissRequest = prompt::dismiss) {
+        LazyColumn(Modifier.fillMaxWidth().padding(ZenSpacing.xl)) {
+            item { Text("Choose a login for ${prompt.host}", style = MaterialTheme.typography.titleLarge) }
+            items(prompt.options.size) { index ->
+                val login = prompt.options[index].value
+                Column(Modifier.fillMaxWidth().clickable { prompt.select(index) }.padding(vertical = ZenSpacing.m)) {
+                    Text(login.username.ifEmpty { "No username" })
+                    Text(login.origin, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            item { TextButton(onClick = prompt::dismiss) { Text("Cancel") } }
         }
     }
 }

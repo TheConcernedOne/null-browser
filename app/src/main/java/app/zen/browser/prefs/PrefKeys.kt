@@ -43,6 +43,8 @@ object PrefKeys {
     const val GLOBAL_PRIVACY_CONTROL = "zen.privacy.gpc"
     /** Empty when off; otherwise a salted passcode hash. */
     const val PRIVATE_TABS_PASSCODE = "zen.privacy.private_tabs_passcode"
+    const val SAVE_PASSWORDS = "zen.passwords.save"
+    const val AUTOFILL_LOGINS = "zen.passwords.autofill"
 
     // Accessibility (applied by EngineSettings)
     /** Web content text scale in percent; ignored while FONT_FOLLOW_SYSTEM is on. */
