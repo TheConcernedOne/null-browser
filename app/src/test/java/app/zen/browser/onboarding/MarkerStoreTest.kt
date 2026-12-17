@@ -6,6 +6,7 @@ package app.zen.browser.onboarding
 
 import android.app.Application
 import android.content.ContentProvider
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.ProviderInfo
@@ -67,6 +68,30 @@ class MarkerStoreTest {
     }
 
     @Test
+    fun secondStoreInstance_overwritesExistingSharedEntryWithoutInsertingAgain() = runTest {
+        assertTrue(store.write(marker))
+        assertEquals(1, provider.inserts)
+
+        val secondStore = MarkerStore(context)
+        val updated = marker.copy(lastSeenAt = 300)
+        assertTrue(secondStore.write(updated))
+
+        assertEquals(1, provider.inserts)
+        assertEquals("wt", provider.lastWriteMode)
+        assertEquals(updated, secondStore.readPicked(provider.shared))
+        assertEquals(updated, secondStore.readInternal())
+    }
+
+    @Test
+    fun sharedLookupFailure_fallsBackToInsertion() = runTest {
+        provider.failLookup = true
+        assertTrue(store.write(marker))
+        assertEquals(1, provider.inserts)
+        assertEquals(marker, store.readPicked(provider.shared))
+        assertEquals(marker, store.readInternal())
+    }
+
+    @Test
     fun pickedDocument_isValidatedAndOverwrittenWithoutAnotherInsert() = runTest {
         provider.pickedFile.writeText(marker.toJson())
         assertEquals(marker, store.readPicked(provider.picked))
@@ -116,11 +141,13 @@ class MarkerStoreTest {
     /** Models provider failures without relying on Robolectric to implement device MediaStore behavior. */
     private class MarkerProvider(directory: File) : ContentProvider() {
         val picked: Uri = Uri.parse("content://media/picked")
-        val shared: Uri = Uri.parse("content://media/shared")
+        private val collection = MediaStore.Files.getContentUri("external_primary")
+        val shared: Uri = ContentUris.withAppendedId(collection, 1)
         val pickedFile = File(directory, "picked-marker.json")
         private val sharedFile = File(directory, "shared-marker.json")
         var pickedReadOnly = false
         var failInsert = false
+        var failLookup = false
         var inserts = 0
         var insertedValues: ContentValues? = null
         var publishedValues: ContentValues? = null
@@ -154,10 +181,20 @@ class MarkerStoreTest {
         }
 
         override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
-            selectionArgs: Array<out String>?, sortOrder: String?): Cursor =
-            MatrixCursor(arrayOf(MediaStore.MediaColumns.DISPLAY_NAME)).apply {
+            selectionArgs: Array<out String>?, sortOrder: String?): Cursor {
+            if (uri == collection) {
+                if (failLookup) throw SecurityException("Shared storage lookup unavailable")
+                assertEquals("${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?", selection)
+                assertEquals(listOf("zen-identity.json", "Documents/Zen/"), selectionArgs?.toList())
+                assertEquals("${MediaStore.MediaColumns.DATE_MODIFIED} DESC, ${MediaStore.MediaColumns._ID} DESC", sortOrder)
+                return MatrixCursor(arrayOf(MediaStore.MediaColumns._ID)).apply {
+                    if (inserts > 0 && displayName == "zen-identity.json") addRow(arrayOf(1L))
+                }
+            }
+            return MatrixCursor(arrayOf(MediaStore.MediaColumns.DISPLAY_NAME)).apply {
                 addRow(arrayOf(displayName))
             }
+        }
 
         override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
     }

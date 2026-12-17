@@ -5,6 +5,7 @@
 package app.zen.browser.onboarding
 
 import android.app.backup.BackupManager
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
@@ -52,7 +53,7 @@ class MarkerStore @Inject constructor(@ApplicationContext private val context: C
         val saved = writeInternal(text)
         // On O/P no shared storage is written, even if the user picked a document.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val target = pickedUri ?: sharedUri
+            val target = pickedUri ?: sharedUri ?: findShared()
             if (target != null && overwrite(target, text)) sharedUri = target
             else insertShared(text)
         }
@@ -100,6 +101,22 @@ class MarkerStore @Inject constructor(@ApplicationContext private val context: C
     } catch (error: Exception) {
         Log.w(TAG, "Could not update the shared Zen marker; trying a new copy", error)
         false
+    }
+
+    private fun findShared(): Uri? = try {
+        val collection = MediaStore.Files.getContentUri("external_primary")
+        resolver.query(
+            collection,
+            arrayOf(MediaStore.MediaColumns._ID),
+            "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+            arrayOf("zen-identity.json", "${Environment.DIRECTORY_DOCUMENTS}/Zen/"),
+            "${MediaStore.MediaColumns.DATE_MODIFIED} DESC, ${MediaStore.MediaColumns._ID} DESC",
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) ContentUris.withAppendedId(collection, cursor.getLong(0)) else null
+        }
+    } catch (error: Exception) {
+        Log.w(TAG, "Could not find the shared Zen marker; trying a new copy", error)
+        null
     }
 
     private fun insertShared(text: String) {
