@@ -20,3 +20,5 @@
 | 20261217-162332 | welcome-screen | workspace-write | `01a28319-77c6-7203-bd5a-204adfa00683` | exit 0 | done | CHANGED | 719940 in / 19634 out | orchestration\runs\20261217-162332-welcome-screen |
 | 20261217-164415 | welcome-screen-2 | workspace-write | `01a28319-77c6-7203-bd5a-204adfa00683` | exit 0 | done | CHANGED | 1100246 in / 22905 out | orchestration\runs\20261217-164415-welcome-screen-2 |
 | 20261217-165415 | welcome-screen-3 | workspace-write | `01a28319-77c6-7203-bd5a-204adfa00683` | exit 0 | done | CHANGED | 1404019 in / 24289 out | orchestration\runs\20261217-165415-welcome-screen-3 |
+| 20261217-170854 | welcome-motion | workspace-write | `01a28343-005c-7752-b17c-01bba9b5fff5` | exit 0 | done | CHANGED | 1248669 in / 30557 out | orchestration\runs\20261217-170854-welcome-motion |
+| 20261217-174320 | welcome-handoff | workspace-write | `01a28362-86f7-7cb3-a232-27ec045482f8` | exit 0 | done | CHANGED | 658158 in / 18144 out | orchestration\runs\20261217-174320-welcome-handoff |

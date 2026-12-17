@@ -6,6 +6,7 @@
 
 package app.zen.browser.ui.settings
 
+import app.zen.browser.ui.main.MainActivity
 import app.zen.browser.ui.main.PageCardRadius
 import app.zen.browser.ui.main.PageCardInset
 import app.zen.browser.ui.main.zenGround
@@ -280,6 +281,13 @@ private fun GeneralSettings(viewModel: SettingsViewModel) {
         onSelect = { viewModel.set(PrefKeys.OPEN_LINKS_IN_APPS, it) },
     )
     Note("Applies when you tap a link to another app. With Never selected, Zen uses a web page when one is available.")
+    Divider()
+    NavRow(null, "Show welcome screen again", "Your tabs and settings stay as they are") {
+        context.startActivity(
+            Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_REPLAY_WELCOME),
+        )
+        (context as? Activity)?.finish()
+    }
     if (picker) {
         SearchEngineDialog(
             currentEngine = engine,

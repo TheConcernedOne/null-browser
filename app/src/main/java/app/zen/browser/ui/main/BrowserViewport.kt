@@ -36,7 +36,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -195,7 +198,15 @@ fun NewTabPage(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(ZenSpacing.xxl))
-            ZenMarkLarge(accent = colors.primary, ink = colors.onSurface)
+            val markModifier = if (!isPrivate) {
+                val anchor = LocalZenMarkAnchor.current
+                DisposableEffect(anchor) {
+                    onDispose { anchor?.bounds = null }
+                }
+                Modifier.onGloballyPositioned { anchor?.bounds = it.boundsInRoot() }
+                    .graphicsLayer { alpha = if (anchor?.handoff == true) 0f else 1f }
+            } else Modifier
+            ZenMarkLarge(accent = colors.primary, ink = colors.onSurface, modifier = markModifier)
             Spacer(Modifier.height(ZenSpacing.l))
             Spacer(Modifier.height(ZenSpacing.xl))
             if (isPrivate) {

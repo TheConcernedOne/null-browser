@@ -121,9 +121,12 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             ZenTheme {
-                Box(Modifier.fillMaxSize()) {
-                    BrowserScreen(viewModel)
-                    WelcomeScreen(onboardingViewModel)
+                val markAnchor = remember { ZenMarkAnchor() }
+                CompositionLocalProvider(LocalZenMarkAnchor provides markAnchor) {
+                    Box(Modifier.fillMaxSize()) {
+                        BrowserScreen(viewModel)
+                        WelcomeScreen(onboardingViewModel)
+                    }
                 }
             }
         }
@@ -147,6 +150,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openFromIntent(intent: Intent?) {
+        if (intent?.action == ACTION_REPLAY_WELCOME) {
+            lifecycleScope.launch {
+                onboardingViewModel.awaitDecision()
+                onboardingViewModel.replay()
+            }
+            return
+        }
         if (intent?.action != Intent.ACTION_VIEW) return
         val url = intent.dataString ?: return
         if (url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)) {
@@ -155,6 +165,11 @@ class MainActivity : ComponentActivity() {
                 viewModel.createNewTab(url)
             }
         }
+    }
+
+    companion object {
+        /** Sent by Settings to show the Welcome screen again over the browser. */
+        const val ACTION_REPLAY_WELCOME = "app.zen.browser.action.REPLAY_WELCOME"
     }
 }
 
