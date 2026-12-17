@@ -64,7 +64,7 @@ class SettingsViewModel @Inject constructor(
     val closeInactiveTabs = state(PrefKeys.CLOSE_INACTIVE_TABS, CloseInactiveTabs.NEVER.pref)
 
     // Appearance
-    val theme = state(PrefKeys.THEME, ThemeMode.SYSTEM.pref)
+    val theme = state(PrefKeys.THEME, ThemeMode.DEFAULT.pref)
     val toolbarPosition = state(PrefKeys.TOOLBAR_POSITION, ToolbarPosition.BOTTOM.pref)
 
     // Privacy and security

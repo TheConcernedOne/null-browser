@@ -17,7 +17,7 @@ object PrefKeys {
     const val OPEN_LINKS_IN_APPS = "zen.general.open_links_in_apps"
 
     // Appearance
-    /** "system" | "light" | "dark" */
+    /** "dark" (default) | "system" | "light". Shown as Settings > Miscellaneous > Light colours. */
     const val THEME = "zen.general.theme"
     /** "zen" | "dynamic" (Android 12+ wallpaper colours) */
     const val PALETTE = "zen.appearance.palette"

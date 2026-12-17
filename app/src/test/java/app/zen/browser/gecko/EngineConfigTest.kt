@@ -19,7 +19,8 @@ class EngineConfigTest {
         assertEquals(ContentBlocking.AntiTracking.STRICT, config.antiTracking)
         assertEquals(ContentBlocking.EtpLevel.STRICT, config.etpLevel)
         assertEquals(GeckoRuntimeSettings.ALLOW_ALL, config.insecureConnections)
-        assertEquals(GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM, config.colorScheme)
+        // Zen is dark unless light colours are turned on in Settings > Miscellaneous.
+        assertEquals(GeckoRuntimeSettings.COLOR_SCHEME_DARK, config.colorScheme)
     }
 
     @Test

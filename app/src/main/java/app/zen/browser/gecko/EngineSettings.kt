@@ -50,7 +50,7 @@ data class EngineConfig(
     val fontScalePercent: Int = 100,
     val forceZoom: Boolean = false,
     val remoteDebugging: Boolean = false,
-    val theme: String = "system",
+    val theme: String = "dark",
 ) {
     val cookieBehavior: Int
         get() = when (cookies) {
@@ -132,7 +132,7 @@ data class EngineConfig(
             fontScalePercent = prefs.get(PrefKeys.FONT_SCALE_PERCENT, 100),
             forceZoom = prefs.get(PrefKeys.FORCE_ZOOM, false),
             remoteDebugging = prefs.get(PrefKeys.REMOTE_DEBUGGING, false),
-            theme = prefs.get(PrefKeys.THEME, "system"),
+            theme = prefs.get(PrefKeys.THEME, "dark"),
         )
     }
 }
@@ -148,7 +148,7 @@ object EngineSettings {
         PrefKeys.FONT_SCALE_PERCENT to 100,
         PrefKeys.FORCE_ZOOM to false,
         PrefKeys.REMOTE_DEBUGGING to false,
-        PrefKeys.THEME to "system",
+        PrefKeys.THEME to "dark",
     )
 
     /** Call on the main thread once the runtime exists. Observers live as long as the process. */

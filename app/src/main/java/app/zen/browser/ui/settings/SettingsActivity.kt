@@ -49,6 +49,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Accessibility
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Tab
@@ -157,11 +158,12 @@ class SettingsActivity : ComponentActivity() {
 private enum class Section(val title: String, val summary: String, val icon: ImageVector) {
     GENERAL("General", "Search engine, default browser, app links", Icons.Outlined.Tune),
     TABS("Tabs", "Grid or list, closing tabs", Icons.Outlined.Tab),
-    APPEARANCE("Appearance", "Theme, colours, toolbar position", Icons.Outlined.Palette),
+    APPEARANCE("Appearance", "Toolbar position", Icons.Outlined.Palette),
     PRIVACY("Privacy and security", "Tracking protection, cookies, HTTPS-Only", Icons.Outlined.Security),
     PERMISSIONS("Site permissions", "Location, camera, microphone, notifications", Icons.Outlined.VerifiedUser),
     DATA("Browsing data", "Delete tabs, history and site data", Icons.Outlined.DeleteSweep),
     ACCESSIBILITY("Accessibility", "Text size, zoom, motion", Icons.Outlined.Accessibility),
+    MISC("Miscellaneous", "Light colours", Icons.Outlined.MoreHoriz),
     ABOUT("About", "Version, engine and license", Icons.Outlined.Info),
 }
 
@@ -248,6 +250,7 @@ fun SettingsScreen(
                         Section.PERMISSIONS -> PermissionsSettings()
                         Section.DATA -> DataSettings(viewModel)
                         Section.ACCESSIBILITY -> AccessibilitySettings(viewModel)
+                        Section.MISC -> MiscSettings(viewModel)
                         Section.ABOUT -> AboutSettings(viewModel)
                     }
                 }
@@ -343,16 +346,7 @@ private fun TabsSettings(viewModel: SettingsViewModel) {
 
 @Composable
 private fun AppearanceSettings(viewModel: SettingsViewModel, hideToolbarWhileScrolling: Boolean) {
-    val theme by viewModel.theme.collectAsStateWithLifecycle()
     val toolbar by viewModel.toolbarPosition.collectAsStateWithLifecycle()
-    GroupLabel("Theme")
-    RadioGroup(
-        options = ThemeMode.entries.map { it.pref to it.label },
-        selected = ThemeMode.fromPref(theme).pref,
-        onSelect = { viewModel.set(PrefKeys.THEME, it) },
-    )
-    Note("Websites get the same light or dark preference.")
-    Divider()
     GroupLabel("Toolbar position")
     RadioGroup(
         options = listOf(ToolbarPosition.BOTTOM.pref to "Bottom (easier to reach)", ToolbarPosition.TOP.pref to "Top"),
@@ -365,6 +359,18 @@ private fun AppearanceSettings(viewModel: SettingsViewModel, hideToolbarWhileScr
         checked = hideToolbarWhileScrolling,
         onChange = { viewModel.set(PrefKeys.HIDE_TOOLBAR_WHILE_SCROLLING, it) },
     )
+}
+
+@Composable
+private fun MiscSettings(viewModel: SettingsViewModel) {
+    val theme by viewModel.theme.collectAsStateWithLifecycle()
+    GroupLabel("Light colours")
+    RadioGroup(
+        options = ThemeMode.entries.map { it.pref to it.label },
+        selected = ThemeMode.fromPref(theme).pref,
+        onSelect = { viewModel.set(PrefKeys.THEME, it) },
+    )
+    Note("Zen is dark unless you turn light colours on. Websites get the same light or dark preference.")
 }
 
 @Composable

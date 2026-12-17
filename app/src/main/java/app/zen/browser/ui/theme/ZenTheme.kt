@@ -122,13 +122,15 @@ object ZenTheme {
 // that ground. One peach accent marks only what is live or can be pressed.
 // ---------------------------------------------------------------------------------------------------------------
 
+/** Zen is dark by default; light colours are opt-in (Settings > Miscellaneous > Light colours). */
 enum class ThemeMode(val pref: String, val label: String) {
+    DARK("dark", "Off"),
     SYSTEM("system", "Follow system"),
-    LIGHT("light", "Light"),
-    DARK("dark", "Dark");
+    LIGHT("light", "Always");
 
     companion object {
-        fun fromPref(value: String?) = entries.firstOrNull { it.pref == value } ?: SYSTEM
+        val DEFAULT = DARK
+        fun fromPref(value: String?) = entries.firstOrNull { it.pref == value } ?: DEFAULT
     }
 }
 
@@ -319,7 +321,7 @@ val AddressTextStyle = TextStyle(fontSize = 16.sp, lineHeight = 22.sp)
 fun ZenTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val prefs = remember(context) { (context.applicationContext as ZenBrowserApp).preferencesRepository }
-    val modePref by remember(prefs) { prefs.observe(PrefKeys.THEME, ThemeMode.SYSTEM.pref) }.observeAsState()
+    val modePref by remember(prefs) { prefs.observe(PrefKeys.THEME, ThemeMode.DEFAULT.pref) }.observeAsState()
     val reduceMotionPref by remember(prefs) { prefs.observe(PrefKeys.REDUCE_MOTION, false) }.observeAsState(false)
 
     val dark = when (ThemeMode.fromPref(modePref)) {
