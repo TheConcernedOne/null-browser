@@ -222,3 +222,12 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: not fixed (out of scope for brief 018). Brief 018 added a correct helper for `files/zen_identity.json` only.
 - tried and failed: n/a
 - tags: backup, datastore, reinstall
+
+## BUG-022: Welcome marker duplicated in Documents/Zen; picker opened on Recent
+- first seen / last seen: 2026-12-17 / 2026-12-17   (Xiaomi, Android 17, debug build of brief 018)
+- symptom: (1) Continue on Welcome back created `zen-identity (1).json` next to the existing marker. (2) "I've used Zen before" opened the picker on Recent, whose search only covers Recent, so the marker couldn't be found.
+- where: `onboarding/MarkerStore.kt` (`write`), `ui/onboarding/WelcomeScreen.kt` (picker contract).
+- root cause: (1) the shared URI was only kept in memory, so a new process inserted again. (2) no `EXTRA_INITIAL_URI`.
+- fix: 2026-12-17, a3570f1 (query MediaStore for the app's own `Documents/Zen/zen-identity.json` before inserting) and 2943b08 (picker opens at `primary:Documents/Zen`). Phone re-check 17:01: picker opened in Documents/Zen, picked marker updated in place (firstUsedAt kept), no new file.
+- tried and failed: n/a. Expected, not a bug: after a reinstall without backup restore, finishing via Get started/back writes a new copy, because the new install can't see the orphaned one.
+- tags: onboarding, mediastore, saf
