@@ -26,6 +26,8 @@
     <string name="extensions">Extensions</string>
     <string name="privacy">Privacy</string>
     <string name="appearance">Appearance</string>
+    <string name="fullscreen_browsing">Full-screen browsing</string>
+    <string name="fullscreen_browsing_summary">Hide the address bar and system bars on web pages. Swipe up to show them.</string>
     <string name="sync">Sync</string>
     <string name="about">About</string>
     <string name="homepage">Homepage</string>

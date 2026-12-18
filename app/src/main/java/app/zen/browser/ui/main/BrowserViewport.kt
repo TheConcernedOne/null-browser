@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import app.zen.browser.gecko.PageSwipe
 import app.zen.browser.gecko.ZenGeckoSession
 import app.zen.browser.gecko.ZenGeckoView
 import app.zen.browser.gecko.toolbarClipping
@@ -64,10 +65,11 @@ import org.mozilla.geckoview.GeckoView
  * colour as the compositor's clear colour).
  */
 @Composable
-fun PageViewport(session: ZenGeckoSession?, modifier: Modifier = Modifier,
+internal fun PageViewport(session: ZenGeckoSession?, modifier: Modifier = Modifier,
     toolbarHeightPx: Int = 0, hiddenPx: () -> Float = { 0f },
     pullEnabled: Boolean = true, androidAutofill: Boolean = false,
     onScroll: (Float, Boolean) -> Unit = { _, _ -> },
+    onPageGesture: ((PageSwipe?) -> Unit)? = null,
     onPull: (Float) -> Unit = {}, onRefresh: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -82,6 +84,7 @@ fun PageViewport(session: ZenGeckoSession?, modifier: Modifier = Modifier,
         it.setSystemAutofill(androidAutofill)
         it.onPull = { value -> pull(value) }
         it.onRefresh = { refresh() }
+        it.onPageGesture = onPageGesture
     })
     LaunchedEffect(geckoView, toolbarHeightPx, session) {
         geckoView.setDynamicToolbarMaxHeight(toolbarHeightPx)

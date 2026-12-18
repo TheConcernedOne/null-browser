@@ -73,9 +73,12 @@ internal fun BrowserPageLayout(
     modifier: Modifier = Modifier,
     page: @Composable () -> Unit,
     toolbar: @Composable () -> Unit,
+    topOverlay: @Composable () -> Unit = {},
 ) {
-    Layout(content = { Box { page() }; Box { toolbar() } }, modifier = modifier.clipToBounds()) { children, constraints ->
+    Layout(content = { Box { page() }; Box { toolbar() }; Box { topOverlay() } },
+        modifier = modifier.clipToBounds()) { children, constraints ->
         val bar = children[1].measure(constraints.copy(minHeight = 0))
+        val overlay = children[2].measure(constraints.copy(minHeight = 0))
         onToolbarHeight(bar.height)
         val content = children[0].measure(Constraints.fixed(constraints.maxWidth, constraints.maxHeight))
         layout(constraints.maxWidth, constraints.maxHeight) {
@@ -83,6 +86,8 @@ internal fun BrowserPageLayout(
             val visible = bar.height - hidden
             content.placeRelative(0, if (position == ToolbarPosition.TOP) visible else 0)
             bar.placeRelative(0, if (position == ToolbarPosition.TOP) -hidden else constraints.maxHeight - visible)
+            val overlayOffset = if (bar.height > 0) (overlay.height * (hidden.toFloat() / bar.height)).toInt() else 0
+            overlay.placeRelative(0, -overlayOffset)
         }
     }
 }

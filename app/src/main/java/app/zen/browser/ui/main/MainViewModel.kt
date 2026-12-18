@@ -323,6 +323,7 @@ class MainViewModel @Inject constructor(
     val searchCustomTemplate: StateFlow<String> = prefState(PrefKeys.SEARCH_CUSTOM_TEMPLATE, "")
     val androidAutofill: StateFlow<Boolean> = prefState(PrefKeys.ANDROID_AUTOFILL, false)
     val hideToolbarWhileScrolling: StateFlow<Boolean> = prefState(PrefKeys.HIDE_TOOLBAR_WHILE_SCROLLING, true)
+    val fullscreenBrowsing: StateFlow<Boolean> = prefState(PrefKeys.FULLSCREEN_BROWSING, true)
     val toolbarPosition: StateFlow<ToolbarPosition> = prefs.observe(PrefKeys.TOOLBAR_POSITION, ToolbarPosition.BOTTOM.pref)
         .asFlow().map { ToolbarPosition.fromPref(it) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, ToolbarPosition.BOTTOM)
