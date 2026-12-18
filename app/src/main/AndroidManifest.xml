@@ -99,6 +99,11 @@
             android:exported="false"
             android:theme="@style/Theme.ZenBrowser.Settings" />
 
+        <activity
+            android:name=".ui.settings.ImportFirefoxActivity"
+            android:exported="false"
+            android:theme="@style/Theme.ZenBrowser.Settings" />
+
         <service
             android:name=".service.MediaPlaybackService"
             android:exported="false"
