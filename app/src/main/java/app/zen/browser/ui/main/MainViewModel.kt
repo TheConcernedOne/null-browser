@@ -82,6 +82,7 @@ data class TabRuntime(
     val desktopMode: Boolean = false,
     /** Sticky for this tab's lifetime, including session suspension. */
     val hasShownPage: Boolean = false,
+    val readerView: Boolean = false,
 ) {
     val isLoading: Boolean get() = progress != null
 }
@@ -201,6 +202,9 @@ class MainViewModel @Inject constructor(
     val currentSession: StateFlow<ZenGeckoSession?> = _currentSession.asStateFlow()
 
     val mediaPlayback = getApplication<ZenBrowserApp>().mediaPlayback
+    val translations = getApplication<ZenBrowserApp>().translations
+    val offerTranslation = prefs.observe(PrefKeys.OFFER_TRANSLATION, true).asFlow()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
     private var browserVisible = true
 
     fun setBrowserVisible(visible: Boolean) {
@@ -353,6 +357,8 @@ class MainViewModel @Inject constructor(
     private val startup: Job
 
     init {
+        // Run the hardware capability check even when startup restores only the new-tab page.
+        getApplication<ZenBrowserApp>().geckoRuntime
         viewModelScope.launch {
             prefs.observe(PrefKeys.PRIVATE_TABS_PASSCODE, "").asFlow().collect { stored ->
                 val wasEnabled = _privateLockEnabled.value
@@ -809,6 +815,7 @@ class MainViewModel @Inject constructor(
     fun reload() = _currentSession.value?.reload()
     fun stop() = _currentSession.value?.stop()
     fun exitFullscreen() = _currentSession.value?.session?.exitFullScreen()
+    fun toggleReaderView() { _currentSession.value?.toggleReaderView() }
 
     fun currentUrl(): String? = currentTab()?.let { sessions[it.id]?.getUrl() ?: it.url }?.takeUnless { it == NEW_TAB_URL }
 
@@ -993,7 +1000,11 @@ class MainViewModel @Inject constructor(
         }
 
         override fun onHistoryChange(canGoBack: Boolean, canGoForward: Boolean) {
-            updateRuntime(tabId) { it.copy(canGoBack = canGoBack, canGoForward = canGoForward) }
+            updateRuntime(tabId) { it.copy(canGoBack = canGoBack || it.readerView, canGoForward = canGoForward) }
+        }
+
+        override fun onReaderChange(reader: Boolean) {
+            updateRuntime(tabId) { it.copy(readerView = reader, canGoBack = reader || sessions[tabId]?.canGoBack() == true) }
         }
 
         override fun onFirstContentfulPaint() {

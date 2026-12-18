@@ -8,8 +8,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import app.zen.browser.gecko.readerUrl
+import app.zen.browser.gecko.articleUrl
 
 class AddressDisplayTest {
+    @Test
+    fun readerShowsTheOriginalHostAndEditableArticleUrl() {
+        val article = "https://www.Example.com:8443/news?x=1#section"
+        val reader = readerUrl(article)!!
+        assertEquals("Example.com", displayHost(reader))
+        assertEquals(article, articleUrl(reader))
+        assertTrue(isSecureUrl(reader))
+        assertFalse(isSecureUrl(readerUrl("http://example.com/article")!!))
+    }
     @Test
     fun showsOnlyTheWebHost() {
         assertEquals("iana.org", displayHost("https://www.iana.org/domains/example?x=1"))

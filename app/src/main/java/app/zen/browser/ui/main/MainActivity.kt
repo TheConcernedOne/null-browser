@@ -279,6 +279,12 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     val groups by viewModel.groups.collectAsStateWithLifecycle()
     val currentTabId by viewModel.currentTabId.collectAsStateWithLifecycle()
     val session by viewModel.currentSession.collectAsStateWithLifecycle()
+    val translationsSupported by viewModel.translations.supported.collectAsStateWithLifecycle()
+    val offerTranslation by viewModel.offerTranslation.collectAsStateWithLifecycle()
+    val pageTranslation by (session?.translations?.state ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(app.zen.browser.gecko.PageTranslationState())
+    }).collectAsStateWithLifecycle()
+    var translationOpen by remember(session, pageTranslation.page) { mutableStateOf(false) }
     val runtime by viewModel.currentRuntime.collectAsStateWithLifecycle()
     val pageFullscreen by viewModel.fullscreen.collectAsStateWithLifecycle()
     val fullscreen = pageFullscreen || pictureInPicture
@@ -580,6 +586,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         onDownloads = { context.startActivity(Intent(context, DownloadsActivity::class.java)) },
         onMenuVisibilityChange = { menuOpen = it; if (it) toolbarHidden = 0f },
         onUblock = { session?.let { extensions.clickBrowserAction(UBLOCK_EXTENSION_ID, it.session) } },
+        onTranslate = { translationOpen = true; session?.translations?.dismissOffer() },
+        onReader = viewModel::toggleReaderView,
     )
 
     // A Surface, not a plain background: it sets the content colour, so text and icons that don't pick a
@@ -626,6 +634,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                         isBookmarked = isBookmarked,
                         privateHidden = privateHidden,
                         ublockAction = browserActions[UBLOCK_EXTENSION_ID],
+                        translationsSupported = translationsSupported,
                     )
                 }
             }
@@ -732,6 +741,20 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                 )
             }
         }
+        if (translationsSupported && offerTranslation && pageTranslation.offer && !translationOpen &&
+            !trayOpen && !addressFocused && !menuOpen && !fullscreen &&
+            pageTranslation.detectedLanguage?.let {
+                !app.zen.browser.gecko.sameTranslationLanguage(it, java.util.Locale.getDefault().toLanguageTag())
+            } == true) {
+            BrowserModeTheme(isPrivate) {
+                TranslationOffer(
+                    onTranslate = { session?.translations?.dismissOffer(); translationOpen = true },
+                    onDismiss = { session?.translations?.dismissOffer() },
+                    modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding()
+                        .padding(horizontal = ZenSpacing.m).padding(bottom = 88.dp),
+                )
+            }
+        }
     }
     }
     }
@@ -754,6 +777,9 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     }
 
     BrowserModeTheme(isPrivate) {
+        if (translationOpen && translationsSupported) session?.let {
+            TranslationSheet(it.translations, viewModel.translations, onDismiss = { translationOpen = false })
+        }
         ExtensionPopupUi(extensions)
         PagePromptUi(pagePrompt, launchedPagePrompt, viewModel::markPagePromptLaunched, viewModel::pagePromptReturned, viewModel::pagePromptById)
         linkContext?.let { item ->

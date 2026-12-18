@@ -169,6 +169,7 @@ class SettingsActivity : ComponentActivity() {
 /** Top-level settings categories. Only features that exist in this build are listed. */
 private enum class Section(val title: String, val summary: String, val icon: ImageVector) {
     GENERAL("General", "Search engine, default browser, app links", Icons.Outlined.Tune),
+    TRANSLATIONS("Translation languages", "Downloaded on-device language models", Icons.Outlined.Tune),
     TABS("Tabs", "Grid or list, closing tabs", Icons.Outlined.Tab),
     APPEARANCE("Appearance", "Toolbar position", Icons.Outlined.Palette),
     PRIVACY("Privacy and security", "Tracking protection, cookies, HTTPS-Only", Icons.Outlined.Security),
@@ -199,7 +200,11 @@ fun SettingsScreen(
     val release by viewModel.releaseUpdates.available.collectAsStateWithLifecycle()
     val context = LocalContext.current
     BackHandler(enabled = deleting || (section != null && deepLinked == null)) {
-        if (!deleting) section = if (section in setOf(Section.PASSWORDS, Section.PERMISSIONS)) Section.PRIVACY else null
+        if (!deleting) section = when (section) {
+            Section.PASSWORDS, Section.PERMISSIONS -> Section.PRIVACY
+            Section.TRANSLATIONS -> Section.GENERAL
+            else -> null
+        }
     }
     LaunchedEffect(clearResult) {
         clearResult?.let { result ->
@@ -224,7 +229,14 @@ fun SettingsScreen(
                 title = { Text(section?.title ?: "Settings") },
                 navigationIcon = {
                     IconButton(
-                        onClick = { if (section in setOf(Section.PASSWORDS, Section.PERMISSIONS) && deepLinked == null) section = Section.PRIVACY else if (section != null && deepLinked == null) section = null else onClose() },
+                        onClick = {
+                            if (deepLinked != null || section == null) onClose()
+                            else section = when (section) {
+                                Section.PASSWORDS, Section.PERMISSIONS -> Section.PRIVACY
+                                Section.TRANSLATIONS -> Section.GENERAL
+                                else -> null
+                            }
+                        },
                         enabled = !deleting,
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -262,14 +274,15 @@ fun SettingsScreen(
                             }
                         }
                     }
-                    Section.entries.filter { it != Section.PASSWORDS && it != Section.PERMISSIONS }.forEach { s ->
+                    Section.entries.filter { it !in setOf(Section.PASSWORDS, Section.PERMISSIONS, Section.TRANSLATIONS) }.forEach { s ->
                         item(key = s.name) { NavRow(s.icon, s.title, s.summary) { section = s } }
                     }
                 }
                 Section.PASSWORDS -> PasswordSettings(viewModel, content)
                 else -> Column(content.verticalScroll(rememberScrollState()).padding(bottom = ZenSpacing.xl)) {
                     when (current) {
-                        Section.GENERAL -> GeneralSettings(viewModel)
+                        Section.GENERAL -> GeneralSettings(viewModel, onLanguages = { section = Section.TRANSLATIONS })
+                        Section.TRANSLATIONS -> TranslationSettings(viewModel)
                         Section.TABS -> TabsSettings(viewModel)
                         Section.APPEARANCE -> AppearanceSettings(viewModel, hideToolbarWhileScrolling)
                         Section.PRIVACY -> PrivacySettings(viewModel,
@@ -294,12 +307,14 @@ fun SettingsScreen(
 // -------------------------------------------------------------------------------------------------------------
 
 @Composable
-private fun GeneralSettings(viewModel: SettingsViewModel) {
+private fun GeneralSettings(viewModel: SettingsViewModel, onLanguages: () -> Unit) {
     val context = LocalContext.current
     val backgroundMedia by viewModel.playMediaInBackground.collectAsStateWithLifecycle()
     val enginePref by viewModel.searchEngine.collectAsStateWithLifecycle()
     val template by viewModel.searchCustomTemplate.collectAsStateWithLifecycle()
     val appLinks by viewModel.openLinksInApps.collectAsStateWithLifecycle()
+    val translationsSupported by viewModel.translations.supported.collectAsStateWithLifecycle()
+    val offerTranslation by viewModel.offerTranslation.collectAsStateWithLifecycle()
     val engine = SearchEngine.fromPref(enginePref)
     var picker by rememberSaveable { mutableStateOf(false) }
 
@@ -316,6 +331,15 @@ private fun GeneralSettings(viewModel: SettingsViewModel) {
         checked = backgroundMedia,
         onChange = { viewModel.set(PrefKeys.PLAY_MEDIA_IN_BACKGROUND, it) },
     )
+    if (translationsSupported) {
+        SwitchRow(
+            title = "Offer to translate pages",
+            summary = "Suggest on-device translation for pages in another language.",
+            checked = offerTranslation,
+            onChange = { viewModel.set(PrefKeys.OFFER_TRANSLATION, it) },
+        )
+        NavRow(null, "Translation languages", "Manage downloaded language models", onLanguages)
+    }
     Divider()
     GroupLabel("Open links in apps")
     RadioGroup(

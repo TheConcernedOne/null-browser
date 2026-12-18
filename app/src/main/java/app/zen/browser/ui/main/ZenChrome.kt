@@ -60,6 +60,10 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.MenuBook
+import app.zen.browser.gecko.articleUrl
+import app.zen.browser.gecko.isHttpPage
 import androidx.compose.material3.Switch
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.DropdownMenuItem
@@ -159,6 +163,8 @@ class ToolbarActions(
     val onDownloads: () -> Unit = {},
     val onMenuVisibilityChange: (Boolean) -> Unit = {},
     val onUblock: () -> Unit = {},
+    val onTranslate: () -> Unit = {},
+    val onReader: () -> Unit = {},
 )
 
 /**
@@ -183,10 +189,11 @@ fun BrowserToolbar(
     isBookmarked: Boolean = false,
     privateHidden: Boolean = false,
     ublockAction: ExtensionBrowserAction? = null,
+    translationsSupported: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val motion = ZenTheme.motion
-    val pageUrl = tab?.url?.takeUnless { it == NEW_TAB_URL }.orEmpty()
+    val pageUrl = tab?.url?.let(::articleUrl)?.takeUnless { it == NEW_TAB_URL }.orEmpty()
     var address by remember(tab?.id) { mutableStateOf(TextFieldValue(pageUrl)) }
     var typedText by remember(tab?.id) { mutableStateOf(pageUrl) }
     var deleting by remember(tab?.id) { mutableStateOf(false) }
@@ -354,6 +361,8 @@ fun BrowserToolbar(
                         }
                         ToolbarMenu(hasPage = pageUrl.isNotEmpty(), hasSession = hasSession, runtime = runtime,
                             isPrivate = tab?.isIncognito == true, isBookmarked = isBookmarked,
+                            canRead = isHttpPage(pageUrl),
+                            canTranslate = translationsSupported && isHttpPage(pageUrl) && !runtime.readerView,
                             privateHidden = privateHidden, ublockAction = ublockAction, actions = actions)
                     }
                 }
@@ -410,6 +419,10 @@ private fun AddressPill(
                 Box(Modifier.size(ZenSize.addressBar), contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.Search, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(ZenSize.iconSmall))
                 }
+            }
+            if (showingPage && runtime.readerView) {
+                Icon(Icons.Outlined.MenuBook, contentDescription = "Reader view",
+                    tint = colors.primary, modifier = Modifier.padding(end = ZenSpacing.xs).size(18.dp))
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 // The editor always holds the full URL; while idle only the host is drawn over it.
@@ -479,6 +492,8 @@ private fun ToolbarMenu(
     isBookmarked: Boolean,
     privateHidden: Boolean,
     ublockAction: ExtensionBrowserAction?,
+    canTranslate: Boolean,
+    canRead: Boolean,
     actions: ToolbarActions,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -554,6 +569,18 @@ private fun ToolbarMenu(
                     enabled = hasPage && hasSession,
                     onClick = { run(actions.onToggleDesktop) },
                 )
+            if (canRead) DropdownMenuItem(
+                text = { Text(if (runtime.readerView) "Close reader view" else "Reader view") },
+                leadingIcon = { Icon(Icons.Outlined.MenuBook, contentDescription = null) },
+                enabled = hasSession && !runtime.crashed,
+                onClick = { run(actions.onReader) },
+            )
+            if (canTranslate) DropdownMenuItem(
+                text = { Text("Translate page…") },
+                leadingIcon = { Icon(Icons.Outlined.Translate, contentDescription = null) },
+                enabled = hasSession && !runtime.crashed,
+                onClick = { run(actions.onTranslate) },
+            )
             ublockAction?.let { action ->
                 DropdownMenuItem(
                     text = { Text(action.title) },

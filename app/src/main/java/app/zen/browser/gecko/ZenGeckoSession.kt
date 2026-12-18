@@ -105,6 +105,11 @@ class ZenGeckoSession(
     private var currentUrl: String? = null
     /** Raw document URL, unlike currentUrl which deliberately retains the failed URL on error pages. */
     private var contentUrl: String? = null
+    /** Reader navigation keeps the article in currentUrl, with the actual document retained in contentUrl. */
+    val isReaderView: Boolean get() = contentUrl?.let(::readerArticleUrl) != null
+    private var readerOpenedHere = false
+    val translations = PageTranslations(session, (appContext as ZenBrowserApp).translations,
+        promptScope, { contentUrl }, privateMode)
     private var historyTitle: String? = null
     /** Last URL Gecko reported as a top-level visit (or recorded by the fallback) in this tab. */
     private var lastReportedTopLevelUrl: String? = null
@@ -147,6 +152,7 @@ class ZenGeckoSession(
     private var reportedLocation = false
 
     init {
+        session.setTranslationsSessionDelegate(translations)
         session.setMediaSessionDelegate(media)
         session.scrollDelegate = object : GeckoSession.ScrollDelegate {
             override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
@@ -163,12 +169,13 @@ class ZenGeckoSession(
                     flags: Int,
                 ): GeckoResult<Boolean> {
                     val recorder = this@ZenGeckoSession.historyRecorder
-                    if (flags and GeckoSession.HistoryDelegate.VISIT_TOP_LEVEL != 0) lastReportedTopLevelUrl = url
+                    val visitUrl = historyUrl(url)
+                    if (flags and GeckoSession.HistoryDelegate.VISIT_TOP_LEVEL != 0 && visitUrl != null) lastReportedTopLevelUrl = visitUrl
                     if (recorder == null || !shouldRecordVisit(url, flags)) return GeckoResult.fromValue(false)
-                    recorder.onVisit(url)
+                    recorder.onVisit(visitUrl!!)
                     // Gecko can deliver the title before the visit; fill it after the row is created too.
-                    if (contentUrl == url && !loadAttemptFailed) {
-                        historyTitle?.let { recorder.onTitle(url, it) }
+                    if (contentUrl?.let(::historyUrl) == visitUrl && !loadAttemptFailed) {
+                        historyTitle?.let { recorder.onTitle(visitUrl, it) }
                     }
                     return GeckoResult.fromValue(true)
                 }
@@ -179,6 +186,7 @@ class ZenGeckoSession(
 
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
+                translations.pageStarted()
                 pageScrollY = 0
                 scrollListener?.invoke(0)
                 sitePermissions.pageStarted()
@@ -196,7 +204,7 @@ class ZenGeckoSession(
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 Log.d(tag, "onPageStop success=$success failed=$loadAttemptFailed")
                 if (!loadAttemptFailed) navigationListener?.onLoadFailed(false)
-                val url = contentUrl
+                val url = contentUrl?.let(::historyUrl)
                 val recorder = historyRecorder
                 if (recorder != null && needsFallbackVisit(url, success && !loadAttemptFailed, lastReportedTopLevelUrl)) {
                     recorder.onVisit(url!!)
@@ -235,8 +243,10 @@ class ZenGeckoSession(
                 val isErrorPage = url != null && url.startsWith(ERROR_PAGE_PREFIX)
                 if (contentUrl != url) historyTitle = null
                 contentUrl = url
-                val shown = if (isErrorPage) failedUrl ?: url else url
+                if (url?.let(::readerArticleUrl) == null) readerOpenedHere = false
+                val shown = (if (isErrorPage) failedUrl ?: url else url)?.let(::articleUrl)
                 currentUrl = shown
+                navigationListener?.onReaderChange(isReaderView)
                 media.locationChanged(shown)
                 shown?.let { navigationListener?.onLocationChange(it) }
             }
@@ -298,7 +308,7 @@ class ZenGeckoSession(
                 currentTitle = title
                 historyTitle = title
                 title?.let { navigationListener?.onTitleChange(it) }
-                val url = contentUrl
+                val url = contentUrl?.let(::historyUrl)
                 if (title != null && url != null && !loadAttemptFailed &&
                     shouldRecordVisit(url, GeckoSession.HistoryDelegate.VISIT_TOP_LEVEL)) {
                     historyRecorder?.onTitle(url, title)
@@ -456,18 +466,33 @@ class ZenGeckoSession(
         extensions.attachSession(session)
     }
 
-    fun loadUrl(url: String) {
+    fun loadUrl(url: String, replaceHistory: Boolean = false) {
         if (!isLocalFile(url)) {
             if (crashed || killedInBackground) reopen()
             // Gecko reports page start only once the request is under way; on a cold start that is seconds away.
             // Announce the load now so the UI can show activity (and Stop) straight away. onPageStop ends it.
             navigationListener?.onPageStart(url)
             if (!reportedLocation && url != "about:blank") restoring = true
-            session.loadUri(url)
+            session.load(GeckoSession.Loader().uri(url).flags(
+                if (replaceHistory) GeckoSession.LOAD_FLAGS_REPLACE_HISTORY else GeckoSession.LOAD_FLAGS_NONE,
+            ))
         }
     }
 
-    fun goBack() = session.goBack()
+    fun toggleReaderView() {
+        val article = currentUrl ?: return
+        if (isReaderView) {
+            if (readerOpenedHere && canGoBack) session.goBack() else loadUrl(article, replaceHistory = true)
+        } else {
+            val reader = readerUrl(article) ?: return
+            readerOpenedHere = true
+            loadUrl(reader)
+        }
+    }
+
+    fun goBack() {
+        if (isReaderView) toggleReaderView() else session.goBack()
+    }
     fun goForward() = session.goForward()
     fun reload() = if (crashed) recover() else session.reload()
     fun stop() = session.stop()
@@ -803,6 +828,7 @@ class ZenGeckoSession(
         fun onTrackersBlocked(count: Int) {}
         fun onFirstContentfulPaint() {}
         fun onCrashChange(crashed: Boolean) {}
+        fun onReaderChange(reader: Boolean) {}
     }
 
     interface ContentListener {

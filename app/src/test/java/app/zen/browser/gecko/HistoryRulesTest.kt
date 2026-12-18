@@ -5,12 +5,27 @@
 package app.zen.browser.gecko
 
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mozilla.geckoview.GeckoSession.HistoryDelegate
 
 class HistoryRulesTest {
     private val topLevel = HistoryDelegate.VISIT_TOP_LEVEL
+
+    @Test
+    fun readerHistoryAlwaysUsesTheArticleAndAvoidsADuplicateFallbackVisit() {
+        val article = "https://example.com/news?language=de#section"
+        val reader = readerUrl(article)!!
+        assertEquals(article, historyUrl(reader))
+        assertTrue(shouldRecordVisit(reader, topLevel))
+        assertTrue(needsFallbackVisit(reader, true, null))
+        assertFalse(needsFallbackVisit(reader, true, article))
+        assertFalse(needsFallbackVisit(article, true, reader))
+        assertFalse(shouldRecordVisit(reader, topLevel or HistoryDelegate.VISIT_UNRECOVERABLE_ERROR))
+        assertNull(historyUrl("about:reader?url=about%3Aconfig"))
+    }
 
     @Test
     fun topLevelHttpAndHttps_areRecorded() {

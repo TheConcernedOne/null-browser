@@ -6,11 +6,13 @@ package app.zen.browser.gecko
 
 import org.mozilla.geckoview.GeckoSession.HistoryDelegate
 
+internal fun historyUrl(url: String): String? = articleUrl(url).takeIf(::isHttpPage)
+
 internal fun shouldRecordVisit(url: String, flags: Int): Boolean {
     val excluded = HistoryDelegate.VISIT_REDIRECT_SOURCE or
         HistoryDelegate.VISIT_REDIRECT_SOURCE_PERMANENT or HistoryDelegate.VISIT_UNRECOVERABLE_ERROR
     return flags and HistoryDelegate.VISIT_TOP_LEVEL != 0 && flags and excluded == 0 &&
-        (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true))
+        historyUrl(url) != null
 }
 
 /**
@@ -19,7 +21,7 @@ internal fun shouldRecordVisit(url: String, flags: Int): Boolean {
  * Gecko already reported a top-level visit for that URL in this tab.
  */
 internal fun needsFallbackVisit(url: String?, loadSucceeded: Boolean, lastReportedTopLevelUrl: String?): Boolean =
-    url != null && loadSucceeded && url != lastReportedTopLevelUrl &&
+    url != null && loadSucceeded && historyUrl(url) != lastReportedTopLevelUrl?.let(::historyUrl) &&
         shouldRecordVisit(url, HistoryDelegate.VISIT_TOP_LEVEL)
 
 /** Session callbacks hand history to the owner of the persistence scope. */

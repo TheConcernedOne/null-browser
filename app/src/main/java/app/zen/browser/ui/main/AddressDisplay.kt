@@ -4,10 +4,13 @@
 
 package app.zen.browser.ui.main
 
+import app.zen.browser.gecko.articleUrl
+
 private val trailingPort = Regex(":[0-9]*$")
 
 /** Keep the host's original case and any brackets around an IPv6 address. */
-fun displayHost(url: String): String {
+fun displayHost(pageUrl: String): String {
+    val url = articleUrl(pageUrl)
     if (url == "about:blank") return ""
     if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) {
         return url
@@ -20,4 +23,4 @@ fun displayHost(url: String): String {
     return if (host.startsWith("www.", ignoreCase = true)) host.drop(4) else host
 }
 
-fun isSecureUrl(url: String): Boolean = url.startsWith("https:", ignoreCase = true)
+fun isSecureUrl(url: String): Boolean = articleUrl(url).startsWith("https:", ignoreCase = true)

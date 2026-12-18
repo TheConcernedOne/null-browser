@@ -55,6 +55,7 @@ class ZenBrowserApp : Application(), Configuration.Provider {
             runtime.setAutocompleteStorageDelegate(loginStorage)
             extensions.start(runtime)
             EngineSettings.observe(runtime, preferencesRepository, MainScope())
+            translations.start()
         }
     }
 
@@ -113,6 +114,8 @@ class ZenBrowserApp : Application(), Configuration.Provider {
     }
 
     val extensions by lazy { Extensions(preferencesRepository) }
+
+    val translations by lazy { app.zen.browser.gecko.Translations() }
 
     val releaseUpdates by lazy { app.zen.browser.updates.ReleaseUpdates(this, preferencesRepository) }
 

@@ -61,6 +61,39 @@ class SettingsViewModel @Inject constructor(
     }
 
     val releaseUpdates = getApplication<ZenBrowserApp>().releaseUpdates
+    val translations = getApplication<ZenBrowserApp>().translations
+    val offerTranslation = state(PrefKeys.OFFER_TRANSLATION, true)
+    private val _translationModels = MutableStateFlow<List<app.zen.browser.gecko.TranslationModel>>(emptyList())
+    val translationModels = _translationModels.asStateFlow()
+    private val _modelsBusy = MutableStateFlow(false)
+    val modelsBusy = _modelsBusy.asStateFlow()
+    private val _modelsError = MutableStateFlow<String?>(null)
+    val modelsError = _modelsError.asStateFlow()
+
+    fun refreshTranslationModels() = modelOperation { }
+    fun deleteTranslationModel(code: String) = modelOperation { translations.deleteModel(code) }
+
+    private fun modelOperation(action: suspend () -> Unit) {
+        if (_modelsBusy.value || !translations.supported.value) return
+        _modelsBusy.value = true
+        _modelsError.value = null
+        viewModelScope.launch {
+            try {
+                kotlinx.coroutines.withTimeout(60_000) {
+                    action()
+                    _translationModels.value = translations.models()
+                }
+            } catch (cancelled: CancellationException) {
+                if (cancelled is kotlinx.coroutines.TimeoutCancellationException) {
+                    _modelsError.value = "Language model operation timed out. Try again."
+                } else throw cancelled
+            } catch (_: Exception) {
+                _modelsError.value = "Couldn't load or delete language models. Check your connection and try again."
+            } finally {
+                _modelsBusy.value = false
+            }
+        }
+    }
     val checkForUpdates = state(PrefKeys.CHECK_FOR_UPDATES, true)
     private val _sites = MutableStateFlow<List<StoredSitePermissions>>(emptyList())
     val sites = _sites.asStateFlow()
