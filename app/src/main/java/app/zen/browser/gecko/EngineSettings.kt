@@ -51,6 +51,7 @@ data class EngineConfig(
     val forceZoom: Boolean = false,
     val remoteDebugging: Boolean = false,
     val autofillLogins: Boolean = true,
+    val offerTranslation: Boolean = true,
     val theme: String = "dark",
 ) {
     val cookieBehavior: Int
@@ -103,6 +104,7 @@ data class EngineConfig(
         .forceUserScalableEnabled(forceZoom)
         .remoteDebuggingEnabled(remoteDebugging)
         .loginAutofillEnabled(autofillLogins)
+        .translationsOfferPopup(offerTranslation)
         .build()
 
     fun applyTo(runtime: GeckoRuntime) {
@@ -120,6 +122,7 @@ data class EngineConfig(
         settings.setForceUserScalableEnabled(forceZoom)
         settings.setRemoteDebuggingEnabled(remoteDebugging)
         settings.setLoginAutofillEnabled(autofillLogins)
+        settings.setTranslationsOfferPopup(offerTranslation)
     }
 
     companion object {
@@ -136,6 +139,7 @@ data class EngineConfig(
             forceZoom = prefs.get(PrefKeys.FORCE_ZOOM, false),
             remoteDebugging = prefs.get(PrefKeys.REMOTE_DEBUGGING, false),
             autofillLogins = prefs.get(PrefKeys.AUTOFILL_LOGINS, true),
+            offerTranslation = prefs.get(PrefKeys.OFFER_TRANSLATION, true),
             theme = prefs.get(PrefKeys.THEME, "dark"),
         )
     }
@@ -153,6 +157,7 @@ object EngineSettings {
         PrefKeys.FORCE_ZOOM to false,
         PrefKeys.REMOTE_DEBUGGING to false,
         PrefKeys.AUTOFILL_LOGINS to true,
+        PrefKeys.OFFER_TRANSLATION to true,
         PrefKeys.THEME to "dark",
     )
 

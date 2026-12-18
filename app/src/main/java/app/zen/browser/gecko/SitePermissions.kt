@@ -15,6 +15,8 @@ enum class SitePermission(val label: String, val androidPermissions: List<String
     CAMERA("camera", listOf(Manifest.permission.CAMERA)),
     MICROPHONE("microphone", listOf(Manifest.permission.RECORD_AUDIO));
 
+    val canRemember: Boolean get() = this != CAMERA && this != MICROPHONE
+
     companion object {
         fun fromContent(value: Int): SitePermission? = when (value) {
             PermissionDelegate.PERMISSION_GEOLOCATION -> LOCATION

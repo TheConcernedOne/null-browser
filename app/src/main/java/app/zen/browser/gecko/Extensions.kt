@@ -47,6 +47,7 @@ class Extensions(private val preferences: PreferencesRepository) {
     private val operations = Mutex()
     private lateinit var controller: WebExtensionController
     private lateinit var runtime: GeckoRuntime
+    private val readerView = ReaderView()
     private var installed = emptyList<WebExtension>()
     private val sessionActions = mutableMapOf<GeckoSession, MutableMap<String, WebExtension.Action>>()
     private val defaultActions = mutableMapOf<String, WebExtension.Action>()
@@ -90,14 +91,17 @@ class Extensions(private val preferences: PreferencesRepository) {
                 origins: Array<out String>,
                 dataCollectionPermissions: Array<out String>,
             ): GeckoResult<WebExtension.PermissionPromptResponse> {
-                // Arbitrary installs are not exposed. Never approve without a resumed prompt host.
-                if (promptHost == null || !_installing.value || extension.id != UBLOCK_EXTENSION_ID || promptResult != null) {
+                if (!isUserExtension(extension.id, extension.isBuiltIn)) {
+                    return GeckoResult.fromValue(WebExtension.PermissionPromptResponse(true, true, false))
+                }
+                // Only an AMO install started here may request approval from a resumed prompt host.
+                if (promptHost == null || !_installing.value || promptResult != null) {
                     return GeckoResult.fromValue(WebExtension.PermissionPromptResponse(false, false, false))
                 }
                 val result = GeckoResult<WebExtension.PermissionPromptResponse>()
                 val request = ExtensionInstallPrompt(
                     id = ++nextPromptId,
-                    name = extension.metaData?.name?.takeIf { it.isNotBlank() } ?: "uBlock Origin",
+                    name = extension.metaData?.name?.takeIf { it.isNotBlank() } ?: extension.id,
                     permissions = extensionPermissionDescriptions(
                         permissions.toList(), origins.toList(), dataCollectionPermissions.toList(),
                     ),
@@ -127,6 +131,7 @@ class Extensions(private val preferences: PreferencesRepository) {
                 dataCollectionPermissions: Array<out String>,
             ) = GeckoResult.deny()
         }
+        readerView.start(runtime)
         scope.launch {
             operations.withLock {
                 try {
@@ -145,12 +150,14 @@ class Extensions(private val preferences: PreferencesRepository) {
     }
 
     /** Register tab sessions even before extensions finish loading, so installs also bind existing tabs. */
-    internal fun attachSession(session: GeckoSession) {
+    internal fun attachSession(session: GeckoSession, reader: ReaderSession) {
+        readerView.attach(session, reader)
         sessionActions.getOrPut(session) { mutableMapOf() }
         installed.forEach { session.webExtensionController.setActionDelegate(it, actionDelegate(session)) }
     }
 
     internal fun detachSession(session: GeckoSession) {
+        readerView.detach(session)
         setSessionActive(session, false)
         sessionActions.remove(session)
         installed.forEach { session.webExtensionController.setActionDelegate(it, null) }
@@ -291,20 +298,33 @@ class Extensions(private val preferences: PreferencesRepository) {
     }
 
     fun installUblock() {
-        if (_installing.value || busyId != null || _refreshing.value || installed.any { it.id == UBLOCK_EXTENSION_ID }) return
+        if (installed.any { it.id == UBLOCK_EXTENSION_ID }) return
+        install(UBLOCK_INSTALL_URL)
+    }
+
+    fun install(url: String) {
+        if (!isAmoInstallUrl(url)) {
+            _installError.value = "Zen only installs add-ons from addons.mozilla.org"
+            return
+        }
+        if (_installing.value || busyId != null) return
+        if (promptHost == null) {
+            _installError.value = "Open Zen to install this add-on."
+            return
+        }
         _installing.value = true
         _installError.value = null
         scope.launch {
             operations.withLock {
                 try {
-                    controller.install(UBLOCK_INSTALL_URL, WebExtensionController.INSTALLATION_METHOD_MANAGER).awaitResult()
+                    controller.install(url, WebExtensionController.INSTALLATION_METHOD_MANAGER).awaitResult()
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
                     if (_installError.value == null) {
-                        _installError.value = "Couldn't install uBlock Origin. Check your connection and try again."
+                        _installError.value = "Couldn't install this add-on. Check your connection and try again."
                     }
-                    Log.w(TAG, "uBlock Origin install failed or was cancelled", error)
+                    Log.w(TAG, "Add-on install failed or was cancelled", error)
                 } finally {
                     _pendingPrompt.value?.let { answerInstall(it.id, false) }
                     refreshAfterOperation()
@@ -313,6 +333,8 @@ class Extensions(private val preferences: PreferencesRepository) {
             }
         }
     }
+
+    fun clearInstallError() { _installError.value = null }
 
     fun setEnabled(id: String, enabled: Boolean) = change(id) { extension ->
         if (enabled) controller.enable(extension, WebExtensionController.EnableSource.USER).awaitResult()
@@ -364,7 +386,7 @@ class Extensions(private val preferences: PreferencesRepository) {
 
     private suspend fun readInstalled() {
         val previous = installed
-        installed = checkNotNull(controller.list().awaitResult())
+        installed = checkNotNull(controller.list().awaitResult()).filter { isUserExtension(it.id, it.isBuiltIn) }
         val ids = installed.map { it.id }.toSet()
         previous.filterNot { it.id in ids }.forEach { extension ->
             extension.setActionDelegate(null)

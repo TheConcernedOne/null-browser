@@ -4,9 +4,25 @@
 
 package app.zen.browser.gecko
 
+import java.net.URI
+
 const val UBLOCK_EXTENSION_ID = "uBlock0@raymondhill.net"
 const val UBLOCK_INSTALL_URL = "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi"
 internal const val EXTENSION_UPDATE_INTERVAL_MS = 24L * 60 * 60 * 1000
+
+private fun addonUri(url: String): URI? = runCatching { URI(url) }.getOrNull()
+
+internal fun isAmoInstallUrl(url: String): Boolean {
+    val uri = addonUri(url) ?: return false
+    return uri.scheme.equals("https", true) && uri.host.equals("addons.mozilla.org", true) &&
+        uri.rawUserInfo == null && (uri.port == -1 || uri.port == 443) &&
+        (uri.path.endsWith(".xpi", true) || uri.path.startsWith("/firefox/downloads/"))
+}
+
+/** Also intercept other hosts so an XPI never falls through to the download manager. */
+internal fun isExtensionDownload(url: String, contentType: String? = null): Boolean =
+    addonUri(url)?.path?.endsWith(".xpi", true) == true || isAmoInstallUrl(url) ||
+        contentType?.substringBefore(';')?.trim().equals("application/x-xpinstall", true)
 
 /** The effective browser action for the visible tab, after applying extension defaults. */
 data class ExtensionBrowserAction(val title: String, val enabled: Boolean, val badgeText: String)

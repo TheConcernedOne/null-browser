@@ -55,6 +55,7 @@ class ZenBrowserApp : Application(), Configuration.Provider {
             runtime.setAutocompleteStorageDelegate(loginStorage)
             extensions.start(runtime)
             EngineSettings.observe(runtime, preferencesRepository, MainScope())
+            translations.start()
         }
     }
 
@@ -67,6 +68,7 @@ class ZenBrowserApp : Application(), Configuration.Provider {
             private var started = 0
 
             override fun onActivityStarted(activity: Activity) {
+                if (started == 0 && isMainProcess()) releaseUpdates.check()
                 started++
                 isInBackground = false
                 mediaPlayback.setAppInBackground(false)
@@ -112,6 +114,10 @@ class ZenBrowserApp : Application(), Configuration.Provider {
     }
 
     val extensions by lazy { Extensions(preferencesRepository) }
+
+    val translations by lazy { app.zen.browser.gecko.Translations() }
+
+    val releaseUpdates by lazy { app.zen.browser.updates.ReleaseUpdates(this, preferencesRepository) }
 
     val mediaPlayback by lazy { app.zen.browser.service.MediaPlaybackController(this, preferencesRepository) }
 }

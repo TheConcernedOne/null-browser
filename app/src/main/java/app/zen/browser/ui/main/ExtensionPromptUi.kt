@@ -54,6 +54,15 @@ fun ExtensionPromptUi(extensions: Extensions) {
         }
     }
     val pending by extensions.pendingPrompt.collectAsStateWithLifecycle()
+    val error by extensions.installError.collectAsStateWithLifecycle()
+    if (resumed && pending == null && error != null) {
+        AlertDialog(
+            onDismissRequest = extensions::clearInstallError,
+            title = { Text("Add-on installation") },
+            text = { Text(error.orEmpty()) },
+            confirmButton = { TextButton(onClick = extensions::clearInstallError) { Text("OK") } },
+        )
+    }
     val request = pending?.takeIf { resumed } ?: return
     var privateAllowed by remember(request.id) { mutableStateOf(false) }
     val dismiss = { extensions.answerInstall(request.id, false) }

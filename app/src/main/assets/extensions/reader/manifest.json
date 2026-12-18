@@ -1,0 +1,17 @@
+{
+  "manifest_version": 2,
+  "name": "Zen Reader",
+  "version": "1.0.0",
+  "description": "Built-in article reader for Zen.",
+  "browser_specific_settings": {
+    "gecko": { "id": "reader@zen.browser" }
+  },
+  "permissions": ["nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons", "storage"],
+  "content_scripts": [{
+    "matches": ["http://*/*", "https://*/*"],
+    "js": ["Readability-readerable.js", "Readability.js", "reader.js"],
+    "css": ["reader.css"],
+    "run_at": "document_idle",
+    "all_frames": false
+  }]
+}

@@ -19,6 +19,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0.0-alpha"
+        buildConfigField("String", "RELEASE_TAG", "\"v0.5.1\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
@@ -26,6 +27,7 @@ android {
     }
 
     buildFeatures {
+        buildConfig = true
         compose = true
         viewBinding = true
         // dataBinding = true  // TEMPORARILY DISABLED

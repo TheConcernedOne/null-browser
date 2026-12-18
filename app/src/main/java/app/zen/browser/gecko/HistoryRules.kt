@@ -10,7 +10,7 @@ internal fun shouldRecordVisit(url: String, flags: Int): Boolean {
     val excluded = HistoryDelegate.VISIT_REDIRECT_SOURCE or
         HistoryDelegate.VISIT_REDIRECT_SOURCE_PERMANENT or HistoryDelegate.VISIT_UNRECOVERABLE_ERROR
     return flags and HistoryDelegate.VISIT_TOP_LEVEL != 0 && flags and excluded == 0 &&
-        (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true))
+        isHttpPage(url)
 }
 
 /**

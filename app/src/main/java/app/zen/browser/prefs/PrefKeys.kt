@@ -16,6 +16,7 @@ object PrefKeys {
     const val SEARCH_CUSTOM_TEMPLATE = "zen.general.search_custom_template"
     const val OPEN_LINKS_IN_APPS = "zen.general.open_links_in_apps"
     const val PLAY_MEDIA_IN_BACKGROUND = "zen.general.play_media_in_background"
+    const val OFFER_TRANSLATION = "zen.general.offer_translation"
 
     // Appearance
     /** "dark" (default) | "system" | "light". Shown as Settings > Miscellaneous > Light colours. */
@@ -57,6 +58,11 @@ object PrefKeys {
     const val REDUCE_MOTION = "zen.a11y.reduce_motion"
 
     // Advanced
+    const val CHECK_FOR_UPDATES = "zen.updates.enabled"
+    const val UPDATES_LAST_ATTEMPT = "zen.updates.last_attempt"
+    const val UPDATE_AVAILABLE_TAG = "zen.updates.available_tag"
+    const val UPDATE_AVAILABLE_URL = "zen.updates.available_url"
+    const val UPDATES_NOTIFIED_TAG = "zen.updates.notified_tag"
     const val EXTENSIONS_LAST_UPDATE_ATTEMPT = "zen.extensions.last_update_attempt"
     const val REMOTE_DEBUGGING = "zen.developer.remote_debugging"
 }
