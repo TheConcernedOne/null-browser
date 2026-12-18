@@ -47,6 +47,7 @@ class Extensions(private val preferences: PreferencesRepository) {
     private val operations = Mutex()
     private lateinit var controller: WebExtensionController
     private lateinit var runtime: GeckoRuntime
+    private val readerView = ReaderView()
     private var installed = emptyList<WebExtension>()
     private val sessionActions = mutableMapOf<GeckoSession, MutableMap<String, WebExtension.Action>>()
     private val defaultActions = mutableMapOf<String, WebExtension.Action>()
@@ -90,6 +91,9 @@ class Extensions(private val preferences: PreferencesRepository) {
                 origins: Array<out String>,
                 dataCollectionPermissions: Array<out String>,
             ): GeckoResult<WebExtension.PermissionPromptResponse> {
+                if (!isUserExtension(extension.id, extension.isBuiltIn)) {
+                    return GeckoResult.fromValue(WebExtension.PermissionPromptResponse(true, true, false))
+                }
                 // Only an AMO install started here may request approval from a resumed prompt host.
                 if (promptHost == null || !_installing.value || promptResult != null) {
                     return GeckoResult.fromValue(WebExtension.PermissionPromptResponse(false, false, false))
@@ -127,6 +131,7 @@ class Extensions(private val preferences: PreferencesRepository) {
                 dataCollectionPermissions: Array<out String>,
             ) = GeckoResult.deny()
         }
+        readerView.start(runtime)
         scope.launch {
             operations.withLock {
                 try {
@@ -145,12 +150,14 @@ class Extensions(private val preferences: PreferencesRepository) {
     }
 
     /** Register tab sessions even before extensions finish loading, so installs also bind existing tabs. */
-    internal fun attachSession(session: GeckoSession) {
+    internal fun attachSession(session: GeckoSession, reader: ReaderSession) {
+        readerView.attach(session, reader)
         sessionActions.getOrPut(session) { mutableMapOf() }
         installed.forEach { session.webExtensionController.setActionDelegate(it, actionDelegate(session)) }
     }
 
     internal fun detachSession(session: GeckoSession) {
+        readerView.detach(session)
         setSessionActive(session, false)
         sessionActions.remove(session)
         installed.forEach { session.webExtensionController.setActionDelegate(it, null) }
@@ -379,7 +386,7 @@ class Extensions(private val preferences: PreferencesRepository) {
 
     private suspend fun readInstalled() {
         val previous = installed
-        installed = checkNotNull(controller.list().awaitResult())
+        installed = checkNotNull(controller.list().awaitResult()).filter { isUserExtension(it.id, it.isBuiltIn) }
         val ids = installed.map { it.id }.toSet()
         previous.filterNot { it.id in ids }.forEach { extension ->
             extension.setActionDelegate(null)

@@ -83,6 +83,7 @@ data class TabRuntime(
     /** Sticky for this tab's lifetime, including session suspension. */
     val hasShownPage: Boolean = false,
     val readerView: Boolean = false,
+    val readerable: Boolean = false,
 ) {
     val isLoading: Boolean get() = progress != null
 }
@@ -1003,8 +1004,13 @@ class MainViewModel @Inject constructor(
             updateRuntime(tabId) { it.copy(canGoBack = canGoBack || it.readerView, canGoForward = canGoForward) }
         }
 
-        override fun onReaderChange(reader: Boolean) {
-            updateRuntime(tabId) { it.copy(readerView = reader, canGoBack = reader || sessions[tabId]?.canGoBack() == true) }
+        override fun onReaderChange(readerable: Boolean, active: Boolean) {
+            updateRuntime(tabId) { it.copy(readerable = readerable, readerView = active,
+                canGoBack = active || sessions[tabId]?.canGoBack() == true) }
+        }
+
+        override fun onReaderFailed() {
+            if (_currentTabId.value == tabId) _events.tryEmit(BrowserEvent.Message("This page can't be shown in reader view"))
         }
 
         override fun onFirstContentfulPaint() {

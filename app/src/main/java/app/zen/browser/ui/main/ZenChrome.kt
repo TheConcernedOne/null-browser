@@ -62,7 +62,6 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.MenuBook
-import app.zen.browser.gecko.articleUrl
 import app.zen.browser.gecko.isHttpPage
 import androidx.compose.material3.Switch
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -193,7 +192,7 @@ fun BrowserToolbar(
     modifier: Modifier = Modifier,
 ) {
     val motion = ZenTheme.motion
-    val pageUrl = tab?.url?.let(::articleUrl)?.takeUnless { it == NEW_TAB_URL }.orEmpty()
+    val pageUrl = tab?.url?.takeUnless { it == NEW_TAB_URL }.orEmpty()
     var address by remember(tab?.id) { mutableStateOf(TextFieldValue(pageUrl)) }
     var typedText by remember(tab?.id) { mutableStateOf(pageUrl) }
     var deleting by remember(tab?.id) { mutableStateOf(false) }
@@ -361,7 +360,7 @@ fun BrowserToolbar(
                         }
                         ToolbarMenu(hasPage = pageUrl.isNotEmpty(), hasSession = hasSession, runtime = runtime,
                             isPrivate = tab?.isIncognito == true, isBookmarked = isBookmarked,
-                            canRead = isHttpPage(pageUrl),
+                            canRead = runtime.readerable || runtime.readerView,
                             canTranslate = translationsSupported && isHttpPage(pageUrl) && !runtime.readerView,
                             privateHidden = privateHidden, ublockAction = ublockAction, actions = actions)
                     }
