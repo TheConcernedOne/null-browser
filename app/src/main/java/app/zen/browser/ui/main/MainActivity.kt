@@ -44,6 +44,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.WindowManager
 import android.net.Uri
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -55,6 +56,7 @@ import app.zen.browser.ui.onboarding.WelcomeScreen
 import app.zen.browser.ui.bookmarks.BookmarksActivity
 import app.zen.browser.ui.downloads.DownloadsActivity
 import app.zen.browser.gecko.toolbarHiddenOffset
+import app.zen.browser.gecko.PageSwipe
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.derivedStateOf
@@ -70,9 +72,18 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.areNavigationBarsVisible
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -112,6 +123,7 @@ import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
@@ -293,6 +305,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     val androidAutofill by viewModel.androidAutofill.collectAsStateWithLifecycle()
     val position by viewModel.toolbarPosition.collectAsStateWithLifecycle()
     val hideToolbar by viewModel.hideToolbarWhileScrolling.collectAsStateWithLifecycle()
+    val fullscreenBrowsing by viewModel.fullscreenBrowsing.collectAsStateWithLifecycle()
     val tabView by viewModel.tabView.collectAsStateWithLifecycle()
     val thumbnailVersions by viewModel.thumbnailVersions.collectAsStateWithLifecycle()
     val protection by viewModel.trackingProtection.collectAsStateWithLifecycle()
@@ -327,15 +340,38 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     var toolbarHeight by remember { mutableIntStateOf(0) }
     var toolbarHidden by remember { mutableFloatStateOf(0f) }
     var pullProgress by remember { mutableFloatStateOf(0f) }
-    val forceToolbar = addressFocused || findOpen || menuOpen || trayOpen || runtime.isLoading || runtime.crashed || session == null
+    val needsToolbar = addressFocused || findOpen || menuOpen || trayOpen || runtime.crashed || session == null
+    val forceToolbar = needsToolbar || runtime.isLoading
+    val pageUrl = session?.getUrl() ?: currentTab?.url
+    val immersivePage = fullscreenBrowsing && !fullscreen && !runtime.crashed && session != null &&
+        !pageUrl.isNullOrBlank() && !pageUrl.substringBefore('#').equals(NEW_TAB_URL, ignoreCase = true)
+    val extensionPopup by extensions.popup.collectAsStateWithLifecycle()
+    val extensionPrompt by extensions.pendingPrompt.collectAsStateWithLifecycle()
+    val extensionError by extensions.installError.collectAsStateWithLifecycle()
+    val pinBrowsingChrome = needsToolbar || (runtime.isLoading && !runtime.hasShownPage) ||
+        siteInfoOpen || translationOpen || linkContext != null ||
+        extensionPopup != null || extensionPrompt != null || extensionError != null ||
+        pagePrompt != null || downloadOffer != null || external != null
+    var lastReveal by remember(currentTabId, immersivePage, pinBrowsingChrome) { mutableStateOf<Long?>(null) }
+    val hideBrowsingChrome = immersivePage && !pinBrowsingChrome && lastReveal == null
+    LaunchedEffect(lastReveal) {
+        if (lastReveal != null) {
+            delay(BROWSING_CHROME_TIMEOUT_MS)
+            lastReveal = null
+        }
+    }
     val animatedHidden = animateFloatAsState(
-        if (forceToolbar || !hideToolbar || fullscreen) 0f else toolbarHidden,
+        when {
+            hideBrowsingChrome -> toolbarHeight.toFloat()
+            fullscreenBrowsing || forceToolbar || !hideToolbar || fullscreen -> 0f
+            else -> toolbarHidden
+        },
         ZenTheme.motion.fast(), label = "toolbarHidden")
     val effectiveHeight = if (fullscreen) 0 else toolbarHeight
     val visibleToolbar by remember(effectiveHeight, animatedHidden) {
         derivedStateOf { (effectiveHeight - animatedHidden.value.toInt()).coerceIn(0, effectiveHeight) }
     }
-    LaunchedEffect(currentTabId, runtime.isLoading, position, hideToolbar, forceToolbar) {
+    LaunchedEffect(currentTabId, runtime.isLoading, position, hideToolbar, forceToolbar, immersivePage) {
         toolbarHidden = 0f
     }
     SitePermissionRequests(viewModel)
@@ -519,19 +555,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         }
     }
 
-    // Page fullscreen (video): hide the system bars too; a swipe from the edge shows them briefly.
-    val view = LocalView.current
-    DisposableEffect(fullscreen) {
-        view.context.findActivity()?.window?.let { window ->
-            val controller = WindowCompat.getInsetsController(window, view)
-            if (fullscreen) {
-                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                controller.hide(WindowInsetsCompat.Type.systemBars())
-            } else {
-                controller.show(WindowInsetsCompat.Type.systemBars())
-            }
-        }
-        onDispose { }
+    BrowserSystemBars(fullscreen, immersivePage, hideBrowsingChrome) {
+        lastReveal = browsingChromeReveal(PageSwipe.UP, lastReveal, SystemClock.uptimeMillis())
     }
 
     val trayActions = TabTrayActions(
@@ -641,28 +666,55 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         }
 
         val tablet = showsTabStrip(LocalConfiguration.current.smallestScreenWidthDp)
-        Column(Modifier.fillMaxSize().then(if (fullscreen) Modifier else Modifier.safeDrawingPadding())) {
-                    // Tablets: Firefox's tab strip across the top, whichever end the address bar is at.
-                    if (!fullscreen && tablet) {
-                        BrowserModeTheme(isPrivate) {
-                            TabStrip(
-                                tabs = modeTabs,
-                                groups = if (isPrivate) emptyList() else groups,
-                                currentTabId = currentTabId,
-                                onSelectTab = viewModel::selectTab,
-                                onCloseTab = viewModel::closeTab,
-                                onNewTab = { viewModel.createNewTab(isPrivate = isPrivate) },
-                            )
-                        }
-                    }
+        val tabStrip: @Composable () -> Unit = {
+            BrowserModeTheme(isPrivate) {
+                TabStrip(
+                    tabs = modeTabs,
+                    groups = if (isPrivate) emptyList() else groups,
+                    currentTabId = currentTabId,
+                    onSelectTab = viewModel::selectTab,
+                    onCloseTab = viewModel::closeTab,
+                    onNewTab = { viewModel.createNewTab(isPrivate = isPrivate) },
+                )
+            }
+        }
+        val pageInsets = when {
+            fullscreen -> Modifier
+            immersivePage -> Modifier.displayCutoutPadding().imePadding()
+            else -> Modifier.safeDrawingPadding()
+        }
+        Column(Modifier.fillMaxSize().then(pageInsets)) {
+                    if (!fullscreen && tablet && !immersivePage) tabStrip()
                     BrowserPageLayout(
                         position = position, hiddenPx = { animatedHidden.value },
                         onToolbarHeight = { toolbarHeight = it },
                         modifier = Modifier.weight(1f).fillMaxWidth(),
-                        toolbar = { if (!fullscreen) toolbar() },
+                        toolbar = {
+                            if (!fullscreen) {
+                                val chromeInsets = if (immersivePage) {
+                                    val edge = if (position == ToolbarPosition.TOP) WindowInsetsSides.Top else WindowInsetsSides.Bottom
+                                    Modifier.background(colors.background).windowInsetsPadding(
+                                        WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Horizontal + edge),
+                                    )
+                                } else Modifier
+                                Column(chromeInsets) {
+                                    if (immersivePage && tablet && position == ToolbarPosition.TOP) tabStrip()
+                                    toolbar()
+                                }
+                            }
+                        },
+                        topOverlay = {
+                            if (immersivePage && tablet && position == ToolbarPosition.BOTTOM) {
+                                Box(
+                                    Modifier.background(colors.background).windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.only(
+                                        WindowInsetsSides.Horizontal + WindowInsetsSides.Top,
+                                    )),
+                                ) { tabStrip() }
+                            }
+                        },
                         page = {
                             PageCard(
-                                framed = !fullscreen,
+                                framed = !fullscreen && !immersivePage,
                                 progress = if (pictureInPicture) null else runtime.progress,
                                 toolbarPosition = position,
                                 bottomOcclusionPx = { visibleToolbar },
@@ -670,7 +722,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                                     .fillMaxSize()
                                     .fillMaxWidth()
                                     .then(
-                                        if (fullscreen) Modifier
+                                        if (fullscreen || immersivePage) Modifier
                                         else Modifier.padding(
                                             start = PageCardInset,
                                             end = PageCardInset,
@@ -684,9 +736,14 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                                     pullEnabled = !runtime.isLoading && !runtime.crashed && !fullscreen && !trayOpen,
                                     androidAutofill = androidAutofill,
                                     onScroll = { delta, atTop ->
-                                        toolbarHidden = toolbarHiddenOffset(toolbarHidden, delta, toolbarHeight.toFloat(),
-                                            atTop, hideToolbar, forceToolbar)
+                                        if (!fullscreenBrowsing) {
+                                            toolbarHidden = toolbarHiddenOffset(toolbarHidden, delta, toolbarHeight.toFloat(),
+                                                atTop, hideToolbar, forceToolbar)
+                                        }
                                     },
+                                    onPageGesture = if (immersivePage && !pinBrowsingChrome) { swipe ->
+                                        lastReveal = browsingChromeReveal(swipe, lastReveal, SystemClock.uptimeMillis())
+                                    } else null,
                                     onPull = { pullProgress = it }, onRefresh = { viewModel.reload() })
                                 when {
                                     session == null -> NewTabPage(
@@ -825,6 +882,47 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
             confirmButton = { TextButton(onClick = { external = null; openExternal(event) }) { Text("Open") } },
             dismissButton = { TextButton(onClick = { external = null }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+private fun BrowserSystemBars(
+    pageFullscreen: Boolean,
+    immersivePage: Boolean,
+    hidden: Boolean,
+    onEdgeReveal: () -> Unit,
+) {
+    val view = LocalView.current
+    DisposableEffect(view, pageFullscreen, immersivePage, hidden) {
+        view.context.findActivity()?.window?.let { window ->
+            val controller = WindowCompat.getInsetsController(window, view)
+            val systemBars = WindowInsetsCompat.Type.systemBars()
+            when {
+                pageFullscreen -> {
+                    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller.hide(systemBars)
+                }
+                immersivePage -> {
+                    // Report edge reveals in the window insets so the address bar can follow them.
+                    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+                    val bars = WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars()
+                    if (hidden) controller.hide(bars) else controller.show(bars)
+                }
+                else -> controller.show(systemBars)
+            }
+        }
+        onDispose { }
+    }
+    if (hidden) {
+        val navigationBarsVisible = WindowInsets.areNavigationBarsVisible
+        val imeVisible = WindowInsets.isImeVisible
+        var sawHiddenNavigationBar by remember(imeVisible) { mutableStateOf(false) }
+        LaunchedEffect(navigationBarsVisible, imeVisible) {
+            if (!imeVisible) {
+                if (!navigationBarsVisible) sawHiddenNavigationBar = true
+                else if (sawHiddenNavigationBar) onEdgeReveal()
+            }
+        }
     }
 }
 

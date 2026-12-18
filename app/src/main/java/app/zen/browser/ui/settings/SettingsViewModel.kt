@@ -150,6 +150,7 @@ class SettingsViewModel @Inject constructor(
     // Appearance
     val theme = state(PrefKeys.THEME, ThemeMode.DEFAULT.pref)
     val toolbarPosition = state(PrefKeys.TOOLBAR_POSITION, ToolbarPosition.BOTTOM.pref)
+    val fullscreenBrowsing = state(PrefKeys.FULLSCREEN_BROWSING, true)
 
     // Privacy and security
     val trackingProtection = state(PrefKeys.TRACKING_PROTECTION, TrackingProtection.DEFAULT.pref)

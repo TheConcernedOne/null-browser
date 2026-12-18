@@ -31,3 +31,4 @@
 | 20261218-151700 | reader-translate | workspace-write | `01a28802-ee82-7012-9b80-3d47fd2704cf` | exit 0 | blocked | CHANGED | 3791598 in / 42153 out | orchestration\runs\20261218-151700-reader-translate |
 | 20261218-153544 | reader-translate-2 | workspace-write | `01a28802-ee82-7012-9b80-3d47fd2704cf` | exit 0 | done | unchanged | 4968186 in / 49225 out | orchestration\runs\20261218-153544-reader-translate-2 |
 | 20261218-155045 | reader-ext | workspace-write | `01a28802-ee82-7012-9b80-3d47fd2704cf` | exit 0 | done | CHANGED | 9311801 in / 80450 out | orchestration\runs\20261218-155045-reader-ext |
+| 20261218-193414 | fullscreen-browsing | workspace-write | `01a288ee-6cc6-7793-9fb6-a6a466773441` | exit 0 | done | CHANGED | 2329318 in / 24206 out | orchestration\runs\20261218-193414-fullscreen-browsing |

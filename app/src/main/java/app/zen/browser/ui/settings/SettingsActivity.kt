@@ -7,6 +7,7 @@
 package app.zen.browser.ui.settings
 
 import app.zen.browser.ui.main.MainActivity
+import app.zen.browser.R
 import app.zen.browser.ui.main.ExtensionPromptUi
 import app.zen.browser.ui.history.HistoryActivity
 import app.zen.browser.ui.bookmarks.BookmarksActivity
@@ -98,6 +99,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -411,6 +413,7 @@ private fun TabsSettings(viewModel: SettingsViewModel) {
 @Composable
 private fun AppearanceSettings(viewModel: SettingsViewModel, hideToolbarWhileScrolling: Boolean) {
     val toolbar by viewModel.toolbarPosition.collectAsStateWithLifecycle()
+    val fullscreenBrowsing by viewModel.fullscreenBrowsing.collectAsStateWithLifecycle()
     GroupLabel("Toolbar position")
     RadioGroup(
         options = listOf(ToolbarPosition.BOTTOM.pref to "Bottom (easier to reach)", ToolbarPosition.TOP.pref to "Top"),
@@ -422,6 +425,12 @@ private fun AppearanceSettings(viewModel: SettingsViewModel, hideToolbarWhileScr
         summary = "Scroll down to see more of the page. Scroll up to show the toolbar.",
         checked = hideToolbarWhileScrolling,
         onChange = { viewModel.set(PrefKeys.HIDE_TOOLBAR_WHILE_SCROLLING, it) },
+    )
+    SwitchRow(
+        title = stringResource(R.string.fullscreen_browsing),
+        summary = stringResource(R.string.fullscreen_browsing_summary),
+        checked = fullscreenBrowsing,
+        onChange = { viewModel.set(PrefKeys.FULLSCREEN_BROWSING, it) },
     )
 }
 

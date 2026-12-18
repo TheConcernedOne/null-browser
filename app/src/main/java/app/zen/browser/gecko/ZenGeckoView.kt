@@ -46,6 +46,7 @@ class ZenGeckoView(context: Context) : GeckoView(context) {
 
     var onPull: (Float) -> Unit = {}
     var onRefresh: () -> Unit = {}
+    internal var onPageGesture: ((PageSwipe?) -> Unit)? = null
     var pageAtTop = true
     var pullEnabled = true
         set(value) {
@@ -61,6 +62,7 @@ class ZenGeckoView(context: Context) : GeckoView(context) {
     private var dragging = false
     private var distance = 0f
     private var blocked = false
+    private var trackPageSwipe = false
 
     fun cancelPull() {
         generation++
@@ -79,6 +81,7 @@ class ZenGeckoView(context: Context) : GeckoView(context) {
                 blocked = false
                 startX = event.rawX
                 startY = event.rawY
+                trackPageSwipe = onPageGesture != null
                 val token = generation
                 val beganAtTop = pageAtTop && pullEnabled
                 super.onTouchEventForDetailResult(event).accept { detail ->
@@ -93,7 +96,10 @@ class ZenGeckoView(context: Context) : GeckoView(context) {
                 }
                 return true
             }
-            MotionEvent.ACTION_POINTER_DOWN -> cancelPull()
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                trackPageSwipe = false
+                cancelPull()
+            }
             MotionEvent.ACTION_MOVE -> {
                 val down = event.rawY - startY
                 val sideways = event.rawX - startX
@@ -112,6 +118,8 @@ class ZenGeckoView(context: Context) : GeckoView(context) {
                 if (dragging) return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val reportGesture = trackPageSwipe && event.actionMasked == MotionEvent.ACTION_UP
+                trackPageSwipe = false
                 val refresh = shouldRefresh(distance, threshold,
                     event.actionMasked == MotionEvent.ACTION_CANCEL || blocked || !pullEnabled || !pageAtTop)
                 val consumed = dragging
@@ -119,6 +127,11 @@ class ZenGeckoView(context: Context) : GeckoView(context) {
                 cancelPull()
                 if (refresh) onRefresh()
                 if (consumed) return true
+                val swipe = if (reportGesture) pageSwipe(event.rawX - startX, event.rawY - startY, slop) else null
+                val handled = super.onTouchEvent(event)
+                // Observe completed swipes even at the page boundary, after Gecko handles the touch.
+                if (reportGesture) onPageGesture?.invoke(swipe)
+                return handled
             }
         }
         return super.onTouchEvent(event)
