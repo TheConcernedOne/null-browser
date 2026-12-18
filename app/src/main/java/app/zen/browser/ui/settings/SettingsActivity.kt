@@ -285,6 +285,9 @@ private fun GeneralSettings(viewModel: SettingsViewModel) {
     val engine = SearchEngine.fromPref(enginePref)
     var picker by rememberSaveable { mutableStateOf(false) }
 
+    NavRow(null, "Import from Firefox", "Passwords, bookmarks and browsing history") {
+        context.startActivity(Intent(context, ImportFirefoxActivity::class.java))
+    }
     NavRow(null, "Search engine", engine.label) { picker = true }
     NavRow(null, "Default browser app", "Choose Zen in Android's default apps settings") {
         runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }

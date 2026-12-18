@@ -1,0 +1,49 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package app.zen.browser.importer
+
+object NetscapeBookmarksHtml {
+    private val options = setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+    private val anchors = Regex("""<A\b((?:[^>"']++|"[^"]*"|'[^']*')*+)>(.*?)</A\s*>""", options)
+    private val attributes = Regex("""([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""")
+
+    fun parse(text: String, now: Long = System.currentTimeMillis()): ParsedImport<ImportBookmark> {
+        if (!Regex("<!DOCTYPE\\s+NETSCAPE-Bookmark-file-1\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) ||
+            !Regex("<DL\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)) {
+            throw ImportFileException("Choose Firefox's Export Bookmarks to HTML file.")
+        }
+        val rows = mutableListOf<ImportBookmark>()
+        var invalid = 0
+        // Ignore comments so an example anchor in a comment cannot become a bookmark.
+        val content = text.replace(Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL), "")
+        for (anchor in anchors.findAll(content)) {
+            val attrs = attributes.findAll(anchor.groupValues[1]).associate {
+                it.groupValues[1].lowercase(java.util.Locale.ROOT) to decodeEntities(it.groups[2]?.value ?: it.groups[3]?.value ?: it.groupValues[4])
+            }
+            val url = attrs["href"].orEmpty()
+            val seconds = attrs["add_date"]?.toLongOrNull()
+            if (!isImportableUrl(url) || (attrs.containsKey("add_date") && (seconds == null || seconds < 0 || seconds > Long.MAX_VALUE / 1000))) { invalid++; continue }
+            val title = decodeEntities(anchor.groupValues[2].replace(Regex("<[^>]*>"), "")).trim().ifEmpty { url }
+            rows += ImportBookmark(url, title, seconds?.times(1000) ?: now)
+        }
+        return ParsedImport(rows, invalid)
+    }
+
+    private val entities: Map<String, String> = buildMap {
+        putAll(mapOf("amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'",
+            "ndash" to "–", "mdash" to "—", "lsquo" to "‘", "rsquo" to "’", "ldquo" to "“", "rdquo" to "”",
+            "hellip" to "…", "bull" to "•", "euro" to "€", "trade" to "™"))
+        val latin = "nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml"
+        latin.split(' ').forEachIndexed { index, name -> put(name, (160 + index).toChar().toString()) }
+    }
+
+    internal fun decodeEntities(value: String): String = Regex("&(#[xX][0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]+);").replace(value) { match ->
+        val name = match.groupValues[1]
+        if (name.startsWith('#')) {
+            val code = if (name.startsWith("#x", true)) name.substring(2).toIntOrNull(16) else name.substring(1).toIntOrNull()
+            if (code != null && code in 1..0x10FFFF && code !in 0xD800..0xDFFF) String(Character.toChars(code)) else match.value
+        } else entities[name] ?: match.value
+    }
+}

@@ -10,6 +10,8 @@ import androidx.lifecycle.MutableLiveData
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.zen.browser.db.ZenDatabase
+import app.zen.browser.importer.FirefoxLoginsCsv
+import app.zen.browser.importer.ImportResult
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
 import javax.crypto.KeyGenerator
@@ -116,6 +118,48 @@ class LoginRepositoryTest {
         assertTrue(repository.fetch().isEmpty())
         restored.delete(row.guid)
         assertTrue(restored.logins.first().isEmpty())
+    }
+
+    @Test fun firefoxImportEncryptsPreservesTimesFillsAndSkipsDuplicates() = runTest {
+        val csv = "url,username,password,httpRealm,formActionOrigin,timeCreated,timeLastUsed,timePasswordChanged\n" +
+            "HTTPS://ACCOUNTS.EXAMPLE.COM:443/login,alice,imported,,https://accounts.example.com/form,100,200,300\n"
+        val parsed = FirefoxLoginsCsv.parse(csv.reader())
+        assertEquals(ImportResult(imported = 1), repository.importLogins(parsed))
+        val row = database.loginDao().getAll().single()
+        assertNotEquals("imported", row.encryptedPassword)
+        assertEquals("imported", repository.fetch("example.com").single().password)
+        assertEquals(100L, row.timeCreated)
+        assertEquals(200L, row.timeLastUsed)
+        assertEquals(300L, row.timePasswordChanged)
+        assertEquals(ImportResult(duplicates = 1), repository.importLogins(parsed))
+        assertEquals(row, database.loginDao().getAll().single())
+    }
+
+    @Test fun firefoxImportNeverOverwritesSavedPasswordAndDeduplicatesWithinFile() = runTest {
+        repository.save(login(), 10)
+        val original = database.loginDao().getAll().single()
+        val parsed = FirefoxLoginsCsv.parse(("url,username,password,httpRealm,formActionOrigin\n" +
+            "https://accounts.example.com,alice,replacement,,https://accounts.example.com/other\n" +
+            "https://accounts.example.com,bob,new,,https://accounts.example.com\n" +
+            "https://accounts.example.com,bob,duplicate,,https://accounts.example.com\n").reader())
+        assertEquals(ImportResult(imported = 1, duplicates = 2), repository.importLogins(parsed))
+        assertEquals(original, database.loginDao().get(original.guid))
+        assertEquals("new", repository.fetch().single { it.username == "bob" }.password)
+    }
+
+    @Test fun encryptionFailureRollsBackWholePasswordImport() = runTest {
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        var encryptions = 0
+        val failing = LoginRepository(database, prefs, PasswordCipher {
+            check(++encryptions < 2) { "Simulated keystore failure" }
+            key
+        })
+        val parsed = FirefoxLoginsCsv.parse(("url,username,password\n" +
+            "https://example.com,alice,one\nhttps://example.com,bob,two").reader())
+        var failed = false
+        try { failing.importLogins(parsed) } catch (_: IllegalStateException) { failed = true }
+        assertTrue(failed)
+        assertTrue(database.loginDao().getAll().isEmpty())
     }
 
     private class MemoryPrefs : PreferencesRepository {

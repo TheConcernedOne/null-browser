@@ -20,6 +20,14 @@ interface HistoryDao {
     @Query("UPDATE history SET visitCount = visitCount + 1, lastVisitedAt = :visitedAt WHERE url = :url")
     suspend fun incrementVisit(url: String, visitedAt: Long)
 
+    /** Imported counts are totals; adding them must never move an existing visit backwards. */
+    @Query("""
+        UPDATE history SET visitCount = MIN(2147483647, visitCount + :count),
+            lastVisitedAt = MAX(lastVisitedAt, :visitedAt), title = COALESCE(title, :title)
+        WHERE url = :url
+    """)
+    suspend fun mergeImportedVisit(url: String, title: String?, visitedAt: Long, count: Int)
+
     /** The transaction keeps concurrent visits from losing increments or replacing a saved title. */
     @Transaction
     suspend fun recordVisit(url: String, visitedAt: Long) {

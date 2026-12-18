@@ -6,6 +6,10 @@ package app.zen.browser.passwords
 
 import androidx.room.withTransaction
 import app.zen.browser.db.ZenDatabase
+import app.zen.browser.importer.FirefoxLogin
+import app.zen.browser.importer.ImportResult
+import app.zen.browser.importer.LoginImportKey
+import app.zen.browser.importer.ParsedImport
 import app.zen.browser.model.LoginException
 import app.zen.browser.model.SavedLogin
 import app.zen.browser.prefs.PrefKeys
@@ -13,6 +17,8 @@ import app.zen.browser.prefs.PreferencesRepository
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Deliberately not a data class: generated toString() must not expose a password. */
 class LoginInput(
@@ -74,11 +80,35 @@ class LoginRepository internal constructor(
         val changed = old == null || decrypt(old) != input.password
         dao.put(SavedLogin(
             guid, origin, actionOrigin(input.formActionOrigin), input.httpRealm, input.username,
-            cipher.encrypt(input.password, binding(guid, origin, input.username)),
+            encryptPassword(guid, origin, input.username, input.password),
             old?.timesUsed ?: 0, old?.timeCreated ?: now, old?.timeLastUsed ?: 0,
             if (changed) now else old!!.timePasswordChanged,
         ))
         true
+    }
+
+    /** The user's explicit import consent is independent of automatic save preferences/exceptions. */
+    suspend fun importLogins(parsed: ParsedImport<FirefoxLogin>): ImportResult = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            val identities = dao.getAll().mapNotNull {
+                LoginImportKey.of(it.origin, it.username, it.httpRealm, it.formActionOrigin)
+            }.toMutableSet()
+            var imported = 0
+            var duplicates = 0
+            var invalid = parsed.invalid
+            for (row in parsed.rows) {
+                val key = LoginImportKey.of(row.origin, row.username, row.httpRealm, row.formActionOrigin)
+                if (key == null || row.password.isEmpty()) { invalid++; continue }
+                if (!identities.add(key)) { duplicates++; continue }
+                // Generate a local GUID so Firefox GUID collisions can never replace a different login.
+                val guid = UUID.randomUUID().toString()
+                dao.put(SavedLogin(guid, key.origin, key.formActionOrigin, key.httpRealm, key.username,
+                    encryptPassword(guid, key.origin, key.username, row.password), 0,
+                    row.timeCreated, row.timeLastUsed, row.timePasswordChanged))
+                imported++
+            }
+            ImportResult(imported, duplicates, invalid)
+        }
     }
 
     suspend fun used(input: LoginInput, now: Long = System.currentTimeMillis()) {
@@ -93,4 +123,7 @@ class LoginRepository internal constructor(
     }
 
     private fun binding(guid: String, origin: String, username: String) = "$guid\u0000$origin\u0000$username"
+
+    private fun encryptPassword(guid: String, origin: String, username: String, password: String) =
+        cipher.encrypt(password, binding(guid, origin, username))
 }
