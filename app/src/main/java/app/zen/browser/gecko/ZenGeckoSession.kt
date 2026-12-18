@@ -71,6 +71,7 @@ class ZenGeckoSession(
     private val tag = "ZenGeckoSession[${tabId.take(8)}]"
     private val appContext = context.applicationContext
     private val extensions = (appContext as ZenBrowserApp).extensions
+    private val requestedContentPermissions = mutableMapOf<Pair<String, SitePermission>, ContentPermission>()
     // Drop the sink as well as omitting the delegate: private title callbacks cannot persist anything.
     private val historyRecorder = historyRecorder.takeUnless { isIncognito }
 
@@ -261,6 +262,10 @@ class ZenGeckoSession(
             }
 
             override fun onLoadRequest(session: GeckoSession, request: LoadRequest): GeckoResult<AllowOrDeny>? {
+                if (isExtensionDownload(request.uri)) {
+                    extensions.install(request.uri)
+                    return GeckoResult.deny()
+                }
                 return if (isLocalFile(request.uri) || navigationListener?.onLoadRequest(request) == true) {
                     GeckoResult.deny()
                 } else {
@@ -310,6 +315,7 @@ class ZenGeckoSession(
             }
 
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
+                if (installExtensionResponse(response)) return
                 val listener = downloadListener
                 if (listener != null) {
                     listener.onDownloadRequest(response, fromNavigation = true)
@@ -396,7 +402,12 @@ class ZenGeckoSession(
                 perm: ContentPermission,
             ): GeckoResult<Int>? {
                 val kind = SitePermission.fromContent(perm.permission)
-                val allowed = kind != null && permissionAllowed(perm.uri, kind)
+                val host = permissionHost(perm.uri)
+                if (kind != null && host != null && !privateMode) requestedContentPermissions[host to kind] = perm
+                val allowed = if (privateMode) kind != null && permissionAllowed(perm.uri, kind)
+                    else perm.value == ContentPermission.VALUE_ALLOW
+                if (!allowed && kind != null && host != null) contentListener?.onPermissionBlocked(host, kind, sitePermissions.page)
+                // Gecko asks for Android's location permission after resolving the content permission.
                 return GeckoResult.fromValue(if (allowed) ContentPermission.VALUE_ALLOW else ContentPermission.VALUE_DENY)
             }
 
@@ -420,14 +431,24 @@ class ZenGeckoSession(
             ) {
                 val permissions = requested.orEmpty().toList().toTypedArray()
                 val uri = currentUrl ?: contentUrl.orEmpty()
-                val permitted = permissions.map { name ->
-                    SitePermission.fromAndroid(name)?.let { permissionAllowed(uri, it, checkAndroid = false) } ?: false
-                }.all { it }
-                if (!permitted || destroyed) { callback.reject(); return }
-                if (permissions.all(::androidPermissionGranted)) { callback.grant(); return }
-                contentListener?.onAndroidPermissionsRequest(permissions.toList()) { granted ->
-                    if (!destroyed && granted && permissions.all(::androidPermissionGranted)) callback.grant() else callback.reject()
-                } ?: callback.reject()
+                fun respond(stored: List<ContentPermission>) {
+                    val permitted = permissions.map { name ->
+                        val kind = SitePermission.fromAndroid(name)
+                        val saved = stored.firstOrNull { SitePermission.fromContent(it.permission) == kind }
+                        if (kind == null) false
+                        else if (saved != null && kind.canRemember) saved.value == ContentPermission.VALUE_ALLOW
+                        else permissionAllowed(uri, kind, checkAndroid = false)
+                    }.all { it }
+                    if (!permitted || destroyed || uri != (currentUrl ?: contentUrl.orEmpty())) { callback.reject(); return }
+                    if (permissions.all(::androidPermissionGranted)) { callback.grant(); return }
+                    contentListener?.onAndroidPermissionsRequest(permissions.toList()) { granted ->
+                        if (!destroyed && granted && permissions.all(::androidPermissionGranted)) callback.grant() else callback.reject()
+                    } ?: callback.reject()
+                }
+                if (privateMode) respond(emptyList())
+                else runtime.storageController.getPermissions(uri, false).accept(
+                    { respond(it.orEmpty()) }, { callback.reject() },
+                )
             }
         }
 
@@ -450,6 +471,17 @@ class ZenGeckoSession(
     fun goForward() = session.goForward()
     fun reload() = if (crashed) recover() else session.reload()
     fun stop() = session.stop()
+
+    /** The page action is explicitly labelled Always allow for stored content permissions in normal tabs. */
+    fun allowSitePermission(host: String, kind: SitePermission) {
+        if (!privateMode && kind.canRemember) {
+            val permission = requestedContentPermissions[host to kind] ?: return
+            runtime.storageController.setPermission(permission, ContentPermission.VALUE_ALLOW)
+        } else {
+            sitePermissions.allow(host, kind)
+        }
+        reload()
+    }
 
     private fun androidPermissionGranted(name: String) = appContext.checkSelfPermission(name) == PackageManager.PERMISSION_GRANTED
 
@@ -485,6 +517,10 @@ class ZenGeckoSession(
 
     /** Fetch through Gecko's cookie jar (including private mode), then use the existing download offer. */
     fun download(url: String) {
+        if (isExtensionDownload(url)) {
+            extensions.install(url)
+            return
+        }
         if (isLocalFile(url)) return
         GeckoWebExecutor(runtime).fetch(
             WebRequest.Builder(url).referrer(currentUrl).build(),
@@ -493,9 +529,18 @@ class ZenGeckoSession(
             when {
                 response == null -> contentListener?.onDownloadFailed()
                 destroyed -> response.body?.close()
+                installExtensionResponse(response) -> Unit
                 else -> downloadListener?.onDownloadRequest(response, fromNavigation = false) ?: response.body?.close()
             }
         }, { contentListener?.onDownloadFailed() })
+    }
+
+    private fun installExtensionResponse(response: WebResponse): Boolean {
+        val mime = response.headers.entries.firstOrNull { it.key.equals("Content-Type", true) }?.value
+        if (!isExtensionDownload(response.uri, mime)) return false
+        try { response.body?.close() } catch (_: IOException) { }
+        extensions.install(response.uri)
+        return true
     }
 
     fun canGoBack(): Boolean = canGoBack

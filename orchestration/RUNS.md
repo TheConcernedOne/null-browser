@@ -27,3 +27,4 @@
 | 20261217-215256 | media-pip | workspace-write | `01a28447-094a-76d1-901c-4cd188ca886e` | exit 0 | done | CHANGED | 3881255 in / 44476 out | orchestration\runs\20261217-215256-media-pip |
 | 20261217-222524 | saved-passwords | workspace-write | `01a28464-c570-79e2-8a62-5d2e024d8a97` | exit 0 | done | CHANGED | 3475229 in / 40758 out | orchestration\runs\20261217-222524-saved-passwords |
 | 20261218-142926 | firefox-import | workspace-write | `01a287d7-6097-7651-94c4-e09a740e80b1` | exit 0 | done | CHANGED | 1026259 in / 32573 out | orchestration\runs\20261218-142926-firefox-import |
+| 20261218-145753 | ext-sites-updates | workspace-write | `01a287f1-672f-71e3-a146-2e1c5d468f79` | exit 0 | done | CHANGED | 3668888 in / 33034 out | orchestration\runs\20261218-145753-ext-sites-updates |

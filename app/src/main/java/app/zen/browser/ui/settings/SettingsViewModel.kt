@@ -13,6 +13,10 @@ import app.zen.browser.db.ZenDatabase
 import app.zen.browser.gecko.CookiePolicy
 import app.zen.browser.gecko.EngineConfig
 import app.zen.browser.gecko.TrackingProtection
+import app.zen.browser.gecko.StoredSitePermissions
+import app.zen.browser.gecko.groupStoredPermissions
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.CloseInactiveTabs
 import app.zen.browser.prefs.OpenLinksInApps
@@ -54,6 +58,46 @@ class SettingsViewModel @Inject constructor(
     val extensionManager = getApplication<ZenBrowserApp>().let { app ->
         app.geckoRuntime
         app.extensions
+    }
+
+    val releaseUpdates = getApplication<ZenBrowserApp>().releaseUpdates
+    val checkForUpdates = state(PrefKeys.CHECK_FOR_UPDATES, true)
+    private val _sites = MutableStateFlow<List<StoredSitePermissions>>(emptyList())
+    val sites = _sites.asStateFlow()
+    private val _permissionsBusy = MutableStateFlow(false)
+    val permissionsBusy = _permissionsBusy.asStateFlow()
+    private val _permissionsError = MutableStateFlow<String?>(null)
+    val permissionsError = _permissionsError.asStateFlow()
+    private val storage get() = getApplication<ZenBrowserApp>().geckoRuntime.storageController
+
+    fun refreshSitePermissions() = permissionOperation { }
+
+    fun setSitePermission(permission: ContentPermission, value: Int) = permissionOperation {
+        if (!permission.privateMode) storage.setPermission(permission, value)
+    }
+
+    /** Gecko's clear APIs remove records entirely, including tracking exceptions that reject VALUE_PROMPT. */
+    fun resetSitePermissions(host: String? = null) = permissionOperation {
+        if (host == null) storage.clearData(StorageController.ClearFlags.PERMISSIONS).awaitPermissions()
+        else storage.clearDataFromHost(host, StorageController.ClearFlags.PERMISSIONS).awaitPermissions()
+    }
+
+    private fun permissionOperation(action: suspend () -> Unit) {
+        if (_permissionsBusy.value) return
+        _permissionsBusy.value = true
+        _permissionsError.value = null
+        viewModelScope.launch {
+            try {
+                action()
+                _sites.value = groupStoredPermissions(storage.allPermissions.awaitPermissions().orEmpty())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _permissionsError.value = "Couldn't load or change site permissions. Try again."
+            } finally {
+                _permissionsBusy.value = false
+            }
+        }
     }
 
     private fun <T> state(key: String, default: T): StateFlow<T> =
@@ -198,3 +242,11 @@ class SettingsViewModel @Inject constructor(
 
 internal fun browsingDataFlags(targets: Set<SettingsViewModel.ClearTarget>): Long =
     targets.fold(0L) { flags, target -> flags or target.flags }
+
+private suspend fun <T> GeckoResult<T>.awaitPermissions(): T? =
+    suspendCancellableCoroutine { continuation ->
+        accept(
+            { if (continuation.isActive) continuation.resume(it) },
+            { if (continuation.isActive) continuation.resumeWithException(it ?: IllegalStateException("Permission operation failed")) },
+        )
+    }

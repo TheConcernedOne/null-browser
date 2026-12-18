@@ -459,8 +459,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                         snackbar.currentSnackbarData?.dismiss()
                         activePermissionNotice = event.notice
                         val result = snackbar.showSnackbar(blockedPermissionMessage(event.notice.host, event.notice.permission),
-                            actionLabel = "Allow once", duration = SnackbarDuration.Long)
-                        if (result == SnackbarResult.ActionPerformed) viewModel.allowPermissionOnce(event.notice)
+                            actionLabel = viewModel.permissionActionLabel(event.notice), duration = SnackbarDuration.Long)
+                        if (result == SnackbarResult.ActionPerformed) viewModel.allowPermission(event.notice)
                         if (activePermissionNotice == event.notice) activePermissionNotice = null
                     }
                 }

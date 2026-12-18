@@ -276,15 +276,17 @@ class MainViewModel @Inject constructor(
     fun permissionNoticeCurrent(notice: PermissionNotice): Boolean = _currentTabId.value == notice.tabId &&
         sitePermissions[notice.tabId]?.page == notice.page
 
-    fun allowPermissionOnce(notice: PermissionNotice) {
+    fun permissionActionLabel(notice: PermissionNotice): String =
+        if (currentTab()?.isIncognito != true && notice.permission.canRemember) "Always allow" else "Allow once"
+
+    fun allowPermission(notice: PermissionNotice) {
         if (!permissionNoticeCurrent(notice)) return
         requestAndroid(notice.permission.androidPermissions) { result ->
             val granted = if (notice.permission == SitePermission.LOCATION)
                 result[android.Manifest.permission.ACCESS_COARSE_LOCATION] == true
             else notice.permission.androidPermissions.all { result[it] == true }
             if (granted && permissionNoticeCurrent(notice)) {
-                sitePermissions[notice.tabId]?.allow(notice.host, notice.permission)
-                sessions[notice.tabId]?.reload()
+                sessions[notice.tabId]?.allowSitePermission(notice.host, notice.permission)
             }
         }
     }

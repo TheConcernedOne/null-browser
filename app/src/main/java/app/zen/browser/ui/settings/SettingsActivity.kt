@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import android.app.Activity
 import android.content.Intent
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -80,6 +81,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.Card
+import app.zen.browser.gecko.storedPermissionName
+import org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission
+import org.mozilla.geckoview.GeckoSession.PermissionDelegate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -168,8 +173,8 @@ private enum class Section(val title: String, val summary: String, val icon: Ima
     APPEARANCE("Appearance", "Toolbar position", Icons.Outlined.Palette),
     PRIVACY("Privacy and security", "Tracking protection, cookies, HTTPS-Only", Icons.Outlined.Security),
     PASSWORDS("Passwords", "Saved logins and exceptions", Icons.Outlined.Security),
-    EXTENSIONS("Extensions", "uBlock Origin and installed extensions", Icons.Outlined.Extension),
-    PERMISSIONS("Site permissions", "Location, camera, microphone, notifications", Icons.Outlined.VerifiedUser),
+    EXTENSIONS("Extensions", "Find and manage Firefox add-ons", Icons.Outlined.Extension),
+    PERMISSIONS("Site settings", "Stored website permissions", Icons.Outlined.VerifiedUser),
     DATA("Browsing data", "Delete tabs, history and site data", Icons.Outlined.DeleteSweep),
     ACCESSIBILITY("Accessibility", "Text size, zoom, motion", Icons.Outlined.Accessibility),
     MISC("Miscellaneous", "Light colours", Icons.Outlined.MoreHoriz),
@@ -191,8 +196,10 @@ fun SettingsScreen(
     val deleting by viewModel.deleting.collectAsStateWithLifecycle()
     val clearResult by viewModel.clearResult.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val release by viewModel.releaseUpdates.available.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     BackHandler(enabled = deleting || (section != null && deepLinked == null)) {
-        if (!deleting) section = if (section == Section.PASSWORDS) Section.PRIVACY else null
+        if (!deleting) section = if (section in setOf(Section.PASSWORDS, Section.PERMISSIONS)) Section.PRIVACY else null
     }
     LaunchedEffect(clearResult) {
         clearResult?.let { result ->
@@ -217,7 +224,7 @@ fun SettingsScreen(
                 title = { Text(section?.title ?: "Settings") },
                 navigationIcon = {
                     IconButton(
-                        onClick = { if (section == Section.PASSWORDS) section = Section.PRIVACY else if (section != null && deepLinked == null) section = null else onClose() },
+                        onClick = { if (section in setOf(Section.PASSWORDS, Section.PERMISSIONS) && deepLinked == null) section = Section.PRIVACY else if (section != null && deepLinked == null) section = null else onClose() },
                         enabled = !deleting,
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -246,7 +253,16 @@ fun SettingsScreen(
             val content = Modifier.widthIn(max = 640.dp).fillMaxWidth()
             when (val current = section) {
                 null -> LazyColumn(content, contentPadding = PaddingValues(vertical = ZenSpacing.s)) {
-                    Section.entries.filter { it != Section.PASSWORDS }.forEach { s ->
+                    release?.let { available ->
+                        item(key = "update") {
+                            Card(Modifier.padding(ZenSpacing.m).fillMaxWidth()) {
+                                NavRow(null, "Zen ${available.tag} is available", "Open release page") {
+                                    openSettingsTab(context, available.url)
+                                }
+                            }
+                        }
+                    }
+                    Section.entries.filter { it != Section.PASSWORDS && it != Section.PERMISSIONS }.forEach { s ->
                         item(key = s.name) { NavRow(s.icon, s.title, s.summary) { section = s } }
                     }
                 }
@@ -256,10 +272,12 @@ fun SettingsScreen(
                         Section.GENERAL -> GeneralSettings(viewModel)
                         Section.TABS -> TabsSettings(viewModel)
                         Section.APPEARANCE -> AppearanceSettings(viewModel, hideToolbarWhileScrolling)
-                        Section.PRIVACY -> PrivacySettings(viewModel, onPasswords = { section = Section.PASSWORDS })
+                        Section.PRIVACY -> PrivacySettings(viewModel,
+                            onPasswords = { section = Section.PASSWORDS },
+                            onSiteSettings = { section = Section.PERMISSIONS })
                         Section.PASSWORDS -> Unit
                         Section.EXTENSIONS -> ExtensionsSettings(viewModel)
-                        Section.PERMISSIONS -> PermissionsSettings()
+                        Section.PERMISSIONS -> PermissionsSettings(viewModel)
                         Section.DATA -> DataSettings(viewModel)
                         Section.ACCESSIBILITY -> AccessibilitySettings(viewModel)
                         Section.MISC -> MiscSettings(viewModel)
@@ -396,7 +414,7 @@ private fun MiscSettings(viewModel: SettingsViewModel) {
 }
 
 @Composable
-private fun PrivacySettings(viewModel: SettingsViewModel, onPasswords: () -> Unit) {
+private fun PrivacySettings(viewModel: SettingsViewModel, onPasswords: () -> Unit, onSiteSettings: () -> Unit) {
     val tracking by viewModel.trackingProtection.collectAsStateWithLifecycle()
     val cookies by viewModel.cookiePolicy.collectAsStateWithLifecycle()
     val httpsOnly by viewModel.httpsOnly.collectAsStateWithLifecycle()
@@ -404,6 +422,7 @@ private fun PrivacySettings(viewModel: SettingsViewModel, onPasswords: () -> Uni
     val privatePasscode by viewModel.privateTabsPasscode.collectAsStateWithLifecycle()
     var passcodeDialog by remember { mutableStateOf(false) }
     NavRow(icon = null, title = "Passwords", summary = "Save, fill and manage logins", onClick = onPasswords)
+    NavRow(null, "Site settings", "Review, change or reset stored website permissions", onSiteSettings)
     GroupLabel("Tracking protection")
     RadioGroup(
         options = TrackingProtection.entries.map { it.pref to it.label },
@@ -461,6 +480,10 @@ private fun ExtensionsSettings(viewModel: SettingsViewModel) {
     val context = LocalContext.current
     var removeId by rememberSaveable { mutableStateOf<String?>(null) }
     val busy = installing || refreshing || extensions.any { it.isBusy }
+
+    NavRow(null, "Find more add-ons", "addons.mozilla.org") {
+        openSettingsTab(context, "https://addons.mozilla.org/android/")
+    }
 
     if (refreshing) {
         Row(
@@ -611,13 +634,63 @@ private fun PasscodeField(label: String, value: String, onChange: (String) -> Un
 }
 
 @Composable
-private fun PermissionsSettings() {
-    GroupLabel("What websites can use")
-    Note(
-        "Requests are blocked by default. Zen shows a notice with Allow once. " +
-            "Tap it to allow that permission for that tab until it closes. Nothing is saved."
+private fun PermissionsSettings(viewModel: SettingsViewModel) {
+    val sites by viewModel.sites.collectAsStateWithLifecycle()
+    val busy by viewModel.permissionsBusy.collectAsStateWithLifecycle()
+    val error by viewModel.permissionsError.collectAsStateWithLifecycle()
+    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
+    var clearAll by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { viewModel.refreshSitePermissions() }
+
+    Note("Changes apply when you reload a site. Ask lets the site request permission again. Private sites aren't listed.")
+    Note("Camera and microphone access lasts until the tab closes.")
+    if (busy) CircularProgressIndicator(Modifier.padding(ZenSpacing.l).size(24.dp))
+    error?.let {
+        Note(it)
+        TextButton(onClick = viewModel::refreshSitePermissions, enabled = !busy) { Text("Retry") }
+    }
+    if (!busy && error == null && sites.isEmpty()) Note("No saved site permissions yet.")
+    sites.forEach { site ->
+        NavRow(null, site.host, if (expanded == site.host) "Hide permissions" else "Show permissions") {
+            expanded = if (expanded == site.host) null else site.host
+        }
+        if (expanded == site.host) {
+            site.permissions.forEach { permission ->
+                GroupLabel(storedPermissionName(permission.permission))
+                Note(permission.uri)
+                permission.thirdPartyOrigin?.takeIf { it.isNotBlank() }?.let { Note("Embedded site: $it") }
+                permission.contextId?.takeIf { it.isNotBlank() }?.let { Note("Container: $it") }
+                Row(Modifier.fillMaxWidth().padding(horizontal = ZenSpacing.m).selectableGroup()) {
+                    val choices = listOf(ContentPermission.VALUE_ALLOW to "Allow", ContentPermission.VALUE_DENY to "Block") +
+                        if (permission.permission == PermissionDelegate.PERMISSION_TRACKING) emptyList()
+                        else listOf(ContentPermission.VALUE_PROMPT to "Ask")
+                    choices.forEach { (value, label) ->
+                        Column(
+                            Modifier.weight(1f).heightIn(min = 64.dp)
+                                .selectable(permission.value == value, enabled = !busy, role = Role.RadioButton,
+                                    onClick = { viewModel.setSitePermission(permission, value) }),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            RadioButton(permission.value == value, onClick = null, enabled = !busy)
+                            Text(label)
+                        }
+                    }
+                }
+            }
+            TextButton(onClick = { viewModel.resetSitePermissions(site.host) }, enabled = !busy,
+                modifier = Modifier.padding(horizontal = ZenSpacing.m)) { Text("Reset") }
+        }
+        Divider()
+    }
+    TextButton(onClick = { clearAll = true }, enabled = !busy && sites.isNotEmpty(),
+        modifier = Modifier.padding(horizontal = ZenSpacing.m)) { Text("Clear all site permissions") }
+    if (clearAll) AlertDialog(
+        onDismissRequest = { clearAll = false },
+        title = { Text("Clear all site permissions?") },
+        text = { Text("All saved site permissions will be reset. Sites can request permission again.") },
+        confirmButton = { TextButton(onClick = { clearAll = false; viewModel.resetSitePermissions() }) { Text("Clear all") } },
+        dismissButton = { TextButton(onClick = { clearAll = false }) { Text("Cancel") } },
     )
-    Note("Pages can still play audio and video.")
 }
 
 @Composable
@@ -752,6 +825,22 @@ private fun AboutSettings(viewModel: SettingsViewModel) {
     }
     InfoRow("Zen Android (unofficial)", "Version $version")
     InfoRow("Web engine", "GeckoView ${org.mozilla.geckoview.BuildConfig.MOZILLA_VERSION}")
+    val updatesEnabled by viewModel.checkForUpdates.collectAsStateWithLifecycle()
+    val checking by viewModel.releaseUpdates.checking.collectAsStateWithLifecycle()
+    val updateResult by viewModel.releaseUpdates.result.collectAsStateWithLifecycle()
+    val release by viewModel.releaseUpdates.available.collectAsStateWithLifecycle()
+    SwitchRow("Check for updates", "Check GitHub once a day when you open Zen. No usage data is sent.",
+        updatesEnabled, onChange = { viewModel.set(PrefKeys.CHECK_FOR_UPDATES, it) })
+    TextButton(onClick = { viewModel.releaseUpdates.check(manual = true) }, enabled = !checking,
+        modifier = Modifier.padding(horizontal = ZenSpacing.m)) {
+        Text(if (checking) "Checking for updates…" else "Check for updates")
+    }
+    updateResult?.let { Note(it) }
+    release?.let { available ->
+        NavRow(null, "Zen ${available.tag} is available", "Open release page") {
+            openSettingsTab(context, available.url)
+        }
+    }
     Note("Zen has no account and sends no usage data. Searches go to the search engine you choose.")
     Note("An unofficial community project. It is not made, endorsed or supported by the Zen Browser team or Mozilla. Open source under the Mozilla Public License 2.0.")
     Divider()
@@ -871,6 +960,16 @@ private fun InfoRow(title: String, value: String) {
 
 @Composable
 private fun Divider() = HorizontalDivider(Modifier.padding(vertical = ZenSpacing.s))
+
+private fun openSettingsTab(context: Context, url: String) {
+    (context as? Activity)?.let { activity ->
+        activity.setResult(Activity.RESULT_OK, Intent()
+            .putExtra(HistoryActivity.EXTRA_URL, url)
+            .putExtra(BookmarksActivity.EXTRA_NEW_TAB, true)
+            .putExtra(HistoryActivity.EXTRA_PRIVATE_TAB, false))
+        activity.finish()
+    }
+}
 
 @Composable
 private fun SearchEngineDialog(

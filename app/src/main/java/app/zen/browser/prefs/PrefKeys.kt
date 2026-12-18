@@ -57,6 +57,11 @@ object PrefKeys {
     const val REDUCE_MOTION = "zen.a11y.reduce_motion"
 
     // Advanced
+    const val CHECK_FOR_UPDATES = "zen.updates.enabled"
+    const val UPDATES_LAST_ATTEMPT = "zen.updates.last_attempt"
+    const val UPDATE_AVAILABLE_TAG = "zen.updates.available_tag"
+    const val UPDATE_AVAILABLE_URL = "zen.updates.available_url"
+    const val UPDATES_NOTIFIED_TAG = "zen.updates.notified_tag"
     const val EXTENSIONS_LAST_UPDATE_ATTEMPT = "zen.extensions.last_update_attempt"
     const val REMOTE_DEBUGGING = "zen.developer.remote_debugging"
 }
