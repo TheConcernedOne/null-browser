@@ -17,6 +17,7 @@
 - **At most 3 live sessions.** One writer per file set; record file locks in `STATE.md`.
 
 ## Gates
+**UI/UX work (screens, gestures, README, anything the user sees) always starts with a mock**: mock, review of the mock (Gemini via `agy`, filtered), owner OK, then build. "Inspired by X" means adapt the ideas, never copy the layout.
 Lean (default): research, implement, Opus review, PR. Full four-gate flow (design, code review, QA by eye, ship audit) only for a real release. Cap automatic fix loops at 2, then report to the owner.
 
 ## Tests
