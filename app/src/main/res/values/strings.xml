@@ -66,4 +66,5 @@
     <string name="onboarding_continue">Continue</string>
     <string name="onboarding_invalid_file">That isn\'t a Zen file</string>
     <string name="onboarding_save_failed">Couldn\'t save your welcome preferences. Please try again.</string>
+    <string name="process_text_label">Search with Zen</string>
 </resources>
