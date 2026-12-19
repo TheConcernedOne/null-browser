@@ -17,7 +17,7 @@ Version source of truth: `docs/WORKFLOW.md` > "Versions".
 Add one row per live session (max 3 live sessions). Remove the row when the PR merges; put one line in "Recently released/merged".
 
 ## Recently released / merged (one line each)
-- **v0.6.1** 2026-12-19: BUG-025 fix, settings reads fall back to defaults instead of crashing on launch (fix 9267396, tag at 166224d). Phone install pending the Xiaomi "Install via USB" prompt.
+- **v0.6.1** 2026-12-19: BUG-025 fix, settings reads fall back to defaults instead of crashing on launch (fix 9267396, tag at 166224d). On the Xiaomi (fresh install, speed-compiled): cold starts 1424/840/693 ms, no FATAL/ANR.
 - **v0.5.2** 2026-12-18: full-screen browsing, swipe up to show the address bar (394cc5a, merge aae1558).
 - **v0.5.1** 2026-12-18: Import from Firefox (brief 025), built-in reader view (`assets/extensions/reader/`; about:reader is not registered in GeckoView 162), AMO extensions, Site settings, update notice. Firefox Sync dropped for now: it needs a Mozilla-registered FxA client ID with Sync scope; draft request kept on branch `claude/feat-firefox-sync-10435f` (`docs/fxa-client-request.md`), not merged.
 - **v0.5** 2026-12-18: settings in backup/restore, uBlock popup from the menu, media + PiP, saved passwords (DB v4, MIGRATION_3_4; `fallbackToDestructiveMigration` removed).
