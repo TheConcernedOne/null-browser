@@ -3,7 +3,7 @@
 _Owner: the lead session. Update at the end of every task. Keep this file under ~10 KB: finished work goes to `orchestration/archive/` (full pre-trim copy: `archive/STATE-history-2026-12-19.md`, grep it, do not read it whole)._
 
 ## Current goal
-Personal daily driver on a public community repo. **Latest release: v0.6** (2026-12-19, half-size APK + GeckoView 162.0.20261214154921; tag `v0.6` at cba1546, `BuildConfig.RELEASE_TAG = "v0.6"`). Roadmap: `orchestration/MVP.md`. Workflow rules: `AGENTS.md`, `docs/WORKFLOW.md`.
+Personal daily driver on a public community repo. **Latest release: v0.6.1** (2026-12-19, BUG-025 fix: settings reads fall back to defaults; tag `v0.6.1` at 166224d, `BuildConfig.RELEASE_TAG = "v0.6.1"`, APK 101,062,671 B, SHA-256 `11f6fa12…20a3d12f`, debug-key signed). Roadmap: `orchestration/MVP.md`. Workflow rules: `AGENTS.md`, `docs/WORKFLOW.md`.
 Repo: https://github.com/TheConcernedOne/zen-android-unofficial (public, MPL 2.0, branch `master`). The old private name `TheConcernedOne/Zen-android` redirects here; ignore any older URL.
 Version source of truth: `docs/WORKFLOW.md` > "Versions".
 
@@ -17,6 +17,7 @@ Version source of truth: `docs/WORKFLOW.md` > "Versions".
 Add one row per live session (max 3 live sessions). Remove the row when the PR merges; put one line in "Recently released/merged".
 
 ## Recently released / merged (one line each)
+- **v0.6.1** 2026-12-19: BUG-025 fix, settings reads fall back to defaults instead of crashing on launch (fix 9267396, tag at 166224d). Phone install pending the Xiaomi "Install via USB" prompt.
 - **v0.5.2** 2026-12-18: full-screen browsing, swipe up to show the address bar (394cc5a, merge aae1558).
 - **v0.5.1** 2026-12-18: Import from Firefox (brief 025), built-in reader view (`assets/extensions/reader/`; about:reader is not registered in GeckoView 162), AMO extensions, Site settings, update notice. Firefox Sync dropped for now: it needs a Mozilla-registered FxA client ID with Sync scope; draft request kept on branch `claude/feat-firefox-sync-10435f` (`docs/fxa-client-request.md`), not merged.
 - **v0.5** 2026-12-18: settings in backup/restore, uBlock popup from the menu, media + PiP, saved passwords (DB v4, MIGRATION_3_4; `fallbackToDestructiveMigration` removed).
