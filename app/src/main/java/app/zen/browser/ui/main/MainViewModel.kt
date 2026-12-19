@@ -33,11 +33,11 @@ import app.zen.browser.model.TabFolder
 import app.zen.browser.model.Workspace
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.hashPasscode
+import app.zen.browser.prefs.isValidPasscode
 import app.zen.browser.prefs.passcodeNeedsUpgrade
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.prefs.CloseInactiveTabs
 import app.zen.browser.prefs.OpenLinksInApps
-import app.zen.browser.prefs.isValidPasscode
 import app.zen.browser.prefs.passcodeMatches
 import app.zen.browser.service.DownloadOffer
 import app.zen.browser.service.Downloads
