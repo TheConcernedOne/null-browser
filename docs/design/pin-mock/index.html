@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pin tab mock: overview</title>
+<link rel="stylesheet" href="page.css"></head>
+<body><div class="wrap">
+<nav class="top"><a href="index.html" class="cur">Overview</a><a href="a.html">Direction A</a><a href="b.html">Direction B</a></nav>
+<span class="badge">Mock only, nothing is built</span>
+<h1>Pin and unpin a tab</h1>
+<p class="sub">QoL idea 4 from <code>docs/qol-research-2026-12-19.md</code>. Pin a tab from the page menu; pinned tabs stay first and are protected from accidental closing. Two directions, both interactive. No Room migration is needed: <code>Tab.isPinned</code> already exists in schema 1 to 4.</p>
+
+<div class="dcards">
+  <a href="a.html"><h3>A. Pinned shelf</h3>
+  <p>A separate Pinned section above the tab grid: compact tiles, no close X. Closing a pinned tab is long-press, select, Close tabs, then one confirm.</p>
+  <p class="tip">Closest to Zen desktop. Saves space with few pins. More new UI.</p></a>
+  <a href="b.html"><h3>B. Pinned in place</h3>
+  <p>Pinned tabs stay normal cards at the front of the same grid. The close X becomes a filled pin that unpins. To close one: unpin, then close. No dialog.</p>
+  <p class="tip">Smallest build. Matches Chrome (no X on a pinned tab). Recommended.</p></a>
+</div>
+
+<h2>Side by side</h2>
+<table>
+<tr><th></th><th>A. Pinned shelf</th><th>B. Pinned in place</th></tr>
+<tr><td>Entry</td><td colspan="2">Page menu row under New private tab: Pin tab / Unpin tab. Hidden in private tabs. Same in both.</td></tr>
+<tr><td>Tray</td><td>Pinned section + compact tiles, then Tabs section</td><td>Same grid, pinned cards first, filled pin in place of the X</td></tr>
+<tr><td>Strip (tablet)</td><td>48 dp favicon-only tabs, divider</td><td>Full tabs, pin replaces X, divider</td></tr>
+<tr><td>Close a pinned tab</td><td>Select, Close tabs, confirm dialog</td><td>Tap pin to unpin, then close normally (Undo)</td></tr>
+<tr><td>Swipe to close</td><td colspan="2">Blocked on pinned tabs: small nudge and a snackbar</td></tr>
+<tr><td>Close all</td><td colspan="2">Skips pinned tabs. Label becomes "Close all unpinned tabs" when pins exist. Dialog states how many stay.</td></tr>
+<tr><td>Many pins</td><td>8 pins = 3 shelf rows; cost grows slowly</td><td>8 pins = 4 card rows before the first normal tab</td></tr>
+<tr><td>New UI</td><td>Shelf composable, compact tile, select-mode check, dialog</td><td>One trailing-control swap and a sort</td></tr>
+<tr><td>Fits DESIGN.md</td><td>Section labels in muted ink, accent only on the current outline</td><td>Same tile; no accent on the pin (accent is for pressable-and-live)</td></tr>
+</table>
+
+<h2>Files</h2>
+<table>
+<tr><td><code>a.html</code>, <code>b.html</code></td><td>Interactive phone plus frame sheets (flow, close protection, edge states, tablet strip), dark and light</td></tr>
+<tr><td><code>SPEC.md</code></td><td>Copy, behaviours, TalkBack labels, close all, build risk, sources, audit notes</td></tr>
+<tr><td><code>shots/</code></td><td>PNGs: <code>{A,B}-{flow,prot,edge,strip}-{dark,light}.png</code>, <code>{A,B}-live-*.png</code></td></tr>
+<tr><td><code>capture.cjs</code></td><td>Re-renders the PNGs (Playwright, headless Chromium)</td></tr>
+</table>
+<p class="tip">Page contents are made-up skeleton sites. 1 CSS px = 1 dp inside the phone (390 dp wide). Tray chrome is drawn from the code, not from a device screenshot. Nothing here was run on a device.</p>
+</div></body></html>
