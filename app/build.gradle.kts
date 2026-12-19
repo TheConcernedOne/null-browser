@@ -1,9 +1,40 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("com.google.dagger.hilt.android")
     id("org.jetbrains.kotlin.plugin.serialization")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
+}
+
+val releaseSigningEnvNames = mapOf(
+    "storeFile" to "ZEN_KEYSTORE_FILE",
+    "storePassword" to "ZEN_KEYSTORE_PASSWORD",
+    "keyAlias" to "ZEN_KEY_ALIAS",
+    "keyPassword" to "ZEN_KEY_PASSWORD",
+)
+val releaseSigningEnv = releaseSigningEnvNames.mapValues { (_, name) ->
+    providers.environmentVariable(name).orNull
+}
+val releaseSigningFile = rootProject.file("keystore.properties")
+val releaseSigningValues = when {
+    releaseSigningEnv.values.any { it != null } -> releaseSigningEnv.mapValues { (key, value) ->
+        requireNotNull(value?.takeIf { it.isNotBlank() }) {
+            "Release signing requires ${releaseSigningEnvNames.getValue(key)}."
+        }
+    }
+    releaseSigningFile.exists() -> {
+        val properties = Properties().apply {
+            releaseSigningFile.inputStream().use { load(it) }
+        }
+        releaseSigningEnvNames.keys.associateWith { key ->
+            requireNotNull(properties.getProperty(key)?.takeIf { it.isNotBlank() }) {
+                "Release signing requires '$key' in keystore.properties."
+            }
+        }
+    }
+    else -> null
 }
 
 android {
@@ -42,6 +73,8 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1,LICENSE,NOTICE}"
         }
         jniLibs {
+            // Prefer a smaller APK download at the cost of extracting native libraries at install time.
+            useLegacyPackaging = true
             pickFirsts += "lib*/libmozglue.so"
             pickFirsts += "lib*/libxul.so"
         }
@@ -51,6 +84,15 @@ android {
         // Compose 1.13 (BOM 2026.12.00) is built for JVM 11+; Kotlin jvmTarget follows this (brief 005)
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    val releaseSigningConfig = releaseSigningValues?.let { values ->
+        signingConfigs.create("release") {
+            storeFile = rootProject.file(values.getValue("storeFile"))
+            storePassword = values.getValue("storePassword")
+            keyAlias = values.getValue("keyAlias")
+            keyPassword = values.getValue("keyPassword")
+        }
     }
 
     buildTypes {
@@ -66,9 +108,10 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // v0.1 is sideloaded on one phone: sign with the local debug key so the release build installs over
-            // the debug build and keeps its data (DECISIONS 2026-12-15). Not debuggable, so it is fully AOT-compiled.
-            signingConfig = signingConfigs.getByName("debug")
+            // Use the release key when configured. Local builds can fall back to the debug key.
+            signingConfig = releaseSigningConfig ?: signingConfigs.getByName("debug").also {
+                logger.warn("release build signed with the DEBUG key")
+            }
             ndk { abiFilters += "arm64-v8a" }
         }
     }

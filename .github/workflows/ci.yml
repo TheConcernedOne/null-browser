@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-37.0 platforms;android-37.2 build-tools;34.0.0'
+
+      # The wrapper JAR is excluded from git. Install the version pinned in the wrapper properties.
+      - name: Read Gradle version
+        id: gradle-version
+        shell: bash
+        run: |
+          version="$(sed -nE 's|^distributionUrl=.*gradle-([0-9.]+)-bin\.zip[[:space:]]*$|\1|p' gradle/wrapper/gradle-wrapper.properties)"
+          test -n "$version"
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ steps.gradle-version.outputs.version }}
+
+      - name: Run GeckoView unit tests
+        run: gradle :app:testGeckoviewDebugUnitTest
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: geckoview-debug-unit-test-reports
+          path: |
+            app/build/reports/tests/testGeckoviewDebugUnitTest/
+            app/build/test-results/testGeckoviewDebugUnitTest/
+          if-no-files-found: ignore
