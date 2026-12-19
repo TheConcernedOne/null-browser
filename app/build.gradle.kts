@@ -50,7 +50,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0.0-alpha"
-        buildConfigField("String", "RELEASE_TAG", "\"v0.5.2\"")
+        buildConfigField("String", "RELEASE_TAG", "\"v0.6\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
