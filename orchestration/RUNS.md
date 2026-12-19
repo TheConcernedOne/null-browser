@@ -1,5 +1,7 @@
 # Codex delegation log (appended by `orchestration/bin/codex-task.ps1`)
 
+_The `run dir` column points into `orchestration/runs/`, which is gitignored and local to the machine that ran the task._
+
 | time | name | sandbox | thread_id | exit | status | tree | tokens | run dir |
 |------|------|---------|-----------|------|--------|------|--------|---------|
 | 20261212-085427 | arch-summary | read-only | `01a267be-85ea-7b30-abc8-01cd3435f11a` | exit 0 | done | unchanged | 108014 in / 1712 out | orchestration\runs\20261212-085427-arch-summary |

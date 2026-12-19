@@ -1,4 +1,4 @@
-# Decisions (newest first)
+# Decisions (append new entries at the bottom as `## YYYY-MM-DD: Title`; the older bullets above run oldest to newest)
 
 - **2026-12-12: System Back closes overlays first** (user; brief 007). The order is glance → tab menu → expanded sidebar → page history → leave the app. MVP F1's wording was changed from "page history first".
 - **2026-12-12: Act, don't recommend** (user rule). The orchestrator installs builds and applies in-scope fixes directly. It stops only for the user's help (phone checks, on-device prompts) or verdict (approvals, scope and design decisions).
@@ -109,3 +109,9 @@
 - User: "let's do fission off", after seeing the numbers (BUG-023). `GeckoPrefs.CONFIG_YAML` adds `fission.autostart: false`.
 - Effect on the Xiaomi (debug, compiled, new-tab search): Fission on 0.94-1.06 s with two content-process starts; off 0.60-0.99 s with at most one, 0.3 s when a content process is already alive. Fewer processes also means less memory on the 3.6 GB phone.
 - Trade-off accepted: pages from different sites can share a content process, so a compromised content process can reach other sites' data in it. Revert by removing the line (GeckoPrefsTest `writesConfigThatTurnsOffFission` pins it).
+
+## 2026-12-19: Workflow tuned for Claude Pro limits (Wave 0)
+- Owner goal: use the 5-hour window fully, cheaply, with the same quality. Rules in `CLAUDE.md` / `AGENTS.md`, playbook in `docs/WORKFLOW.md`, skills `handoff`, `review-gate`, `token-budget`, PR template in `.github/`.
+- Lanes: Sonnet 5.5 implements, Haiku explores (digests), an Opus subagent reviews the full diff before every PR, Codex only for small pieces in its own worktree reviewed by a different agent. NIM off. Max 3 live sessions. Lean gates (research, implement, Opus review, PR); the full four-gate flow only for real releases. Each session runs its area's tests; the lead runs one serialized assemble per wave. Replaces "Codex handles implementation" as the default.
+- `STATE.md` trimmed from 54 KB to about 10 KB; full copy in `orchestration/archive/STATE-history-2026-12-19.md`. Version source of truth written down (`docs/WORKFLOW.md` section 8): git tag = `RELEASE_TAG`; `versionName`/`versionCode` stay placeholders.
+- Not adopted: `.wolf/` (bookkeeping cost exceeds benefit for one module), CI (removed 2026-12-16), an RSI proposal (none exists in the owner's Furze repo; searched all branches).
