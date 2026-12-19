@@ -22,8 +22,6 @@ import androidx.compose.ui.graphics.Color
 import android.app.Activity
 import android.content.Intent
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -852,18 +850,7 @@ private fun AccessibilitySettings(viewModel: SettingsViewModel) {
 private fun AboutSettings(viewModel: SettingsViewModel) {
     val remote by viewModel.remoteDebugging.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val version = remember(context) {
-        runCatching {
-            val pm = context.packageManager
-            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
-            } else {
-                @Suppress("DEPRECATION") pm.getPackageInfo(context.packageName, 0)
-            }
-            info.versionName
-        }.getOrNull() ?: "unknown"
-    }
-    InfoRow("Zen Android (unofficial)", "Version $version")
+    InfoRow("Zen Android (unofficial)", "Version ${app.zen.browser.BuildConfig.VERSION_NAME}")
     InfoRow("Web engine", "GeckoView ${org.mozilla.geckoview.BuildConfig.MOZILLA_VERSION}")
     val updatesEnabled by viewModel.checkForUpdates.collectAsStateWithLifecycle()
     val checking by viewModel.releaseUpdates.checking.collectAsStateWithLifecycle()

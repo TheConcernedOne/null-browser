@@ -54,16 +54,22 @@ Checks: the plan names its stop point; actual is filled in at handoff; if actual
 Each finding: severity, `file:line`, concrete fix. Verify each against the code before acting; ignore pattern-matches with no evidence.
 
 ## 7. PR rules
+- **Commit identity:** before any commit in a session or worktree, set `git config user.email` to the noreply address of the GitHub account you push as (`<id>+<login>@users.noreply.github.com`, id from `gh api user --jq .id` while that account is active) and `user.name` to the login. Never the owner's personal address. `.git/config` and the active `gh` account are shared by every worktree and session, so check `git config user.email` right before committing and run `gh auth switch --user <it>` right before pushing.
 - Branch from `master`, name `<area>-<slug>` (for example `wave0-workflow`). One topic per PR, small.
 - PR goes to `TheConcernedOne/zen-android-unofficial`, base `master`, using `.github/pull_request_template.md`. Never merge your own PR; the owner merges.
 - Conventional commits (`feat:`, `fix:`, `docs:`, `chore:`). No attribution lines. MPL header only on new source files.
 - Quote the commands you ran and their results. Say what was skipped or not verified.
-- No CI workflows (removed on purpose). `verify-build.ps1` is the check.
+- CI (`.github/workflows/ci.yml`) runs the unit tests on every PR; wait for it to be green. `verify-build.ps1` is the local assemble check.
 
 ## 8. Versions (source of truth)
-The release identity is the **annotated git tag `vX.Y.Z` on `master`**. `BuildConfig.RELEASE_TAG` in `app/build.gradle.kts` must equal the tag; the in-app update notice (`updates/ReleaseUpdates.kt`) compares it with GitHub's latest release, so bump it in the release commit, before tagging. `versionName` (`1.0.0-alpha`) and `versionCode` (`1`) are placeholders that have never tracked releases; `versionName` is only what Android reports (Settings > About reads it). Do not change them as part of workflow or feature work; changing them is a separate decision (DECISIONS.md).
+The release identity is the **annotated git tag `vX.Y.Z` on `master`**, and it has one source in the code: `val releaseTag = "vX.Y.Z"` at the top of `app/build.gradle.kts`. `versionName` (`X.Y.Z`), `versionCode` (`X*10000 + Y*100 + Z`, so it only rises; minor and patch must stay below 100) and `BuildConfig.RELEASE_TAG` are derived from it. Settings > About shows `VERSION_NAME`; the in-app update notice (`updates/ReleaseUpdates.kt`) compares `RELEASE_TAG` with GitHub's latest release. Never edit those three separately (DECISIONS 2026-12-20).
+
+Release checklist: bump `releaseTag` in the release commit, then change the README release chip (`docs/readme/chip-release-*.svg` text and alt, `README.md` chip alt) and the install filename in `README.md` Install in the same commit, then tag.
 
 ## 9. What was not adopted, and why
 - **OpenWolf `.wolf/` bookkeeping** (per-file anatomy, memory ledger, buglog JSON, validator): two extra writes per file edit and a large directory contract. For one Gradle module, `git log`, `STATE.md`, `BUGLOG.md` and a short handoff cover continuity at far lower cost.
 - **Recursive self-improvement (RSI) proposal:** searched in a private repo of the owner's (all three branches); no such document exists, and no automated lessons loop. The nearest practice, human-kept decision and bug logs, already exists here (`DECISIONS.md`, `BUGLOG.md`). Lessons go there, one line each, via the `handoff` skill.
-- **CI, NIM, video/design/HIPAA/GSD skills:** off or irrelevant to this repo.
+- **NIM, video/design/HIPAA/GSD skills:** off or irrelevant to this repo.
+
+## 10. Release notes
+Write every GitHub release body from `docs/release-notes-template.md` (install steps, SHA-256, and what the debug-key signature means for updates). Keep README Install in step with it.

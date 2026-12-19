@@ -140,7 +140,6 @@ kaptrescue/
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
-- [Usage Guide](docs/USAGE.md)
 - [Compatibility Matrix](docs/COMPATIBILITY.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Security](docs/SECURITY.md)

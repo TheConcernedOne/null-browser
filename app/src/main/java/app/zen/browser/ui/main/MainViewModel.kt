@@ -33,9 +33,14 @@ import app.zen.browser.model.Bookmark
 import app.zen.browser.model.TabFolder
 import app.zen.browser.model.Workspace
 import app.zen.browser.prefs.PrefKeys
+import app.zen.browser.prefs.hashPasscode
+import app.zen.browser.prefs.isValidPasscode
+import app.zen.browser.prefs.passcodeNeedsUpgrade
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.prefs.CloseInactiveTabs
 import app.zen.browser.prefs.OpenLinksInApps
+import app.zen.browser.prefs.PASSCODE_UNREADABLE
+import app.zen.browser.prefs.readPasscodeFailClosed
 import app.zen.browser.prefs.passcodeMatches
 import app.zen.browser.service.DownloadOffer
 import app.zen.browser.service.Downloads
@@ -170,7 +175,9 @@ class MainViewModel @Inject constructor(
     val privateTabs: StateFlow<List<Tab>> = _privateTabs.asStateFlow()
 
     // Read the small local preference before chrome can expose any private-tab controls on startup.
-    private var privatePasscode = runBlocking { prefs.get(PrefKeys.PRIVATE_TABS_PASSCODE, "") }
+    // An unreadable settings file keeps the lock on (PASSCODE_UNREADABLE never matches) until the next start.
+    private var privatePasscode = runBlocking { prefs.readPasscodeFailClosed() }
+    private val passcodeUnreadable = privatePasscode == PASSCODE_UNREADABLE
     private val _privateLockEnabled = MutableStateFlow(privatePasscode.isNotEmpty())
     val privateLockEnabled: StateFlow<Boolean> = _privateLockEnabled.asStateFlow()
     private val _privateUnlocked = MutableStateFlow(false)
@@ -183,10 +190,35 @@ class MainViewModel @Inject constructor(
         _privateHidden.value = _privateLockEnabled.value && !unlocked
     }
 
+    private class PasscodeCheck(val passcode: String, val input: String, val matches: Boolean)
+    @Volatile private var lastPasscodeCheck: PasscodeCheck? = null
+
+    /**
+     * PBKDF2 is slow on purpose, so the answer for the last typed text is remembered: the suggestions (off the main
+     * thread, after a short pause) usually checked exactly the text that is then submitted.
+     */
+    private fun passcodeMatchesCached(input: String, passcode: String): Boolean {
+        if (!isValidPasscode(input)) return false // too short to be the passcode: skip the KDF
+        lastPasscodeCheck?.takeIf { it.passcode == passcode && it.input == input }?.let { return it.matches }
+        return passcodeMatches(input, passcode).also { lastPasscodeCheck = PasscodeCheck(passcode, input, it) }
+    }
+
     fun tryUnlockPrivate(input: String): Boolean {
-        if (!passcodeMatches(input, privatePasscode)) return false
+        if (!passcodeMatchesCached(input, privatePasscode)) return false
         setPrivateUnlocked(true)
+        upgradePasscodeHash(input)
         return true
+    }
+
+    /** A legacy (single SHA-256) or weaker hash is re-hashed with the current KDF right after a successful unlock. */
+    private fun upgradePasscodeHash(input: String) {
+        val stored = privatePasscode
+        if (!passcodeNeedsUpgrade(stored)) return
+        viewModelScope.launch(Dispatchers.Default) {
+            // Skip if the passcode was changed in Settings meanwhile.
+            val upgraded = hashPasscode(input) // slow: hash first, then check nothing changed
+            if (privatePasscode == stored) prefs.update(PrefKeys.PRIVATE_TABS_PASSCODE, upgraded)
+        }
     }
 
     fun lockPrivate() {
@@ -312,8 +344,8 @@ class MainViewModel @Inject constructor(
         val private = currentTab()?.isIncognito == true
         val passcode = privatePasscode // plain var: read it on the caller's thread
         return withContext(Dispatchers.IO) {
-            // One salted SHA-256 per keystroke: cheap, but no reason to run it on main.
-            if (passcodeMatches(query, passcode)) return@withContext AddressSuggestionResult()
+            // One PBKDF2 per pause in typing (the caller debounces 100 ms and cancels): off the main thread.
+            if (passcodeMatchesCached(query, passcode)) return@withContext AddressSuggestionResult()
             val bookmarks = bookmarkDao.search(query.trim()).first()
             addressSuggestions(query, open, historyDao.suggest(query.trim(), 6 + open.size + bookmarks.size), private,
                 bookmarks = bookmarks)
@@ -395,6 +427,8 @@ class MainViewModel @Inject constructor(
         getApplication<ZenBrowserApp>().geckoRuntime
         viewModelScope.launch {
             prefs.observe(PrefKeys.PRIVATE_TABS_PASSCODE, "").asFlow().collect { stored ->
+                // After a failed read the observer only reports the default "": that must not switch the lock off.
+                if (passcodeUnreadable && stored.isEmpty()) return@collect
                 val wasEnabled = _privateLockEnabled.value
                 privatePasscode = stored
                 _privateLockEnabled.value = stored.isNotEmpty()
@@ -502,7 +536,7 @@ class MainViewModel @Inject constructor(
             is IncomingTarget.Search -> viewModelScope.launch {
                 // The passcode is never searched (the address bar treats it the same way).
                 val passcode = privatePasscode
-                if (withContext(Dispatchers.IO) { passcodeMatches(target.text, passcode) }) return@launch
+                if (withContext(Dispatchers.IO) { passcodeMatchesCached(target.text, passcode) }) return@launch
                 val engine = SearchEngine.fromPref(prefs.get(PrefKeys.SEARCH_ENGINE, "duckduckgo"))
                 val template = prefs.get(PrefKeys.SEARCH_CUSTOM_TEMPLATE, "")
                 createNewTab(searchUrl(target.text, engine, template))
@@ -774,40 +808,53 @@ class MainViewModel @Inject constructor(
         tabId: String, pinned: Boolean, announce: Boolean = true, undoable: Boolean = false,
         regroupId: String? = null, restoreOrder: List<String> = emptyList(),
     ) {
-        val list = tabs.value.filterNot { it.isIncognito }
-        val tab = list.firstOrNull { it.id == tabId } ?: return
-        if (tab.isPinned == pinned) return
-        val ordered = if (restoreOrder.isEmpty()) withPinned(list, tabId, pinned)
-        else list.sortedBy { t -> restoreOrder.indexOf(t.id).let { if (it < 0) Int.MAX_VALUE else it } }
-        val group = if (pinned) groups.value.firstOrNull { it.id == tab.parentId } else null
+        if (tabs.value.none { it.id == tabId && !it.isIncognito }) return
         viewModelScope.launch {
-            db.withTransaction {
-                tabDao.setTabPinned(tabId, pinned)
-                if (pinned) tabDao.setTabParent(tabId, null)
-                else if (regroupId != null && groups.value.any { it.id == regroupId }) tabDao.setTabParent(tabId, regroupId)
-                ordered.forEachIndexed { i, t -> tabDao.updateTabOrder(t.id, i) }
+            // Under the write lock, from the database: two quick taps each see the other's result, not a stale list.
+            val event = tabWrites.withLock {
+                db.withTransaction {
+                    val list = freshNormalTabs()
+                    val tab = list.firstOrNull { it.id == tabId } ?: return@withTransaction null
+                    if (tab.isPinned == pinned) return@withTransaction null
+                    val ordered = if (restoreOrder.isEmpty()) withPinned(list, tabId, pinned)
+                    else list.sortedBy { t -> restoreOrder.indexOf(t.id).let { if (it < 0) Int.MAX_VALUE else it } }
+                    val group = if (pinned) groups.value.firstOrNull { it.id == tab.parentId } else null
+                    tabDao.setTabPinned(tabId, pinned)
+                    if (pinned) tabDao.setTabParent(tabId, null)
+                    else if (regroupId != null && groups.value.any { it.id == regroupId }) tabDao.setTabParent(tabId, regroupId)
+                    ordered.forEachIndexed { i, t -> tabDao.updateTabOrder(t.id, i) }
+                    BrowserEvent.PinChanged(
+                        tabId, tab.title.ifBlank { displayHost(tab.url) }, pinned, group?.id, group?.title,
+                        undoable || group != null, list.map { it.id },
+                    )
+                }
             }
-            if (announce) _events.tryEmit(BrowserEvent.PinChanged(
-                tabId, tab.title.ifBlank { displayHost(tab.url) }, pinned, group?.id, group?.title, undoable || group != null,
-                list.map { it.id },
-            ))
+            if (announce && event != null) _events.tryEmit(event)
         }
     }
 
+    /** Normal tabs as stored, in tab manager order (pinned first). Call inside the write lock. */
+    private suspend fun freshNormalTabs(): List<Tab> = pinnedFirst(
+        tabDao.allTabs().filter { !it.isIncognito && it.workspaceId == DEFAULT_WORKSPACE_ID }
+            .sortedWith(compareBy<Tab> { it.sortOrder }.thenByDescending { it.lastAccessed }),
+    )
+
     /** Unpins every pinned tab in [ids] in one write (selection mode); the first selected stays the first unpinned. */
     fun unpinTabs(ids: Set<String>) {
-        var list = tabs.value.filterNot { it.isIncognito }
-        val targets = list.filter { it.id in ids && it.isPinned }.map { it.id }
-        if (targets.isEmpty()) return
-        targets.reversed().forEach { list = withPinned(list, it, false) }
-        val ordered = list
+        if (tabs.value.none { it.id in ids && it.isPinned }) return
         viewModelScope.launch {
-            db.withTransaction {
-                targets.forEach { tabDao.setTabPinned(it, false) }
-                ordered.forEachIndexed { i, t -> tabDao.updateTabOrder(t.id, i) }
+            val count = tabWrites.withLock {
+                db.withTransaction {
+                    var list = freshNormalTabs()
+                    val targets = list.filter { it.id in ids && it.isPinned }.map { it.id }
+                    targets.reversed().forEach { list = withPinned(list, it, false) }
+                    targets.forEach { tabDao.setTabPinned(it, false) }
+                    if (targets.isNotEmpty()) list.forEachIndexed { i, t -> tabDao.updateTabOrder(t.id, i) }
+                    targets.size
+                }
             }
-            _events.tryEmit(BrowserEvent.Message(
-                getApplication<Application>().resources.getQuantityString(R.plurals.tabs_unpinned_count, targets.size, targets.size)))
+            if (count > 0) _events.tryEmit(BrowserEvent.Message(
+                getApplication<Application>().resources.getQuantityString(R.plurals.tabs_unpinned_count, count, count)))
         }
     }
 

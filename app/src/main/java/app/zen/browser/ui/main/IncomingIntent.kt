@@ -13,8 +13,12 @@ sealed interface IncomingTarget {
     data object Ignore : IncomingTarget
 }
 
-/** Shared text is cut here before parsing: a search URL with more is useless, and it bounds the work. */
+/** Shared text is cut to this for searching and bare addresses: a search with more is useless. */
 internal const val INCOMING_TEXT_LIMIT = 2_000
+
+/** Only this much shared text is scanned for a link, and a link longer than [INCOMING_URL_LIMIT] is searched, never opened cut. */
+internal const val INCOMING_SCAN_LIMIT = 100_000
+internal const val INCOMING_URL_LIMIT = 8_192
 
 // \S alone would swallow a non-breaking space, common in copied web text.
 private val httpUrl = Regex("https?://[^\\s\\u00A0\\u2007\\u202F]+", RegexOption.IGNORE_CASE)
@@ -31,14 +35,23 @@ fun incomingIntentTarget(action: String?, sendText: CharSequence?, processText: 
         Intent.ACTION_PROCESS_TEXT -> processText
         else -> return IncomingTarget.Ignore
     }
-    val text = raw?.toString()?.take(INCOMING_TEXT_LIMIT)?.trim().orEmpty()
-    if (text.isEmpty()) return IncomingTarget.Ignore
+    val trimmed = raw?.toString()?.trim().orEmpty()
+    if (trimmed.isEmpty()) return IncomingTarget.Ignore
+    val text = trimmed.take(INCOMING_TEXT_LIMIT).trimEnd()
     // The engine does not matter here: it only matters when the input is a search.
     fun openable(candidate: String): String? =
         (classifyAddressInput(candidate, SearchEngine.DUCKDUCKGO, null) as? AddressIntent.Navigate)
             ?.url?.takeIf { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
-    httpUrl.find(text)?.value?.let(::stripTrailingPunctuation)?.let(::openable)?.let { return IncomingTarget.Open(it) }
-    openable(text)?.let { return IncomingTarget.Open(it) } // a single bare address such as example.com
+    // Look for the link in the uncut text (S7): cutting first opened a long URL truncated.
+    val scanned = trimmed.take(INCOMING_SCAN_LIMIT)
+    val match = httpUrl.find(scanned)
+    if (match != null) {
+        val cutByTheScanLimit = match.range.last + 1 == scanned.length && scanned.length < trimmed.length
+        if (cutByTheScanLimit || match.value.length > INCOMING_URL_LIMIT) return IncomingTarget.Search(text)
+        stripTrailingPunctuation(match.value).let(::openable)?.let { return IncomingTarget.Open(it) }
+    }
+    // A single bare address such as example.com; never from text that was cut.
+    if (trimmed.length <= INCOMING_TEXT_LIMIT) openable(text)?.let { return IncomingTarget.Open(it) }
     return IncomingTarget.Search(text)
 }
 

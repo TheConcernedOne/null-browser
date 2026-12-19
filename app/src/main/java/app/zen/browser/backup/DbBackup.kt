@@ -7,8 +7,18 @@ package app.zen.browser.backup
 import android.content.Context
 import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import android.util.Log
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import app.zen.browser.prefs.PrefKeys
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
 
 /**
  * Copies of the tabs/history database and settings that work without `run-as`, so the optimised (non-debuggable)
@@ -22,6 +32,8 @@ object DbBackup {
     const val DB_NAME = "zen_browser.db"
     const val PREFERENCES_NAME = "zen_preferences.preferences_pb"
     const val PREFERENCES_PATH = "datastore/$PREFERENCES_NAME"
+    /** Under `filesDir`: the only database and settings files the Auto Backup rules include. Deleted after each backup. */
+    const val STAGING_DIR = "backup-staging"
     private const val TAG = "DbBackup"
 
     /** The database file and its WAL sidecars, in copy order. */
@@ -99,6 +111,88 @@ object DbBackup {
                 db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
             }
         }.onFailure { Log.w(TAG, "WAL checkpoint before backup failed", it) }
+    }
+
+    /**
+     * Auto Backup / device transfer must not carry secrets (audit S0): the passcode hash sits in the settings file
+     * and `logins` in the database, and XML rules cannot exclude one key or table. So the rules include only
+     * sanitised copies that [stageSanitised] writes under `filesDir/[STAGING_DIR]` just before the backup runs
+     * (Android docs, "Back up user data with Auto Backup": the agent's `onFullBackup` may prepare files first).
+     * Fail closed: a copy that cannot be sanitised is deleted, so it is simply missing from the backup.
+     */
+    fun stageSanitised(databaseFile: File, filesDir: File) {
+        clearStaging(filesDir)
+        val dir = File(filesDir, STAGING_DIR).apply { mkdirs() }
+        stage(File(dir, DB_NAME)) { target ->
+            if (!databaseFile.isFile) return@stage false
+            databaseFile.copyTo(target, overwrite = true)
+            File(databaseFile.path + "-wal").takeIf { it.isFile }?.copyTo(File(target.path + "-wal"), overwrite = true)
+            sanitiseDatabase(target)
+            true
+        }
+        stage(File(dir, PREFERENCES_NAME)) { target ->
+            val source = File(filesDir, PREFERENCES_PATH)
+            if (!source.isFile) return@stage false
+            source.copyTo(target, overwrite = true)
+            sanitisePreferences(target)
+            true
+        }
+    }
+
+    private fun stage(target: File, build: (File) -> Boolean) {
+        val ok = runCatching { build(target) }
+            .onFailure { Log.w(TAG, "Not backing up ${target.name}: could not remove its secrets", it) }
+            .getOrDefault(false)
+        if (!ok) (databaseFiles(target.name) + "${target.name}.tmp").forEach { File(target.parentFile, it).delete() }
+    }
+
+    fun clearStaging(filesDir: File) {
+        File(filesDir, STAGING_DIR).deleteRecursively()
+    }
+
+    /** Empties `logins` and VACUUMs so the deleted usernames and ciphertext do not linger in free pages. */
+    internal fun sanitiseDatabase(copy: File) {
+        val flags = SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING or
+            SQLiteDatabase.NO_LOCALIZED_COLLATORS
+        SQLiteDatabase.openDatabase(copy.path, null, flags, DatabaseErrorHandler { }).use { db ->
+            try {
+                db.execSQL("DELETE FROM logins")
+            } catch (e: SQLiteException) {
+                if (e.message?.contains("no such table") != true) throw e // an old DB without the table has nothing to remove
+            }
+            db.execSQL("VACUUM")
+            val busy = db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() && it.getInt(0) != 0 }
+            check(!busy) { "WAL checkpoint of the sanitised copy was blocked" }
+        }
+        File(copy.path + "-wal").delete()
+        File(copy.path + "-shm").delete()
+    }
+
+    /** Removes the passcode hash from a copy of the settings file. Throws when the copy cannot be read. */
+    internal fun sanitisePreferences(copy: File) {
+        val job = SupervisorJob()
+        runBlocking {
+            try {
+                PreferenceDataStoreFactory.create(scope = CoroutineScope(job + Dispatchers.IO), produceFile = { copy })
+                    .edit { it.remove(stringPreferencesKey(PrefKeys.PRIVATE_TABS_PASSCODE)) }
+            } finally {
+                job.cancelAndJoin() // joined, so the file is free for the next DataStore on it
+            }
+        }
+    }
+
+    /**
+     * Where Auto Backup restore must write [destination]: the staged copies go to the real database and settings
+     * locations, everything else (older backups, the identity file) stays where the backup put it.
+     */
+    fun restoreDestination(destination: File, databaseDir: File, filesDir: File): File {
+        // By directory name: the framework may spell the filesDir path differently from Context.filesDir.
+        if (destination.parentFile?.name != STAGING_DIR) return destination
+        return when (destination.name) {
+            DB_NAME -> File(databaseDir, DB_NAME)
+            PREFERENCES_NAME -> File(filesDir, PREFERENCES_PATH)
+            else -> destination
+        }
     }
 
     /** Auto Backup restore does not clear an existing install's data: stale sidecars would replay onto the restored DB. */

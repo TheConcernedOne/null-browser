@@ -4,10 +4,17 @@
 
 package app.zen.browser.updates
 
+import app.zen.browser.BuildConfig
 import org.junit.Assert.*
 import org.junit.Test
 
 class ReleasePolicyTest {
+    @Test fun versionNameVersionCodeAndReleaseTagShareOneSource() {
+        assertEquals(BuildConfig.RELEASE_TAG.removePrefix("v"), BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE > 1)
+        assertFalse(isNewerRelease(BuildConfig.RELEASE_TAG, BuildConfig.RELEASE_TAG))
+    }
+
     @Test fun comparesNumericPartsInsteadOfLexicographicOrder() {
         assertTrue(isNewerRelease("v0.6", "v0.5.1"))
         assertTrue(isNewerRelease("0.10", "v0.9"))

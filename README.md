@@ -7,7 +7,7 @@
 <p align="center">A calm, Zen-style browser for Android, built on Firefox's engine.</p>
 
 <p align="center">
-  <a href="../../releases/latest"><b>Download</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="https://zen-android.j4515415.workers.dev/">Website</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="../../releases">Releases</a>
+  <a href="https://github.com/TheConcernedOne/zen-android-unofficial/releases/latest"><b>Download</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="https://zen-android.j4515415.workers.dev/">Website</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="https://github.com/TheConcernedOne/zen-android-unofficial/releases">Releases</a>
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-engine-dark.svg"><img src="docs/readme/chip-engine-light.svg" alt="Engine: GeckoView" width="125" height="22"></picture>
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-kotlin-dark.svg"><img src="docs/readme/chip-kotlin-light.svg" alt="Built with Kotlin and Jetpack Compose" width="111" height="22"></picture>
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-status-dark.svg"><img src="docs/readme/chip-status-light.svg" alt="Status: alpha" width="94" height="22"></picture>
-  <a href="../../releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-release-dark.svg"><img src="docs/readme/chip-release-light.svg" alt="Latest release: v0.6.1" width="105" height="22"></picture></a>
+  <a href="https://github.com/TheConcernedOne/zen-android-unofficial/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-release-dark.svg"><img src="docs/readme/chip-release-light.svg" alt="Latest release: v0.6.1" width="105" height="22"></picture></a>
 </p>
 
 <p align="center">Unofficial community project, not made, endorsed or supported by Zen Browser or Mozilla</p>
@@ -40,7 +40,7 @@ Besides the pages you visit and the search engine you choose, the app only calls
 
 ## Install
 
-1. Download `zen-browser-v0.6.1.apk` (101 MB) from [Releases](../../releases/latest).
+1. Download `zen-browser-v0.6.1.apk` (101 MB) from [Releases](https://github.com/TheConcernedOne/zen-android-unofficial/releases/latest).
 2. Open it and allow installs from that source.
 
 Needs Android 8.0+ and an arm64 phone. Debug-signed, so Android will warn you and updates only install over builds signed with the same key. SHA-256 is in the release notes.
@@ -70,7 +70,7 @@ importer/ service/ updates/  Firefox import, downloads, update check
 
 ## Documentation
 
-**Use it** &nbsp; [Website](https://zen-android.j4515415.workers.dev/) · [Releases and notes](../../releases) · [Install](#install)
+**Use it** &nbsp; [Website](https://zen-android.j4515415.workers.dev/) · [Releases and notes](https://github.com/TheConcernedOne/zen-android-unofficial/releases) · [Install](#install)
 
 **Build it** &nbsp; [Design](DESIGN.md) · [Product goals](PRODUCT.md)
 

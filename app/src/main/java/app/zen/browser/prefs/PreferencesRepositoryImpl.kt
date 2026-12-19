@@ -58,6 +58,13 @@ class PreferencesRepositoryImpl internal constructor(
     override suspend fun <T> get(key: String, defaultValue: T): T =
         readablePreferences.first()[typedKey(key, defaultValue)] ?: defaultValue
 
+    override suspend fun <T> getOrNull(key: String, defaultValue: T): T? = try {
+        dataStore.data.first()[typedKey(key, defaultValue)] ?: defaultValue
+    } catch (exception: IOException) {
+        Log.w(TAG, "Could not read preferences", exception)
+        null
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun <T> typedKey(name: String, value: T): Preferences.Key<T> {
         return when (value) {

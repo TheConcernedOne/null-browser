@@ -4,7 +4,8 @@
 
 package app.zen.browser.prefs
 
-import java.security.MessageDigest
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -12,19 +13,21 @@ class PrivatePasscodeTest {
     @Test fun hashRoundTripSupportsWordsDigitsAndSymbols() {
         listOf("keyword", "1234", "a!2?", "密碼🔐").forEach { passcode ->
             val stored = hashPasscode(passcode)
-            assertTrue(stored.matches(Regex("[0-9a-f]{32}:[0-9a-f]{64}")))
+            assertTrue(stored.matches(Regex("pbkdf2-sha256\\$100000\\$[0-9a-f]{32}\\$[0-9a-f]{64}")))
             assertTrue(passcodeMatches(passcode, stored))
             assertFalse(passcodeMatches("wrong", stored))
             assertFalse(passcodeMatches(passcode.uppercase() + "!", stored))
         }
     }
 
-    @Test fun digestUsesSaltBytesThenUtf8Passcode() {
+    @Test fun hashIsPbkdf2OverTheSaltAndUtf8Passcode() {
         val stored = hashPasscode("café!")
-        val salt = stored.substringBefore(':').chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-        val expected = MessageDigest.getInstance("SHA-256").digest(salt + "café!".toByteArray(Charsets.UTF_8))
+        val parts = stored.split('$')
+        val salt = parts[2].chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val expected = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            .generateSecret(PBEKeySpec("café!".toCharArray(), salt, PASSCODE_ITERATIONS, 256)).encoded
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        assertEquals(expected, stored.substringAfter(':'))
+        assertEquals(expected, parts[3])
     }
 
     @Test fun trimsPasscodeWhenHashingAndMatching() {
@@ -48,10 +51,15 @@ class PrivatePasscodeTest {
     @Test fun samePasscodeGetsDifferentSalts() {
         val first = hashPasscode("word")
         val second = hashPasscode("word")
-        assertNotEquals(first.substringBefore(':'), second.substringBefore(':'))
+        assertNotEquals(first.split('$')[2], second.split('$')[2])
         assertNotEquals(first, second)
         assertTrue(passcodeMatches("word", first))
         assertTrue(passcodeMatches("word", second))
+    }
+
+    @Test fun unreadablePlaceholderKeepsTheLockOnAndNeverMatches() {
+        assertTrue(PASSCODE_UNREADABLE.isNotEmpty())
+        listOf("", "unreadable", "1234", "0000").forEach { assertFalse(it, passcodeMatches(it, PASSCODE_UNREADABLE)) }
     }
 
     @Test fun validatesTrimmedLength() {
