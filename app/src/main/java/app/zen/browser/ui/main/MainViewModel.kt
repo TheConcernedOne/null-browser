@@ -32,6 +32,8 @@ import app.zen.browser.model.Bookmark
 import app.zen.browser.model.TabFolder
 import app.zen.browser.model.Workspace
 import app.zen.browser.prefs.PrefKeys
+import app.zen.browser.prefs.hashPasscode
+import app.zen.browser.prefs.passcodeNeedsUpgrade
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.prefs.CloseInactiveTabs
 import app.zen.browser.prefs.OpenLinksInApps
@@ -175,7 +177,18 @@ class MainViewModel @Inject constructor(
     fun tryUnlockPrivate(input: String): Boolean {
         if (!passcodeMatches(input, privatePasscode)) return false
         setPrivateUnlocked(true)
+        upgradePasscodeHash(input)
         return true
+    }
+
+    /** A legacy (single SHA-256) or weaker hash is re-hashed with the current KDF right after a successful unlock. */
+    private fun upgradePasscodeHash(input: String) {
+        val stored = privatePasscode
+        if (!passcodeNeedsUpgrade(stored)) return
+        viewModelScope.launch(Dispatchers.Default) {
+            // Skip if the passcode was changed in Settings meanwhile.
+            if (privatePasscode == stored) prefs.update(PrefKeys.PRIVATE_TABS_PASSCODE, hashPasscode(input))
+        }
     }
 
     fun lockPrivate() {
@@ -301,7 +314,7 @@ class MainViewModel @Inject constructor(
         val private = currentTab()?.isIncognito == true
         val passcode = privatePasscode // plain var: read it on the caller's thread
         return withContext(Dispatchers.IO) {
-            // One salted SHA-256 per keystroke: cheap, but no reason to run it on main.
+            // One PBKDF2 per pause in typing (the caller debounces 100 ms and cancels): off the main thread.
             if (passcodeMatches(query, passcode)) return@withContext AddressSuggestionResult()
             val bookmarks = bookmarkDao.search(query.trim()).first()
             addressSuggestions(query, open, historyDao.suggest(query.trim(), 6 + open.size + bookmarks.size), private,

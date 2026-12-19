@@ -76,6 +76,35 @@ class IncomingIntentTest {
         assertTrue(target.text.startsWith("word word"))
     }
 
+    @Test fun aLongUrlIsOpenedWholeNotCutAtTheTextLimit() {
+        val url = "https://example.com/?q=" + "a".repeat(3_000) // longer than INCOMING_TEXT_LIMIT, within the URL limit
+        assertEquals(Open(url), shared(url))
+        assertEquals(Open(url), shared("look at $url please"))
+    }
+
+    @Test fun aUrlStraddlingTheTextLimitIsNotOpenedCut() {
+        val url = "https://example.com/?q=" + "b".repeat(500)
+        val text = "x ".repeat((INCOMING_TEXT_LIMIT - 100) / 2) + url
+        assertEquals(Open(url), shared(text))
+    }
+
+    @Test fun aUrlOverTheUrlLimitIsSearchedNeverOpenedCut() {
+        val url = "https://example.com/?q=" + "c".repeat(INCOMING_URL_LIMIT)
+        val target = shared(url) as Search
+        assertTrue(target.text.length <= INCOMING_TEXT_LIMIT)
+        assertTrue(shared("see $url") is Search)
+    }
+
+    @Test fun aUrlCutByTheScanLimitIsSearched() {
+        val text = "w ".repeat(INCOMING_SCAN_LIMIT / 2 - 10) + "https://example.com/" + "d".repeat(2_000)
+        assertTrue(shared(text) is Search)
+    }
+
+    @Test fun aBareAddressLongerThanTheTextLimitIsSearchedNotOpenedCut() {
+        assertTrue(shared("example.com/" + "e".repeat(3_000)) is Search)
+        assertEquals(Open("https://example.com/path"), shared("example.com/path"))
+    }
+
     @Test fun nonStringCharSequencesWork() {
         assertEquals(Open("https://example.com"), shared(StringBuilder("https://example.com")))
     }
