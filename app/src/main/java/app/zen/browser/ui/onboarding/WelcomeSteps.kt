@@ -26,7 +26,6 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.SwipeUp
 import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -89,7 +88,7 @@ private fun StepHeading(text: String) {
 }
 
 /** Step 2: theme, accent and search engine, each written to its preference as soon as it is chosen. */
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WelcomeCustomiseStep(
     choices: WelcomeChoices,
@@ -127,7 +126,7 @@ internal fun WelcomeCustomiseStep(
                 }
             }
             ChoiceLabel(R.string.onboarding_accent_label, Modifier.padding(top = ZenSpacing.s))
-            AccentSwatches(choices.accent, onAccent)
+            AccentSwatches(choices.accent, onAccent, enabled = enabled)
             ChoiceLabel(R.string.onboarding_search_label, Modifier.padding(top = ZenSpacing.s))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {
                 SearchEngine.entries.filter { it != SearchEngine.CUSTOM }.forEach { engine ->

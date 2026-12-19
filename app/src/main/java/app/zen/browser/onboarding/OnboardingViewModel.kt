@@ -60,7 +60,7 @@ class OnboardingViewModel @Inject constructor(
         prefs.observe(PrefKeys.SEARCH_ENGINE, SearchEngine.DUCKDUCKGO.prefValue).asFlow(),
     ) { theme, accent, engine ->
         WelcomeChoices(ThemeMode.fromPref(theme), ZenAccent.fromPref(accent), SearchEngine.fromPref(engine))
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, WelcomeChoices())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WelcomeChoices())
     private var pickedUri: Uri? = null
     /** Set by [replay]: the existing marker, so finishing a replay keeps the original first-use date. */
     private var replayMarker: ZenMarker? = null
@@ -103,6 +103,12 @@ class OnboardingViewModel @Inject constructor(
             pickedUri = null
             _uiState.value = OnboardingUiState(OnboardingState.WELCOME)
         }
+    }
+
+    /** Moving on from the first step drops a stale picker error; save failures stay until retried. */
+    fun clearError() {
+        val current = _uiState.value
+        if (!current.busy && current.error == OnboardingError.INVALID_FILE) _uiState.value = current.copy(error = null)
     }
 
     fun setTheme(mode: ThemeMode) { viewModelScope.launch { prefs.update(PrefKeys.THEME, mode.pref) } }

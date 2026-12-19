@@ -79,7 +79,11 @@
     <string name="onboarding_accent_label">Accent colour</string>
     <string name="onboarding_search_label">Search engine</string>
     <string name="accent_swatch_description">Accent colour: %1$s</string>
-    <string name="accent_swatch_selected">Accent colour: %1$s, selected</string>
+    <string name="accent_peach">Peach</string>
+    <string name="accent_sage">Sage</string>
+    <string name="accent_sky">Sky</string>
+    <string name="accent_lavender">Lavender</string>
+    <string name="accent_rose">Rose</string>
     <string name="onboarding_tips_title">How Zen works</string>
     <string name="onboarding_tip_swipe_title">Swipe up for the address bar</string>
     <string name="onboarding_tip_swipe_body">Pages fill the screen. Swipe up to bring back the address bar and toolbar.</string>

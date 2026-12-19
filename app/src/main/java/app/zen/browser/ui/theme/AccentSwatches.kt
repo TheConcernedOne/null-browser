@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -31,18 +32,22 @@ import app.zen.browser.R
 
 /** One round colour sample per [ZenAccent]; shared by the welcome tour and Settings > Appearance. */
 @Composable
-fun AccentSwatches(selected: ZenAccent, onSelect: (ZenAccent) -> Unit, modifier: Modifier = Modifier) {
+fun AccentSwatches(
+    selected: ZenAccent,
+    onSelect: (ZenAccent) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
         ZenAccent.entries.forEach { accent ->
             val isSelected = accent == selected
-            val description = stringResource(
-                if (isSelected) R.string.accent_swatch_selected else R.string.accent_swatch_description, accent.label,
-            )
+            // selectable() already announces the selected state, so the description is only the name.
+            val description = stringResource(R.string.accent_swatch_description, stringResource(accent.labelRes))
             // The 48dp box is the touch target; the coloured disc inside it is smaller.
             Box(
                 Modifier.size(ZenSize.touchTarget)
-                    .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(accent) })
+                    .selectable(selected = isSelected, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(accent) })
                     .semantics { contentDescription = description },
                 contentAlignment = Alignment.Center,
             ) {

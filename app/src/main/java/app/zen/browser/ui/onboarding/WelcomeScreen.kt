@@ -228,8 +228,13 @@ private fun WelcomeScene(
             }
         }
     }
+    val scroll = rememberScrollState()
+    LaunchedEffect(step) { scroll.scrollTo(0) }
     val goNext: () -> Unit = {
-        if (enabled) step.next()?.let { stepOrdinal = it.ordinal }
+        if (enabled) step.next()?.let {
+            viewModel.clearError()
+            stepOrdinal = it.ordinal
+        }
     }
     Surface(
         modifier = Modifier.fillMaxSize().semantics {
@@ -254,7 +259,7 @@ private fun WelcomeScene(
                 Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
                     Column(
                         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()
-                            .verticalScroll(rememberScrollState()).padding(ZenSpacing.xxl),
+                            .verticalScroll(scroll).padding(ZenSpacing.xxl),
                         verticalArrangement = Arrangement.spacedBy(ZenSpacing.xl),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -355,7 +360,7 @@ private fun WelcomeScene(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 WelcomeStepDots(step)
-                                if (step != WelcomeStep.MEET) {
+                                if (step == WelcomeStep.CUSTOMISE || step == WelcomeStep.TIPS) {
                                     TextButton(
                                         onClick = finish,
                                         enabled = enabled,

@@ -53,8 +53,26 @@ class ZenAccentTest {
         assertEquals(ZenAccent.SKY.dark.primary, applied.primary)
         assertEquals(ZenAccent.SKY.dark.onPrimary, applied.onPrimary)
         assertEquals(ZenAccent.SKY.light.primary, applied.inversePrimary)
+        assertEquals(ZenAccent.SKY.dark.primary, applied.surfaceTint)
         assertEquals(scheme.background, applied.background)
         assertEquals(scheme.surface, applied.surface)
+    }
+
+    @Test
+    fun primary_isReadableOnTheGroundAndTiles() {
+        val surfaces = mapOf(
+            true to (ZenDarkChrome.ground + ZenDarkChrome.tile),
+            false to (ZenLightChrome.ground + ZenLightChrome.tile),
+        )
+        ZenAccent.entries.forEach { accent ->
+            surfaces.forEach { (dark, colors) ->
+                // Peach in light is the pre-existing default (4.40 on the light tile); the new accents meet AA.
+                val required = if (accent == ZenAccent.PEACH && !dark) 4.3 else 4.5
+                colors.forEach { surface ->
+                    assertTrue("${accent.name} dark=$dark on $surface", contrast(accent.colors(dark).primary, surface) >= required)
+                }
+            }
+        }
     }
 
     private fun contrast(a: Color, b: Color): Double {
