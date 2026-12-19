@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. The DB is checkpointed by ZenBackupAgent before the copy, so the -wal/-shm sidecars stay out. -->
 <full-backup-content>
     <include domain="database" path="zen_browser.db" />
-    <include domain="sharedpref" path="zen_preferences.preferences_pb" />
+    <include domain="file" path="datastore/zen_preferences.preferences_pb" />
+    <include domain="file" path="zen_identity.json" />
     <exclude domain="database" path="zen_browser.db-wal" />
     <exclude domain="database" path="zen_browser.db-shm" />
 </full-backup-content>

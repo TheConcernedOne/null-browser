@@ -5,21 +5,16 @@
 package app.zen.browser.backup
 
 import android.app.backup.BackupAgentHelper
-import android.app.backup.FileBackupHelper
+import android.app.backup.FullBackupDataOutput
 
+/**
+ * Auto Backup (`fullBackupOnly="true"`): the files come from `backup_rules.xml` / `data_extraction_rules.xml`.
+ * The only job here is flushing the SQLite WAL into `zen_browser.db` first, because the rules copy the main
+ * file without its `-wal`/`-shm` sidecars. No key/value helpers: they are ignored on API 23+ in this mode.
+ */
 class ZenBackupAgent : BackupAgentHelper() {
-
-    override fun onCreate() {
-        super.onCreate()
-
-        // Backup database
-        val dbHelper = FileBackupHelper(this, "databases/zen_browser.db")
-        addHelper("zen_database", dbHelper)
-
-        // FileBackupHelper paths are relative to filesDir; settings use Preferences DataStore.
-        val prefsHelper = FileBackupHelper(this, DbBackup.PREFERENCES_PATH)
-        addHelper("zen_preferences", prefsHelper)
-
-        addHelper("zen_identity", FileBackupHelper(this, "zen_identity.json"))
+    override fun onFullBackup(data: FullBackupDataOutput?) {
+        DbBackup.checkpoint(getDatabasePath(DbBackup.DB_NAME))
+        super.onFullBackup(data)
     }
 }

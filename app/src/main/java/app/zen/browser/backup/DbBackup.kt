@@ -5,6 +5,7 @@
 package app.zen.browser.backup
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import android.util.Log
 import java.io.File
 
@@ -81,6 +82,19 @@ object DbBackup {
         }
         pending.delete()
         return true
+    }
+
+    /**
+     * Flushes the WAL into the main database file so that copying `zen_browser.db` alone is complete.
+     * Best effort and never throws: a busy or missing database just backs up the last checkpointed state.
+     */
+    fun checkpoint(databaseFile: File) {
+        if (!databaseFile.isFile) return
+        runCatching {
+            SQLiteDatabase.openDatabase(databaseFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+                db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+            }
+        }.onFailure { Log.w(TAG, "WAL checkpoint before backup failed", it) }
     }
 
     fun exportDir(context: Context): File? = context.getExternalFilesDir("backup")

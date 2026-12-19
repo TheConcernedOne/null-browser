@@ -217,10 +217,10 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 ## BUG-021: Android backup saves neither the tabs DB nor the preferences
 - first seen / last seen: 2026-12-17 / 2026-12-17   (found while reading the code for brief 018; not seen on a device)
 - symptom: none reported yet. Related to BUG-020 "passcode lost on reinstall".
-- where: `backup/ZenBackupAgent.kt`; `AndroidManifest.xml` (`android:backupAgent` without `android:fullBackupOnly`, so key/value backup is used and `backup_rules.xml` / `data_extraction_rules.xml` are ignored).
-- root cause (inference from source, unverified on device): `FileBackupHelper(this, "databases/zen_browser.db")` resolves under `filesDir`, not the databases dir. `SharedPreferencesBackupHelper(this, "zen_preferences")` targets SharedPreferences, but the preferences are a DataStore file (`files/datastore/zen_preferences.preferences_pb`). The XML rules also name the DataStore as `sharedpref` domain.
-- fix: not fixed (out of scope for brief 018). Brief 018 added a correct helper for `files/zen_identity.json` only.
-- tried and failed: n/a
+- where: `backup/ZenBackupAgent.kt`; `AndroidManifest.xml` (`android:backupAgent` without `android:fullBackupOnly`, so key/value backup is used and `backup_rules.xml` / `data_extraction_rules.xml` are ignored; the docs say an app uses Auto Backup or key/value, not both: developer.android.com/identity/data/autobackup#ImplementingBackupAgent).
+- root cause (code facts + docs, still not seen on a device): `FileBackupHelper(this, "databases/zen_browser.db")` resolves under `filesDir`, so the DB was never saved. The XML rules named the DataStore file under domain `sharedpref`, but it lives in `files/datastore/` (domain `file`); `zen_identity.json` was in neither rules file. The DB is WAL and nothing checkpointed it before a copy.
+- fix: 2026-12-20 (branch `qol-backup-fix`): `android:fullBackupOnly="true"` so the XML rules apply; both rules files list `database/zen_browser.db`, `file/datastore/zen_preferences.preferences_pb`, `file/zen_identity.json` and exclude `-wal`/`-shm`; `ZenBackupAgent.onFullBackup` runs `PRAGMA wal_checkpoint(TRUNCATE)` (`DbBackup.checkpoint`) before `super.onFullBackup`. Tests: `BackupRulesTest`, `DbCheckpointTest` (written, not run in Claude shells; lead runs them). Saved passwords do not survive a restore (AndroidKeyStore key is not backed up): rows stay listed as "Can't decrypt", never fill, are deletable (`LoginRepositoryTest.restoredAndCorruptRowsRemainListedAndDeletableButNeverFill`).
+- tried and failed: n/a (no device test yet; owner: `bmgr backupnow app.zen.browser`, reinstall, `bmgr restore`).
 - tags: backup, datastore, reinstall
 
 ## BUG-022: Welcome marker duplicated in Documents/Zen; picker opened on Recent
