@@ -464,6 +464,19 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    /** A link or text from another app. Reads the engine setting directly: the StateFlows hold defaults until DataStore loads on a cold start. */
+    fun openIncoming(target: IncomingTarget) {
+        when (target) {
+            is IncomingTarget.Open -> createNewTab(target.url)
+            is IncomingTarget.Search -> viewModelScope.launch {
+                val engine = SearchEngine.fromPref(prefs.get(PrefKeys.SEARCH_ENGINE, "duckduckgo"))
+                val template = prefs.get(PrefKeys.SEARCH_CUSTOM_TEMPLATE, "")
+                createNewTab(searchUrl(target.text, engine, template))
+            }
+            IncomingTarget.Ignore -> Unit
+        }
+    }
+
     fun createNewTab(
         url: String = NEW_TAB_URL,
         select: Boolean = true,

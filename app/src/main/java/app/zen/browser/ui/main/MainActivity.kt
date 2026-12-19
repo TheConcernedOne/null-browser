@@ -261,6 +261,10 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        if (intent?.action == Intent.ACTION_SEND || intent?.action == Intent.ACTION_PROCESS_TEXT) {
+            openSharedText(intent)
+            return
+        }
         if (intent?.action != Intent.ACTION_VIEW) return
         val url = intent.dataString ?: return
         if (url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)) {
@@ -268,6 +272,25 @@ class MainActivity : ComponentActivity() {
                 onboardingViewModel.awaitDecision()
                 viewModel.createNewTab(url)
             }
+        }
+    }
+
+    /** Share sheet and "Search with Zen": a link opens in a new tab, other text is searched. Never a private tab. */
+    private fun openSharedText(intent: Intent) {
+        // Reopening Zen from Recents replays the launch intent; it must not open the shared text again.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        // Another app controls the extras: a malformed one must not crash us.
+        val target = runCatching {
+            incomingIntentTarget(
+                intent.action,
+                intent.getCharSequenceExtra(Intent.EXTRA_TEXT),
+                intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT),
+            )
+        }.getOrDefault(IncomingTarget.Ignore)
+        if (target == IncomingTarget.Ignore) return
+        lifecycleScope.launch {
+            onboardingViewModel.awaitDecision()
+            viewModel.openIncoming(target)
         }
     }
 
