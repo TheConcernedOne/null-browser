@@ -37,7 +37,7 @@ fun incomingIntentTarget(action: String?, sendText: CharSequence?, processText: 
     }
     val trimmed = raw?.toString()?.trim().orEmpty()
     if (trimmed.isEmpty()) return IncomingTarget.Ignore
-    val text = trimmed.take(INCOMING_TEXT_LIMIT)
+    val text = trimmed.take(INCOMING_TEXT_LIMIT).trimEnd()
     // The engine does not matter here: it only matters when the input is a search.
     fun openable(candidate: String): String? =
         (classifyAddressInput(candidate, SearchEngine.DUCKDUCKGO, null) as? AddressIntent.Navigate)

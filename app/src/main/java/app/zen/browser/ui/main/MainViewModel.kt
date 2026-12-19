@@ -37,6 +37,7 @@ import app.zen.browser.prefs.passcodeNeedsUpgrade
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.prefs.CloseInactiveTabs
 import app.zen.browser.prefs.OpenLinksInApps
+import app.zen.browser.prefs.isValidPasscode
 import app.zen.browser.prefs.passcodeMatches
 import app.zen.browser.service.DownloadOffer
 import app.zen.browser.service.Downloads
@@ -174,8 +175,21 @@ class MainViewModel @Inject constructor(
         _privateHidden.value = _privateLockEnabled.value && !unlocked
     }
 
+    private class PasscodeCheck(val passcode: String, val input: String, val matches: Boolean)
+    @Volatile private var lastPasscodeCheck: PasscodeCheck? = null
+
+    /**
+     * PBKDF2 is slow on purpose, so the answer for the last typed text is remembered: the suggestions (off the main
+     * thread, after a short pause) usually checked exactly the text that is then submitted.
+     */
+    private fun passcodeMatchesCached(input: String, passcode: String): Boolean {
+        if (!isValidPasscode(input)) return false // too short to be the passcode: skip the KDF
+        lastPasscodeCheck?.takeIf { it.passcode == passcode && it.input == input }?.let { return it.matches }
+        return passcodeMatches(input, passcode).also { lastPasscodeCheck = PasscodeCheck(passcode, input, it) }
+    }
+
     fun tryUnlockPrivate(input: String): Boolean {
-        if (!passcodeMatches(input, privatePasscode)) return false
+        if (!passcodeMatchesCached(input, privatePasscode)) return false
         setPrivateUnlocked(true)
         upgradePasscodeHash(input)
         return true
@@ -187,7 +201,8 @@ class MainViewModel @Inject constructor(
         if (!passcodeNeedsUpgrade(stored)) return
         viewModelScope.launch(Dispatchers.Default) {
             // Skip if the passcode was changed in Settings meanwhile.
-            if (privatePasscode == stored) prefs.update(PrefKeys.PRIVATE_TABS_PASSCODE, hashPasscode(input))
+            val upgraded = hashPasscode(input) // slow: hash first, then check nothing changed
+            if (privatePasscode == stored) prefs.update(PrefKeys.PRIVATE_TABS_PASSCODE, upgraded)
         }
     }
 
@@ -315,7 +330,7 @@ class MainViewModel @Inject constructor(
         val passcode = privatePasscode // plain var: read it on the caller's thread
         return withContext(Dispatchers.IO) {
             // One PBKDF2 per pause in typing (the caller debounces 100 ms and cancels): off the main thread.
-            if (passcodeMatches(query, passcode)) return@withContext AddressSuggestionResult()
+            if (passcodeMatchesCached(query, passcode)) return@withContext AddressSuggestionResult()
             val bookmarks = bookmarkDao.search(query.trim()).first()
             addressSuggestions(query, open, historyDao.suggest(query.trim(), 6 + open.size + bookmarks.size), private,
                 bookmarks = bookmarks)
@@ -503,7 +518,7 @@ class MainViewModel @Inject constructor(
             is IncomingTarget.Search -> viewModelScope.launch {
                 // The passcode is never searched (the address bar treats it the same way).
                 val passcode = privatePasscode
-                if (withContext(Dispatchers.IO) { passcodeMatches(target.text, passcode) }) return@launch
+                if (withContext(Dispatchers.IO) { passcodeMatchesCached(target.text, passcode) }) return@launch
                 val engine = SearchEngine.fromPref(prefs.get(PrefKeys.SEARCH_ENGINE, "duckduckgo"))
                 val template = prefs.get(PrefKeys.SEARCH_CUSTOM_TEMPLATE, "")
                 createNewTab(searchUrl(target.text, engine, template))

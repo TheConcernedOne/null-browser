@@ -51,7 +51,7 @@ class PasscodeKdfTest {
         val hash = "00".repeat(32)
         listOf("", "pbkdf2-sha256", "pbkdf2-sha256$100000$$salt", "pbkdf2-sha256$0$$salt$$hash", "pbkdf2-sha256\$x\$$salt\$$hash",
             "pbkdf2-sha256$100000$00$$hash", "pbkdf2-sha256$100000$$salt$00", "other$100000$$salt$$hash",
-            "pbkdf2-sha256$100000$$salt$$hash\$extra", PASSCODE_UNREADABLE).forEach { stored ->
+            "pbkdf2-sha256$100000$$salt$$hash\$extra", "unreadable").forEach { stored -> // "unreadable": the stand-in for an unreadable settings file
             assertFalse(stored, passcodeMatches("word", stored))
             assertFalse(stored, passcodeMatches("", stored))
             assertFalse(stored, passcodeNeedsUpgrade(stored))
