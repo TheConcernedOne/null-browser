@@ -34,6 +34,10 @@ class IncomingIntentTest {
         assertEquals(Open("https://en.wikipedia.org/wiki/Zen_(disambiguation)"), shared("https://en.wikipedia.org/wiki/Zen_(disambiguation)"))
     }
 
+    @Test fun nonBreakingSpaceEndsTheUrl() {
+        assertEquals(Open("https://example.com"), shared("https://example.com\u00A0is great"))
+    }
+
     @Test fun bareAddressOpensOverHttps() {
         assertEquals(Open("https://example.com"), selected("example.com"))
     }

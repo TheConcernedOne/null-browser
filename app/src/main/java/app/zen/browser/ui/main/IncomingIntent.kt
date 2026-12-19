@@ -16,7 +16,8 @@ sealed interface IncomingTarget {
 /** Shared text is cut here before parsing: a search URL with more is useless, and it bounds the work. */
 internal const val INCOMING_TEXT_LIMIT = 2_000
 
-private val httpUrl = Regex("https?://\\S+", RegexOption.IGNORE_CASE)
+// \S alone would swallow a non-breaking space, common in copied web text.
+private val httpUrl = Regex("https?://[^\\s\\u00A0\\u2007\\u202F]+", RegexOption.IGNORE_CASE)
 
 /**
  * Decides what to do with an incoming `ACTION_SEND` ([sendText] = `EXTRA_TEXT`) or `ACTION_PROCESS_TEXT`
