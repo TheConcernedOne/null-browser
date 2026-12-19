@@ -51,3 +51,43 @@ ${Object.values(phones).map((inner, i) => `  <g transform="translate(${i * (176 
 </svg>
 `);
 }
+
+// ---- Chips: self-hosted outlined pills (label muted, value strong, hairline border, one accent chip) ----
+const CG = { // 32-unit glyphs, drawn at ~13px
+  license: '<path d="M7 3h13l5 5v21H7z"/><path d="M20 3v5h5M11 16h10M11 23h10"/>',
+  platform: '<rect x="9" y="3" width="14" height="26" rx="3.5"/><path d="M14 25h4"/>',
+  engine: '<path d="M16 3l11 6v14l-11 6-11-6V9z"/><path d="M5 9l11 6 11-6M16 15v14"/>',
+  kotlin: '<path d="M11 8l-6 8 6 8M21 8l6 8-6 8"/>',
+  status: '<circle cx="16" cy="16" r="6" fill="currentColor" stroke="none"/>',
+  release: '<path d="M4 4h12l12 12-12 12L4 16z"/><circle cx="10.5" cy="10.5" r="2" fill="currentColor" stroke="none"/>',
+};
+const chips = [
+  ['license', 'license', 'MPL-2.0', 'License: MPL-2.0', false, 'LICENSE'],
+  ['platform', 'android', '8.0+', 'Platform: Android 8.0 and newer'],
+  ['engine', 'engine', 'GeckoView', 'Engine: GeckoView'],
+  ['kotlin', 'Kotlin', 'Compose', 'Built with Kotlin and Jetpack Compose'],
+  ['status', 'status', 'alpha', 'Status: alpha', true],
+  ['release', 'release', 'v0.6.1', 'Latest release: v0.6.1', false, '../../releases/latest'],
+];
+const em = 11;
+const tw = (s, bold) => s.split('').reduce((a, ch) => a + em * (/[ilj.,:+ft1I]/.test(ch) ? .3 : /[mwMW]/.test(ch) ? .86 : /[A-Z0-9]/.test(ch) ? .62 : .54) * (bold ? 1.07 : 1) * .91, 0);
+const H = 22;
+const out = [];
+for (const th of Object.keys(T)) {
+  const c = T[th];
+  for (const [k, label, value, alt, accent, href] of chips) {
+    const textW = tw(label, false) + 5 + tw(value, true);
+    const W = Math.ceil(8 + 12 + 5 + textW + 10);
+    const stroke = accent ? c.acc : c.edge, so = accent ? .7 : th === 'dark' ? .4 : .32;
+    const fill = accent ? `fill="${c.acc}" fill-opacity=".14"` : `fill="${c.ink}" fill-opacity="${th === 'dark' ? .04 : .03}"`;
+    const lc = accent ? c.acc : c.muted, vc = accent ? c.acc : c.ink;
+    writeFileSync(`assets/c2-chip-${k}-${th}.svg`, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${alt}">
+  <rect x=".5" y=".5" width="${W - 1}" height="${H - 1}" rx="${H / 2 - .5}" ${fill} stroke="${stroke}" stroke-opacity="${so}"/>
+  <g transform="translate(8 5) scale(.375)" fill="none" stroke="${lc}" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round" color="${lc}">${CG[k]}</g>
+  <text x="25" y="14.5" font-family="${FONT}" font-size="${em}" fill="${lc}"><tspan>${label}</tspan><tspan dx="5" font-weight="600" fill="${vc}">${value}</tspan></text>
+</svg>
+`);
+    if (th === 'light') out.push([k, alt, W, href]);
+  }
+}
+writeFileSync('chips.snippet.md', out.map(([k, alt, W, href]) => { const pic = `<picture><source media="(prefers-color-scheme: dark)" srcset="docs/design/readme-mock/assets/c2-chip-${k}-dark.svg"><img src="docs/design/readme-mock/assets/c2-chip-${k}-light.svg" alt="${alt}" width="${W}" height="${H}"></picture>`; return `  ${href ? `<a href="${href}">${pic}</a>` : pic}`; }).join('\n') + '\n'); // paste into c2.md under the header links
