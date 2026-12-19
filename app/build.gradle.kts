@@ -1,40 +1,9 @@
-import java.util.Properties
-
 plugins {
     id("com.android.application")
     id("com.google.dagger.hilt.android")
     id("org.jetbrains.kotlin.plugin.serialization")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
-}
-
-val releaseSigningEnvNames = mapOf(
-    "storeFile" to "ZEN_KEYSTORE_FILE",
-    "storePassword" to "ZEN_KEYSTORE_PASSWORD",
-    "keyAlias" to "ZEN_KEY_ALIAS",
-    "keyPassword" to "ZEN_KEY_PASSWORD",
-)
-val releaseSigningEnv = releaseSigningEnvNames.mapValues { (_, name) ->
-    providers.environmentVariable(name).orNull
-}
-val releaseSigningFile = rootProject.file("keystore.properties")
-val releaseSigningValues = when {
-    releaseSigningEnv.values.any { it != null } -> releaseSigningEnv.mapValues { (key, value) ->
-        requireNotNull(value?.takeIf { it.isNotBlank() }) {
-            "Release signing requires ${releaseSigningEnvNames.getValue(key)}."
-        }
-    }
-    releaseSigningFile.exists() -> {
-        val properties = Properties().apply {
-            releaseSigningFile.inputStream().use { load(it) }
-        }
-        releaseSigningEnvNames.keys.associateWith { key ->
-            requireNotNull(properties.getProperty(key)?.takeIf { it.isNotBlank() }) {
-                "Release signing requires '$key' in keystore.properties."
-            }
-        }
-    }
-    else -> null
 }
 
 android {
@@ -86,15 +55,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    val releaseSigningConfig = releaseSigningValues?.let { values ->
-        signingConfigs.create("release") {
-            storeFile = rootProject.file(values.getValue("storeFile"))
-            storePassword = values.getValue("storePassword")
-            keyAlias = values.getValue("keyAlias")
-            keyPassword = values.getValue("keyPassword")
-        }
-    }
-
     buildTypes {
         debug {
             isDebuggable = true
@@ -108,10 +68,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Use the release key when configured. Local builds can fall back to the debug key.
-            signingConfig = releaseSigningConfig ?: signingConfigs.getByName("debug").also {
-                logger.warn("release build signed with the DEBUG key")
-            }
+            // Signed with the local debug key on purpose (DECISIONS 2026-12-19): releases are built on this PC, and
+            // v0.6 updates v0.5.x installs in place. A real release key was tried and dropped the same day.
+            signingConfig = signingConfigs.getByName("debug")
             ndk { abiFilters += "arm64-v8a" }
         }
     }
