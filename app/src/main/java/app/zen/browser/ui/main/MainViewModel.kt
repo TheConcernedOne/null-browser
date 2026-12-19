@@ -326,6 +326,25 @@ class MainViewModel @Inject constructor(
     val androidAutofill: StateFlow<Boolean> = prefState(PrefKeys.ANDROID_AUTOFILL, false)
     val hideToolbarWhileScrolling: StateFlow<Boolean> = prefState(PrefKeys.HIDE_TOOLBAR_WHILE_SCROLLING, true)
     val fullscreenBrowsing: StateFlow<Boolean> = prefState(PrefKeys.FULLSCREEN_BROWSING, true)
+    val tabSwipe: StateFlow<Boolean> = prefState(PrefKeys.TAB_SWIPE, true)
+    private val tabSwipeHintSeen: StateFlow<Boolean> = prefState(PrefKeys.TAB_SWIPE_HINT_SEEN, false)
+    private var trayPicks = 0
+    private val _tabSwipeHint = MutableStateFlow(false)
+    /** The one-time "swipe the address bar" card: shown from the third tab picked in the tab manager, with 3+ tabs. */
+    val tabSwipeHint: StateFlow<Boolean> = _tabSwipeHint
+
+    fun onTrayPick(openTabs: Int) {
+        if (++trayPicks >= 3 && openTabs >= 3 && tabSwipe.value && !tabSwipeHintSeen.value) _tabSwipeHint.value = true
+    }
+
+    /** [turnOff] is the card's "Turn off" button. Either way the card never shows again. */
+    fun dismissTabSwipeHint(turnOff: Boolean) {
+        _tabSwipeHint.value = false
+        viewModelScope.launch {
+            prefs.update(PrefKeys.TAB_SWIPE_HINT_SEEN, true)
+            if (turnOff) prefs.update(PrefKeys.TAB_SWIPE, false)
+        }
+    }
     val toolbarPosition: StateFlow<ToolbarPosition> = prefs.observe(PrefKeys.TOOLBAR_POSITION, ToolbarPosition.BOTTOM.pref)
         .asFlow().map { ToolbarPosition.fromPref(it) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, ToolbarPosition.BOTTOM)

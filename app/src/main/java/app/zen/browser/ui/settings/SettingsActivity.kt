@@ -414,6 +414,7 @@ private fun TabsSettings(viewModel: SettingsViewModel) {
 private fun AppearanceSettings(viewModel: SettingsViewModel, hideToolbarWhileScrolling: Boolean) {
     val toolbar by viewModel.toolbarPosition.collectAsStateWithLifecycle()
     val fullscreenBrowsing by viewModel.fullscreenBrowsing.collectAsStateWithLifecycle()
+    val tabSwipe by viewModel.tabSwipe.collectAsStateWithLifecycle()
     GroupLabel("Toolbar position")
     RadioGroup(
         options = listOf(ToolbarPosition.BOTTOM.pref to "Bottom (easier to reach)", ToolbarPosition.TOP.pref to "Top"),
@@ -425,6 +426,12 @@ private fun AppearanceSettings(viewModel: SettingsViewModel, hideToolbarWhileScr
         summary = "Scroll down to see more of the page. Scroll up to show the toolbar.",
         checked = hideToolbarWhileScrolling,
         onChange = { viewModel.set(PrefKeys.HIDE_TOOLBAR_WHILE_SCROLLING, it) },
+    )
+    SwitchRow(
+        title = "Swipe address bar to switch tabs",
+        summary = "Swipe left or right on the address bar to move between tabs.",
+        checked = tabSwipe,
+        onChange = { viewModel.set(PrefKeys.TAB_SWIPE, it) },
     )
     SwitchRow(
         title = stringResource(R.string.fullscreen_browsing),

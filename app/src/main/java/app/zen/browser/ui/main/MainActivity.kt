@@ -327,6 +327,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     val position by viewModel.toolbarPosition.collectAsStateWithLifecycle()
     val hideToolbar by viewModel.hideToolbarWhileScrolling.collectAsStateWithLifecycle()
     val fullscreenBrowsing by viewModel.fullscreenBrowsing.collectAsStateWithLifecycle()
+    val tabSwipe by viewModel.tabSwipe.collectAsStateWithLifecycle()
+    val tabSwipeHint by viewModel.tabSwipeHint.collectAsStateWithLifecycle()
     val tabView by viewModel.tabView.collectAsStateWithLifecycle()
     val thumbnailVersions by viewModel.thumbnailVersions.collectAsStateWithLifecycle()
     val protection by viewModel.trackingProtection.collectAsStateWithLifecycle()
@@ -581,7 +583,11 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     }
 
     val trayActions = TabTrayActions(
-        onSelectTab = { id -> viewModel.selectTab(id); closeTray() },
+        onSelectTab = { id ->
+            if (id != currentTabId) viewModel.onTrayPick(modeTabs.size)
+            viewModel.selectTab(id)
+            closeTray()
+        },
         onCloseTab = viewModel::closeTab,
         onCloseTabs = viewModel::closeTabs,
         onCloseAll = { privateMode -> viewModel.closeAllTabs(privateMode) },
@@ -658,6 +664,13 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
             }
         }
 
+        val tablet = showsTabStrip(LocalConfiguration.current.smallestScreenWidthDp)
+        // A derived flag, so the toolbar does not recompose on every frame of a hide-on-scroll.
+        val toolbarAtRest by remember { derivedStateOf { animatedHidden.value == 0f } }
+        // The tab manager's order, so a swipe lands where the tray would; none while private tabs are locked away.
+        val swipeTabs = remember(modeTabs, groups, isPrivate, privateHidden) {
+            if (isPrivate && privateHidden) emptyList() else swipeEntries(modeTabs, groups, isPrivate)
+        }
         val toolbar: @Composable () -> Unit = {
             BrowserModeTheme(isPrivate) {
                 if (findOpen) {
@@ -681,12 +694,14 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                         privateHidden = privateHidden,
                         ublockAction = browserActions[UBLOCK_EXTENSION_ID],
                         translationsSupported = translationsSupported,
+                        swipeTabs = swipeTabs,
+                        swipeActive = { tabSwipe && !tablet && !fullscreen && toolbarAtRest },
+                        swipeHint = tabSwipeHint,
+                        onSwipeHintDismiss = viewModel::dismissTabSwipeHint,
                     )
                 }
             }
         }
-
-        val tablet = showsTabStrip(LocalConfiguration.current.smallestScreenWidthDp)
         val tabStrip: @Composable () -> Unit = {
             BrowserModeTheme(isPrivate) {
                 TabStrip(

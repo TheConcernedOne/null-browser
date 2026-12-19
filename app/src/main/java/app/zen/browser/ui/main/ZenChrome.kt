@@ -80,7 +80,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -95,10 +97,17 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -107,6 +116,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.zen.browser.model.Tab
 import app.zen.browser.gecko.ExtensionBrowserAction
@@ -119,9 +129,10 @@ import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTheme
 import kotlinx.coroutines.delay
+import kotlin.math.sign
 
 /** Softly squared, like the URL bar on Zen desktop, rather than a full pill. */
-private val AddressRadius = 14.dp
+internal val AddressRadius = 14.dp
 
 /** The tap that focuses the address field moves the caret just after focus lands and would undo select-all. */
 private const val SELECT_ALL_GRACE_MS = 250L
@@ -189,6 +200,12 @@ fun BrowserToolbar(
     privateHidden: Boolean = false,
     ublockAction: ExtensionBrowserAction? = null,
     translationsSupported: Boolean = false,
+    /** Tabs in swipe order (see [swipeEntries]); the toolbar swipe is off while fewer than two are listed. */
+    swipeTabs: List<SwipeEntry> = emptyList(),
+    /** Read lazily: false when the setting is off, the tab strip shows or the toolbar is hidden. */
+    swipeActive: () -> Boolean = { false },
+    swipeHint: Boolean = false,
+    onSwipeHintDismiss: (turnOff: Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val motion = ZenTheme.motion
@@ -201,6 +218,32 @@ fun BrowserToolbar(
     var selectAllPending by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+
+    // Swipe the row to switch tab. The state is per tab, so a switch lands with the pill already at rest.
+    val swipe = remember(tab?.id) { TabSwipeState() }
+    val swipeIndex = swipeTabs.indexOfFirst { it.id == tab?.id }
+    val swipeOn = swipeTabs.size >= 2 && swipeIndex >= 0 && !focused && swipeActive()
+    val swipeRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val swipeInputs = rememberUpdatedState(TabSwipeInputs(swipeOn, swipeIndex, swipeTabs.size, swipeRtl))
+    val density = LocalDensity.current.density
+    var slotWidth by remember { mutableStateOf(0) }
+    var chip by remember { mutableStateOf<SwipeChip?>(null) }
+    val hintVisible = swipeHint && swipeOn
+    val switchBy: (Int) -> Unit = { step ->
+        swipeTabs.getOrNull(swipeIndex + step)?.let { next ->
+            val at = swipeIndex + step
+            chip = SwipeChip(
+                TabSwipe.chipText(at, swipeTabs.size, next.groupName), next.group,
+                TabSwipe.announcement(at, swipeTabs.size, next.host),
+            )
+            if (hintVisible) onSwipeHintDismiss(false)
+            onSwitchTab(next.id)
+        }
+    }
+    TabSwipeSettle(swipe, { slotWidth }, switchBy)
+    TabSwipeNudge(swipe, hintVisible, direction = if ((swipeIndex < swipeTabs.size - 1) != swipeRtl) -1f else 1f)
+    val swiping by remember(swipe) { derivedStateOf { swipe.offsetPx != 0f } }
+    val swipeSide by remember(swipe) { derivedStateOf { sign(swipe.offsetPx) } }
 
     // Follow redirects and in-page navigation, but never overwrite what the user is typing.
     LaunchedEffect(pageUrl) { if (!focused) address = TextFieldValue(pageUrl) }
@@ -285,9 +328,12 @@ fun BrowserToolbar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(ZenSize.toolbar)
+                    .tabSwipeGesture(swipe, swipeInputs, LocalHapticFeedback.current)
                     .padding(horizontal = ZenSpacing.xxs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                SwipeChipPopup(chip, pageAbove = position == ToolbarPosition.BOTTOM, onGone = { chip = null })
+                SwipeHintPopup(hintVisible, pageAbove = position == ToolbarPosition.BOTTOM, onDismiss = onSwipeHintDismiss)
                 AnimatedVisibility(
                     visible = !focused && runtime.canGoBack,
                     enter = expandHorizontally(motion.standard()) + fadeIn(motion.standard()),
@@ -321,6 +367,15 @@ fun BrowserToolbar(
                     modifier = Modifier
                         .weight(1f)
                         .padding(horizontal = ZenSpacing.xs)
+                        .semantics {
+                            // TalkBack path to the same switch; an action is left out where there is no such tab.
+                            if (swipeOn) {
+                                customActions = buildList {
+                                    if (swipeIndex > 0) add(CustomAccessibilityAction("Previous tab") { switchBy(-1); true })
+                                    if (swipeIndex < swipeTabs.size - 1) add(CustomAccessibilityAction("Next tab") { switchBy(1); true })
+                                }
+                            }
+                        }
                         .focusRequester(focusRequester)
                         .onFocusChanged { focused = it.isFocused },
                     singleLine = true,
@@ -329,19 +384,43 @@ fun BrowserToolbar(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
                     keyboardActions = KeyboardActions(onGo = { submit() }),
                     decorationBox = { inner ->
-                        AddressPill(
-                            isPrivate = tab?.isIncognito == true,
-                            pageUrl = pageUrl,
-                            text = address.text,
-                            focused = focused,
-                            placeholder = "Search ${shownEngine.label} or enter address",
-                            runtime = runtime,
-                            onClear = { address = TextFieldValue(); typedText = ""; deleting = true },
-                            onReload = actions.onReload,
-                            onStop = actions.onStop,
-                            onSiteInfo = actions.onSiteInfo,
-                            innerTextField = inner,
-                        )
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .onSizeChanged { slotWidth = it.width }
+                                .then(if (swiping) Modifier.slotEdgeFade(TabSwipe.EDGE_FADE_DP * density) else Modifier),
+                        ) {
+                            if (swiping) {
+                                swipeTabs.getOrNull(swipeIndex + TabSwipe.step(swipeSide, swipeRtl))?.let { next ->
+                                    NeighbourPill(
+                                        host = next.host,
+                                        armed = swipe.armed,
+                                        modifier = Modifier.graphicsLayer {
+                                            translationX = swipe.offsetPx - swipeSide * (slotWidth + TabSwipe.NEIGHBOUR_GAP_DP * density)
+                                            alpha = TabSwipe.neighbourAlpha(TabSwipe.fadeProgress(swipe.offsetPx / density))
+                                        },
+                                    )
+                                }
+                            }
+                            AddressPill(
+                                isPrivate = tab?.isIncognito == true,
+                                pageUrl = pageUrl,
+                                text = address.text,
+                                focused = focused,
+                                placeholder = "Search ${shownEngine.label} or enter address",
+                                runtime = runtime,
+                                onClear = { address = TextFieldValue(); typedText = ""; deleting = true },
+                                onReload = actions.onReload,
+                                onStop = actions.onStop,
+                                onSiteInfo = actions.onSiteInfo,
+                                innerTextField = inner,
+                                swiping = swiping,
+                                modifier = Modifier.graphicsLayer {
+                                    translationX = swipe.offsetPx
+                                    alpha = TabSwipe.currentAlpha(TabSwipe.fadeProgress(swipe.offsetPx / density))
+                                },
+                            )
+                        }
                     },
                 )
                 AnimatedVisibility(
@@ -384,6 +463,9 @@ private fun AddressPill(
     onStop: () -> Unit,
     onSiteInfo: () -> Unit,
     innerTextField: @Composable () -> Unit,
+    /** True while the pill is being swiped: the lock and reload icons hide so only the host moves. */
+    swiping: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val idle = !focused && (text == pageUrl || text.isEmpty())
@@ -391,7 +473,7 @@ private fun AddressPill(
     val indicator = siteIndicator(pageUrl, runtime)
 
     Surface(
-        modifier = Modifier.fillMaxWidth().height(ZenSize.addressBar),
+        modifier = modifier.fillMaxWidth().height(ZenSize.addressBar),
         shape = RoundedCornerShape(AddressRadius),
         color = if (focused) ZenTheme.chrome.layerStrong else ZenTheme.chrome.layer,
         contentColor = colors.onSurface,
@@ -406,7 +488,7 @@ private fun AddressPill(
                 )
             }
             if (showingPage) {
-                IconButton(onClick = onSiteInfo, modifier = Modifier.size(ZenSize.addressBar)) {
+                IconButton(onClick = onSiteInfo, enabled = !swiping, modifier = Modifier.size(ZenSize.addressBar).alpha(if (swiping) 0f else 1f)) {
                     Icon(
                         indicator.icon,
                         contentDescription = "${indicator.label}. Site information",
@@ -443,7 +525,8 @@ private fun AddressPill(
                 }
                 !focused && pageUrl.isNotEmpty() -> IconButton(
                     onClick = if (runtime.isLoading) onStop else onReload,
-                    modifier = Modifier.size(ZenSize.addressBar),
+                    enabled = !swiping,
+                    modifier = Modifier.size(ZenSize.addressBar).alpha(if (swiping) 0f else 1f),
                 ) {
                     Icon(
                         if (runtime.isLoading) Icons.Default.Close else Icons.Default.Refresh,
