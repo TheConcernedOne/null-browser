@@ -33,6 +33,7 @@ Thumbs.db
 *.temp
 
 # Keystores
+/keystore.properties
 *.jks
 *.keystore
 
