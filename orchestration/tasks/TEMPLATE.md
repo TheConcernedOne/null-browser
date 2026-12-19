@@ -6,7 +6,7 @@
 ## Context
 - Relevant files: `<path>`, `<path>:<line>`
 - Known facts / prior findings: <bullets with evidence>
-- Do NOT read: root `*.txt`/`*.log` dumps, `app/build/` (unless listed above)
+- Do NOT read: `app/build/`, `orchestration/runs/`, `orchestration/archive/`, `docs/archive/`, `archive/` (unless listed above); grep them
 
 ## Constraints
 - Sandbox: read-only | workspace-write (files you may change: `<paths>`)
