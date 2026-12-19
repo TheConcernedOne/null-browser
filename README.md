@@ -76,7 +76,7 @@ importer/ service/ updates/  Firefox import, downloads, update check
 
 **Contribute** &nbsp; [Contributing](CONTRIBUTING.md) · [Rules for people and agents](AGENTS.md) · [Claude Code guide](CLAUDE.md) · [Agent workflow](docs/WORKFLOW.md) · [Security](SECURITY.md)
 
-**Project** &nbsp; [Roadmap](orchestration/MVP.md) · [State](orchestration/STATE.md) · [Decisions](orchestration/DECISIONS.md) · [Bug log](orchestration/BUGLOG.md) · [License](LICENSE) · [Third-party notices](NOTICE.md)
+**Project** &nbsp; [Roadmap](orchestration/MVP.md) · [State](orchestration/STATE.md) · [Decisions](orchestration/DECISIONS.md) · [Bug log](orchestration/BUGLOG.md) · [License](LICENSE) · [Third-party notices](NOTICE.md) · [Privacy notice](PRIVACY.md)
 
 ## Credits
 
