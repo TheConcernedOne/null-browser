@@ -221,7 +221,7 @@ fun BrowserToolbar(
         }
     }
 
-    val intent = classifyAddressInput(address.text, engine, customTemplate)
+    val intent = remember(address.text, engine, customTemplate) { classifyAddressInput(address.text, engine, customTemplate) }
     val shownEngine = (intent as? AddressIntent.Search)?.engine ?: engine
     val editing = focused && address.text.trim() != pageUrl
     LaunchedEffect(typedText, editing, tab?.id) {

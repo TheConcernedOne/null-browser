@@ -46,12 +46,17 @@ fun addressSuggestions(
     if (text.isEmpty()) return AddressSuggestionResult(query)
     val matchingTabs = tabs.filter { (!it.isIncognito || isPrivate) && it.url != NEW_TAB_URL &&
         (it.url.contains(text, true) || it.title.contains(text, true)) }
+    // The host-prefix key is computed once per row, not once per comparison (displayHost allocates).
     val matchingBookmarks = bookmarks.filter { it.url.contains(text, true) || it.title.contains(text, true) }
-        .sortedWith(compareByDescending<Bookmark> { displayHost(it.url).startsWith(text, true) }
-            .thenByDescending { it.createdAt }.thenBy { it.url })
+        .map { it to displayHost(it.url).startsWith(text, true) }
+        .sortedWith(compareByDescending<Pair<Bookmark, Boolean>> { it.second }
+            .thenByDescending { it.first.createdAt }.thenBy { it.first.url })
+        .map { it.first }
     val ranked = history.filter { it.url.contains(text, true) || it.title.orEmpty().contains(text, true) }
-        .sortedWith(compareByDescending<HistoryEntry> { displayHost(it.url).startsWith(text, true) }
-            .thenByDescending { it.visitCount }.thenByDescending { it.lastVisitedAt }.thenBy { it.url })
+        .map { it to displayHost(it.url).startsWith(text, true) }
+        .sortedWith(compareByDescending<Pair<HistoryEntry, Boolean>> { it.second }
+            .thenByDescending { it.first.visitCount }.thenByDescending { it.first.lastVisitedAt }.thenBy { it.first.url })
+        .map { it.first }
     val rows = matchingTabs.map { AddressSuggestion(it.url, it.title, it.id) } +
         matchingBookmarks.map { AddressSuggestion(it.url, it.title.ifBlank { displayHost(it.url) }, isBookmark = true) } +
         ranked.map { AddressSuggestion(it.url, it.title.orEmpty().ifBlank { displayHost(it.url) }) }

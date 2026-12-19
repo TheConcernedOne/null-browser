@@ -297,10 +297,12 @@ class MainViewModel @Inject constructor(
     }
 
     suspend fun suggestAddress(query: String): AddressSuggestionResult {
-        if (passcodeMatches(query, privatePasscode)) return AddressSuggestionResult()
         val open = tabs.value + if (privateHidden.value) emptyList() else _privateTabs.value
         val private = currentTab()?.isIncognito == true
+        val passcode = privatePasscode // plain var: read it on the caller's thread
         return withContext(Dispatchers.IO) {
+            // One salted SHA-256 per keystroke: cheap, but no reason to run it on main.
+            if (passcodeMatches(query, passcode)) return@withContext AddressSuggestionResult()
             val bookmarks = bookmarkDao.search(query.trim()).first()
             addressSuggestions(query, open, historyDao.suggest(query.trim(), 6 + open.size + bookmarks.size), private,
                 bookmarks = bookmarks)
