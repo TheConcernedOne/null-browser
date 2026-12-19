@@ -21,4 +21,5 @@ Only the latest release gets fixes.
 - **The private-tabs passcode hides tabs; it does not encrypt anything.** It stops someone casually opening your private tabs on an unlocked phone. It is not protection against someone who has your device and the means to inspect it.
 - **Releases are signed with a debug key**, not a store key (see the README). The same APK updates in place; a build made from source on another PC has a different signature and cannot update over a release.
 - **Remote debugging** (Settings > About > For developers) is off by default. Leave it off unless you are using it.
+- **What the app stores and sends** is described in [PRIVACY.md](PRIVACY.md), including what is not yet verified.
 - Problems in the Gecko engine itself should be reported to Mozilla through their [bug bounty / security process](https://www.mozilla.org/security/).
