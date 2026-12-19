@@ -33,7 +33,7 @@ class HistoryViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // The global delete action stays available even when a search has no matches.
-    val hasHistory = historyDao.observeAll().map { it.isNotEmpty() }
+    val hasHistory = historyDao.observeCount().map { it > 0 }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     private val _deleting = MutableStateFlow(false)
     val deleting = _deleting.asStateFlow()

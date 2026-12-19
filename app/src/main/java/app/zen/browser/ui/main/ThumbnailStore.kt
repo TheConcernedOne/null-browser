@@ -43,6 +43,8 @@ class ThumbnailStore(context: Context) {
         operations.withLock {
             if (tabId in deleted) return@withLock
             val scaled = scaleToWidth(page, WIDTH_PX)
+            // The full-size capture is only needed to make the small copy; free its pixels now, not at the next GC.
+            if (scaled !== page) page.recycle()
             memory.put(tabId, scaled.asImageBitmap())
             runCatching {
                 dir.mkdirs()
@@ -64,6 +66,9 @@ class ThumbnailStore(context: Context) {
                 ?.also { memory.put(tabId, it) }
         }
     }
+
+    /** Drops the picture cache from memory; the files stay, so the tray decodes them again when it needs them. */
+    fun trimMemory() = memory.evictAll()
 
     suspend fun delete(tabId: String): Boolean = withContext(Dispatchers.IO) {
         operations.withLock {

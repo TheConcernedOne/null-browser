@@ -178,7 +178,7 @@ class SettingsViewModel @Inject constructor(
     val normalTabCount = database.tabDao().getTabsByWorkspace(DEFAULT_WORKSPACE_ID)
         .map { tabs -> tabs.count { !it.isIncognito } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
-    val historyCount = database.historyDao().observeAll().map { it.size }
+    val historyCount = database.historyDao().observeCount()
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     private val _deleting = MutableStateFlow(false)
     val deleting = _deleting.asStateFlow()

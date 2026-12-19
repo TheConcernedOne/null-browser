@@ -147,4 +147,17 @@ class HistoryDaoTest {
         dao.recordVisit("https://example.com/", 300L)
         assertEquals(listOf(HistoryEntry("https://example.com/", null, 300L)), dao.observeAll().first())
     }
+
+    @Test
+    fun observeCount_countsRowsWithoutLoadingThem() = runTest {
+        assertEquals(0, dao.observeCount().first())
+
+        dao.recordVisit("https://one.com/", 100L)
+        dao.recordVisit("https://two.com/", 200L)
+        dao.recordVisit("https://one.com/", 300L)
+        assertEquals(2, dao.observeCount().first())
+
+        dao.delete("https://one.com/")
+        assertEquals(1, dao.observeCount().first())
+    }
 }
