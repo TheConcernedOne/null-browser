@@ -34,14 +34,9 @@ class BackupRulesTest {
         Rule("include", "file", DbBackup.PREFERENCES_PATH),
         Rule("include", "file", "zen_identity.json"),
     )
-    private val expectedExcludes = listOf(
-        Rule("exclude", "database", "${DbBackup.DB_NAME}-wal"),
-        Rule("exclude", "database", "${DbBackup.DB_NAME}-shm"),
-    )
 
     private fun assertRules(actual: List<Rule>) {
-        assertEquals(expectedIncludes, actual.filter { it.tag == "include" })
-        assertEquals(expectedExcludes, actual.filter { it.tag == "exclude" })
+        assertEquals(expectedIncludes, actual) // includes only: nothing else (no -wal/-shm) is saved
     }
 
     @Test fun fullBackupContentNamesTheRealFiles() {

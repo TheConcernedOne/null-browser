@@ -1,18 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+. Same files for cloud backup and device-to-device transfer (see backup_rules.xml). -->
+<!-- Android 12+. Same files for cloud backup and device-to-device transfer (see backup_rules.xml for why no -wal/-shm). -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="database" path="zen_browser.db" />
         <include domain="file" path="datastore/zen_preferences.preferences_pb" />
         <include domain="file" path="zen_identity.json" />
-        <exclude domain="database" path="zen_browser.db-wal" />
-        <exclude domain="database" path="zen_browser.db-shm" />
     </cloud-backup>
     <device-transfer>
         <include domain="database" path="zen_browser.db" />
         <include domain="file" path="datastore/zen_preferences.preferences_pb" />
         <include domain="file" path="zen_identity.json" />
-        <exclude domain="database" path="zen_browser.db-wal" />
-        <exclude domain="database" path="zen_browser.db-shm" />
     </device-transfer>
 </data-extraction-rules>

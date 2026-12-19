@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and older. The DB is checkpointed by ZenBackupAgent before the copy, so the -wal/-shm sidecars stay out. -->
+<!-- Android 11 and older. An <include> means nothing else is saved; ZenBackupAgent checkpoints the DB first, so -wal/-shm are not needed. -->
 <full-backup-content>
     <include domain="database" path="zen_browser.db" />
     <include domain="file" path="datastore/zen_preferences.preferences_pb" />
     <include domain="file" path="zen_identity.json" />
-    <exclude domain="database" path="zen_browser.db-wal" />
-    <exclude domain="database" path="zen_browser.db-shm" />
 </full-backup-content>

@@ -49,6 +49,15 @@ class DbCheckpointTest {
         DbBackup.checkpoint(File(dir, "absent.db"))
         val broken = File(dir, "broken.db").also { it.writeText("not a database") }
         DbBackup.checkpoint(broken)
-        assertTrue(broken.isFile)
+        assertEquals("not a database", broken.readText()) // the default error handler would delete it
+    }
+
+    @Test fun restoredDatabaseDropsOnlyItsOwnStaleSidecars() {
+        val dir = tmp.newFolder("restored")
+        listOf("zen_browser.db", "zen_browser.db-wal", "zen_browser.db-shm", "other.db-wal").forEach { File(dir, it).writeText("x") }
+        DbBackup.deleteStaleSidecars(File(dir, "other.db"))
+        assertTrue(File(dir, "zen_browser.db-wal").exists())
+        DbBackup.deleteStaleSidecars(File(dir, "zen_browser.db"))
+        assertEquals(listOf("other.db-wal", "zen_browser.db"), dir.list()!!.sorted())
     }
 }
