@@ -25,21 +25,12 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2 build-tools;34.0.0'
 
-      # The wrapper JAR is excluded from git. Install the version pinned in the wrapper properties.
-      - name: Read Gradle version
-        id: gradle-version
-        shell: bash
-        run: |
-          version="$(sed -nE 's|^distributionUrl=.*gradle-([0-9.]+)-bin\.zip[[:space:]]*$|\1|p' gradle/wrapper/gradle-wrapper.properties)"
-          test -n "$version"
-          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - uses: gradle/actions/wrapper-validation@v4
 
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: ${{ steps.gradle-version.outputs.version }}
 
       - name: Run GeckoView unit tests
-        run: gradle :app:testGeckoviewDebugUnitTest
+        run: ./gradlew :app:testGeckoviewDebugUnitTest
 
       - name: Upload test reports
         if: failure()
