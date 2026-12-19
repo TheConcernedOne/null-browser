@@ -118,3 +118,6 @@
 
 ## 2026-12-19: Release signing dropped, debug key stays
 User: "let's ditch the signing just use the debug key now". A real release key (brief 029) worked locally, but the GitHub release workflow kept failing with "keystore password was incorrect" from the secrets, and the user's first two keys were replaced (forgotten password; real name in the public cert DN). Releases go back to the local debug key (`~/.android/debug.keystore` on the user's PC), built and uploaded from this PC as before v0.6. Side effect: v0.6 updates v0.5.x installs in place. `release.yml`, `docs/RELEASING.md` and `keystore.properties.example` removed; `ci.yml` (unit tests) and the compressed native libs stay. The debug key must not be lost or regenerated, or every user must uninstall to update. Revisit before any store listing.
+
+## 2026-12-20: Toolbar tab swipe (mock direction A)
+Built as approved (`docs/design/tabswipe-mock`, not merged). Deviations: the first-use hint flag is a DataStore boolean (`MarkerStore` is the identity file, not a key-value store); no page crossfade (instant swap) so `ThumbnailStore` stays untouched; commit and cap distances count from where the drag engages (after touch slop). The gesture reads in the Initial pass so a long URL's own text scroll cannot take the drag.
