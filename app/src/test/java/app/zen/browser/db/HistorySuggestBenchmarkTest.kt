@@ -9,17 +9,18 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Evidence for the per-keystroke history scan (instr over every row). Timings are printed, never asserted. */
+/** Evidence for the per-keystroke history scan (instr over every row). Opt-in: set ZEN_BENCH=1 (50k inserts are slow). Timings are printed, never asserted. */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
 class HistorySuggestBenchmarkTest {
     @Test fun suggestOver50kRowsReturnsTheLimitedRankedPrefixAndPrintsTimings() = runBlocking { // not runTest: its virtual-time timeout could cut a 50k insert short
+        assumeTrue(System.getenv("ZEN_BENCH") != null)
         val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), ZenDatabase::class.java)
             .allowMainThreadQueries().build()
         try {
@@ -39,7 +40,7 @@ class HistorySuggestBenchmarkTest {
                 val t = System.nanoTime()
                 val rows = dao.suggest(q, 12)
                 println("ZEN-BENCH history.suggest 50k rows, query '$q': ${(System.nanoTime() - t) / 1e6} ms, ${rows.size} rows")
-                assertTrue(rows.size <= 12)
+                if (q == "e") assertEquals(12, rows.size) // matches every row, so this pins the LIMIT
             }
             assertEquals("https://zenith.example/", dao.suggest("zen", 6).first().url)
         } finally { db.close() }

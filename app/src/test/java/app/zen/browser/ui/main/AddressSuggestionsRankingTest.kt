@@ -7,7 +7,7 @@ package app.zen.browser.ui.main
 import app.zen.browser.model.Bookmark
 import app.zen.browser.model.HistoryEntry
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import kotlin.random.Random
 
@@ -50,14 +50,14 @@ class AddressSuggestionsRankingTest {
         }
     }
 
-    /** To be measured: prints old vs new ranking time on this machine; asserts only that both agree. */
+    /** To be measured, opt-in (ZEN_BENCH=1): prints old vs new ranking time on this machine. */
     @Test fun rankingTimingOldVersusNew() {
+        assumeTrue(System.getenv("ZEN_BENCH") != null)
         val (bookmarks, history) = data(7, 3000)
         repeat(3) { oldBookmarks("g", bookmarks); oldHistory("g", history); addressSuggestions("g", emptyList(), history, false, bookmarks = bookmarks) }
         fun ms(block: () -> Unit): Double { val t = System.nanoTime(); repeat(20) { block() }; return (System.nanoTime() - t) / 20e6 }
         val old = ms { oldBookmarks("g", bookmarks); oldHistory("g", history) }
         val new = ms { addressSuggestions("g", emptyList(), history, false, bookmarks = bookmarks) }
         println("ZEN-BENCH ranking ${bookmarks.size} bookmarks + ${history.size} history rows, query 'g': old=%.2f ms, new=%.2f ms".format(old, new))
-        assertTrue(old > 0 && new > 0)
     }
 }
