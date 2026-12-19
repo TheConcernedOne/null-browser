@@ -33,3 +33,4 @@
 | 20261218-155045 | reader-ext | workspace-write | `01a28802-ee82-7012-9b80-3d47fd2704cf` | exit 0 | done | CHANGED | 9311801 in / 80450 out | orchestration\runs\20261218-155045-reader-ext |
 | 20261218-193414 | fullscreen-browsing | workspace-write | `01a288ee-6cc6-7793-9fb6-a6a466773441` | exit 0 | done | CHANGED | 2329318 in / 24206 out | orchestration\runs\20261218-193414-fullscreen-browsing |
 | 20261219-140406 | v06-foundations | workspace-write | `01a28ce6-8561-7a12-8ead-cf1e7389591b` | exit 0 | done | CHANGED | 1123782 in / 18137 out | orchestration\runs\20261219-140406-v06-foundations |
+| 20261219-174959 | bug025-datastore | workspace-write | `01a28db5-56b0-7eb3-9a1a-7bee04d6869e` | exit 0 | done | CHANGED | 425871 in / 9340 out | orchestration\runs\20261219-174959-bug025-datastore |
