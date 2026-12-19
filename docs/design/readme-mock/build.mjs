@@ -43,7 +43,7 @@ const page = (label, body) => `<!DOCTYPE html>
 <body><div class="mock-note">Mock, direction ${label}. Approximates how GitHub renders the README (rendered by GitHub's markdown API, styled to match). Not the live README.</div>
 <div class="box"><header>README</header><article class="markdown-body">${body}</article></div></body></html>`;
 
-for (const k of ['a', 'b']) {
+for (const k of (process.argv.length > 2 ? process.argv.slice(2) : ['a', 'b', 'c'])) {
   const md = readFileSync(`${k}.md`, 'utf8');
   const out = execFileSync('gh', ['api', '-X', 'POST', 'markdown', '--input', '-'], {
     input: JSON.stringify({ text: md, mode: 'gfm', context: 'TheConcernedOne/zen-android-unofficial' }),

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>README mock, direction C</title><style>
+:root{color-scheme:light dark;--fg:#1f2328;--muted:#59636e;--canvas:#fff;--subtle:#f6f8fa;--border:#d1d9e0;--link:#0969da;--codebg:rgba(129,139,152,.12);--note:#0969da;--bar:#f6f8fa}
+@media (prefers-color-scheme:dark){:root{--fg:#f0f6fc;--muted:#9198a1;--canvas:#0d1117;--subtle:#151b23;--border:#3d444d;--link:#4493f8;--bar:#151b23;--note:#1f6feb}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--fg);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%}
+.mock-note{max-width:896px;margin:16px auto 8px;padding:0 16px;font-size:12px;color:var(--muted)}
+.box{max-width:896px;margin:0 auto 48px;border:1px solid var(--border);border-radius:6px}
+.box>header{padding:8px 16px;border-bottom:1px solid var(--border);background:var(--bar);border-radius:6px 6px 0 0;font-size:14px;font-weight:600}
+.markdown-body{padding:32px;word-wrap:break-word}
+@media (max-width:600px){.markdown-body{padding:16px}.box{border-left:0;border-right:0;border-radius:0}}
+.markdown-body>:first-child{margin-top:0!important}.markdown-body>:last-child{margin-bottom:0!important}
+.markdown-body a{color:var(--link);text-decoration:none}.markdown-body a:hover{text-decoration:underline}
+.markdown-body h1,.markdown-body h2{font-weight:600;line-height:1.25;padding-bottom:.3em;border-bottom:1px solid var(--border);margin:24px 0 16px}
+.markdown-body h1{font-size:2em}.markdown-body h2{font-size:1.5em}
+.markdown-body p,.markdown-body ul,.markdown-body ol,.markdown-body table,.markdown-body pre,.markdown-body blockquote,.markdown-body details,.markdown-body .markdown-alert{margin:0 0 16px}
+.markdown-body ul,.markdown-body ol{padding-left:2em}.markdown-body li+li{margin-top:.25em}
+.markdown-body code{padding:.2em .4em;font-size:85%;background:var(--codebg);border-radius:6px;font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace}
+.markdown-body pre{padding:16px;overflow:auto;font-size:85%;line-height:1.45;background:var(--subtle);border-radius:6px}
+.markdown-body pre code{padding:0;background:transparent;font-size:100%}
+.markdown-body table{display:block;width:max-content;max-width:100%;overflow:auto;border-spacing:0;border-collapse:collapse}
+.markdown-body th,.markdown-body td{padding:6px 13px;border:1px solid var(--border);vertical-align:top}
+.markdown-body th{font-weight:600;text-align:left}.markdown-body tr{background:var(--canvas);border-top:1px solid var(--border)}
+.markdown-body tr:nth-child(2n){background:var(--subtle)}
+.markdown-body img{max-width:100%;background-color:transparent}
+.markdown-body blockquote{padding:0 1em;color:var(--muted);border-left:.25em solid var(--border)}
+.markdown-body blockquote>:last-child{margin-bottom:0}
+.markdown-body .markdown-alert{padding:.5rem 1rem;color:inherit;border-left:.25em solid var(--note)}
+.markdown-body .markdown-alert>:last-child{margin-bottom:0}
+.markdown-body .markdown-alert-title{display:flex;align-items:center;gap:.5rem;font-weight:500;font-size:14px;line-height:1;color:var(--note)}
+.markdown-body .markdown-alert-title svg{fill:currentColor}
+.markdown-body summary{cursor:pointer}
+</style></head>
+<body><div class="mock-note">Mock, direction C. Approximates how GitHub renders the README (rendered by GitHub's markdown API, styled to match). Not the live README.</div>
+<div class="box"><header>README</header><article class="markdown-body"><p align="center" dir="auto">
+  <a target="_blank" rel="noopener noreferrer" href="assets/app-icon.svg"><img src="assets/app-icon.svg" alt="zen-android app icon: three concentric rings" width="96" height="96" style="max-width: 100%; height: auto; max-height: 96px;"></a>
+</p>
+<h1 align="center" dir="auto">zen-android</h1>
+<p align="center" dir="auto">A calm, Zen-style browser for Android, built on Firefox's engine.</p>
+<p align="center" dir="auto">
+  <a href="../../releases/latest"><b>Download</b></a>  ·  <a href="https://zen-android.j4515415.workers.dev/" rel="nofollow">Website</a>  ·  <a href="../../releases">Releases</a>
+</p>
+<p align="center" dir="auto"><sub>Unofficial community project, not made or endorsed by Zen Browser or Mozilla. Alpha, v0.6.1.</sub></p>
+<p align="center" dir="auto">
+  <themed-picture data-catalyst-inline="true"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/tile-tabs-dark.svg"><img src="assets/tile-tabs-light.svg" alt="Tabs and groups" width="152"></picture></themed-picture>
+  <themed-picture data-catalyst-inline="true"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/tile-private-dark.svg"><img src="assets/tile-private-light.svg" alt="Private tabs" width="152"></picture></themed-picture>
+  <themed-picture data-catalyst-inline="true"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/tile-addons-dark.svg"><img src="assets/tile-addons-light.svg" alt="Add-ons" width="152"></picture></themed-picture>
+  <themed-picture data-catalyst-inline="true"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/tile-passwords-dark.svg"><img src="assets/tile-passwords-light.svg" alt="Passwords" width="152"></picture></themed-picture><br>
+  <themed-picture data-catalyst-inline="true"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/tile-import-dark.svg"><img src="assets/tile-import-light.svg" alt="Firefox import" width="152"></picture></themed-picture>
+  <themed-picture data-catalyst-inline="true"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/tile-media-dark.svg"><img src="assets/tile-media-light.svg" alt="Media and picture-in-picture" width="152"></picture></themed-picture>
+  <themed-picture data-catalyst-inline="true"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/tile-translate-dark.svg"><img src="assets/tile-translate-light.svg" alt="Translation" width="152"></picture></themed-picture>
+  <themed-picture data-catalyst-inline="true"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/tile-noaccount-dark.svg"><img src="assets/tile-noaccount-light.svg" alt="No account" width="152"></picture></themed-picture>
+</p>
+<p align="center" dir="auto">
+  <themed-picture data-catalyst-inline="true"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/phone-browse-dark.svg"><img src="assets/phone-browse-light.svg" alt="Browse screen: screenshot coming soon" width="160"></picture></themed-picture>
+  <themed-picture data-catalyst-inline="true"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/phone-tabs-dark.svg"><img src="assets/phone-tabs-light.svg" alt="Tabs screen: screenshot coming soon" width="160"></picture></themed-picture>
+  <themed-picture data-catalyst-inline="true"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/phone-settings-dark.svg"><img src="assets/phone-settings-light.svg" alt="Settings screen: screenshot coming soon" width="160"></picture></themed-picture>
+</p>
+<h2 dir="auto">Install</h2>
+<ol dir="auto">
+<li>Download <code class="notranslate">zen-browser-v0.6.1.apk</code> (101 MB) from <a href="../../releases/latest">Releases</a>.</li>
+<li>Open it and allow installs from that source.</li>
+</ol>
+<p dir="auto"><sub>Needs Android 8.0+ and an arm64 phone. Signed with a debug key, so Android will warn you. SHA-256 is in the release notes.</sub></p>
+<details>
+<summary><b>Build from source</b></summary>
+<p dir="auto">JDK 21 and Android SDK platform 37.2.</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">./gradlew :app:assembleGeckoviewDebug</pre></div>
+<p dir="auto">On Windows use <code class="notranslate">.\gradlew.bat</code>. Copy <code class="notranslate">local.properties.example</code> to <code class="notranslate">local.properties</code> if the SDK is not found.</p>
+</details>
+<h2 dir="auto">License and credits</h2>
+<p dir="auto"><a href="LICENSE">MPL-2.0</a> · <a href="NOTICE.md">Third-party notices</a> · <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a></p>
+<p dir="auto">No account and no usage data. Network calls: a daily update check (can be turned off), add-on downloads and translation models.</p>
+<p dir="auto">Design ideas from <a href="https://github.com/zen-browser/desktop">Zen Browser</a>, engine by <a href="https://mozilla.github.io/geckoview/" rel="nofollow">Mozilla GeckoView</a>, ad blocking by <a href="https://github.com/gorhill/uBlock">uBlock Origin</a>. Those names belong to their owners. Much of the code was written with AI coding assistants.</p></article></div></body></html>

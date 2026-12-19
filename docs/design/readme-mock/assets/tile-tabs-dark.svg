@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 164 64" width="164" height="64" role="img" aria-label="Tabs and groups">
+  <rect x=".5" y=".5" width="163" height="63" rx="14" fill="#221E25" stroke="#8B8490" stroke-opacity="0.8"/>
+  <g transform="translate(14 16)" fill="none" stroke="#F4B48A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="9" width="20" height="16" rx="3"/><path d="M9 9V7a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-3"/></g>
+  <text x="54" y="37" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="14" font-weight="500" fill="#EDE7EC">Tabs &amp; groups</text>
+</svg>
