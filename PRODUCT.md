@@ -7,7 +7,7 @@
 android
 
 ## Users
-One person: the developer, using Zen-android as a personal daily-driver browser on a modern Android phone (Xiaomi, Android 13+, 360dp wide). Sideloaded APK; no store release. A tablet tab strip exists but is unverified on hardware.
+One person: the developer, using Zen-android as a personal daily-driver browser on a modern Android phone (Xiaomi, Android 13+, 360dp wide). Public GitHub releases (sideloaded APK); no store release. A tablet tab strip exists but is unverified on hardware.
 
 ## Product Purpose
 A Gecko-based (GeckoView) Android browser that carries Zen Browser's spirit to the phone. Success: the user browses with it every day without switching back to another browser.
@@ -21,11 +21,12 @@ One-handed phone use, mostly in the dark theme; frequent tab switching (often 20
 ## Capabilities and Constraints
 - Kotlin, Jetpack Compose, Material 3, GeckoView, Hilt, Room, DataStore; single module `:app`.
 - Shipped: search/URL bar, back/forward, full-screen tab manager (grid/list, swipe close + Undo, drag reorder, select), tab groups (name + colour), tablet tab strip, private tabs (purple), history, downloads, delete browsing data, error page, release build with ~0.6 s cold start.
-- Not in v0.1: workspaces/containers, bookmarks, split view, glance, mods, sync.
+- Also shipped since: bookmarks, Firefox import, saved passwords, AMO extensions and uBlock Origin, translations, reader view, media and picture-in-picture, full-screen browsing, GitHub update check.
+- Not shipped: workspaces/containers (tab groups instead), split view, glance, mods, sync.
 - Dependency/version changes need explicit approval.
 
 ## Brand Commitments
-- Name: Zen (personal use; a public release would need a rename).
+- Name: "zen-android (unofficial)", an MPL 2.0 community project with a disclaimer that it is not made or endorsed by Zen Browser or Mozilla (DECISIONS 2026-12-16).
 - The UI must be a noticeable nod to Zen desktop's UI (user, 2026-12-15), yet a mobile take on it, not a 1:1 clone.
 - Fixed own Zen palette; Material You wallpaper colour is off (user, 2026-12-15).
 - Private browsing stays visibly purple-marked.
