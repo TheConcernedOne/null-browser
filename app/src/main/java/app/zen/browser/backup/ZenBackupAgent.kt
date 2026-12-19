@@ -12,8 +12,11 @@ import java.io.File
 
 /**
  * Auto Backup (`fullBackupOnly="true"`): the files come from `backup_rules.xml` / `data_extraction_rules.xml`.
- * This agent only (1) flushes the SQLite WAL into `zen_browser.db` first, because the rules copy the main file
- * without its `-wal`/`-shm` sidecars, and (2) drops stale sidecars when a restored DB lands.
+ * Those rules list only sanitised copies in `files/backup-staging`. Before each backup this agent (1) flushes the
+ * SQLite WAL into `zen_browser.db`, (2) writes the copies without the passcode hash and saved logins
+ * ([DbBackup.stageSanitised], audit S0) and deletes them afterwards. On restore it (3) moves the copies to the real
+ * database and settings locations and (4) drops stale sidecars when a restored DB lands. A restored install has no
+ * passcode (lock off, set it again in Settings) and no saved logins.
  * The two helpers are never used for backup; they only restore key/value sets made by older versions
  * (they carried the settings and identity files; the DB path in them was wrong, so no DB was ever saved).
  */
@@ -25,12 +28,19 @@ class ZenBackupAgent : BackupAgentHelper() {
     }
 
     override fun onFullBackup(data: FullBackupDataOutput?) {
-        DbBackup.checkpoint(getDatabasePath(DbBackup.DB_NAME))
-        super.onFullBackup(data)
+        val database = getDatabasePath(DbBackup.DB_NAME)
+        DbBackup.checkpoint(database)
+        DbBackup.stageSanitised(database, filesDir)
+        try {
+            super.onFullBackup(data)
+        } finally {
+            DbBackup.clearStaging(filesDir)
+        }
     }
 
     override fun onRestoreFile(data: ParcelFileDescriptor, size: Long, destination: File, type: Int, mode: Long, mtime: Long) {
-        DbBackup.deleteStaleSidecars(destination)
-        super.onRestoreFile(data, size, destination, type, mode, mtime)
+        val target = DbBackup.restoreDestination(destination, getDatabasePath(DbBackup.DB_NAME).parentFile!!, filesDir)
+        DbBackup.deleteStaleSidecars(target)
+        super.onRestoreFile(data, size, target, type, mode, mtime)
     }
 }

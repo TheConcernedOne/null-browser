@@ -35,6 +35,8 @@ import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.prefs.CloseInactiveTabs
 import app.zen.browser.prefs.OpenLinksInApps
+import app.zen.browser.prefs.PASSCODE_UNREADABLE
+import app.zen.browser.prefs.readPasscodeFailClosed
 import app.zen.browser.prefs.passcodeMatches
 import app.zen.browser.service.DownloadOffer
 import app.zen.browser.service.Downloads
@@ -159,7 +161,9 @@ class MainViewModel @Inject constructor(
     val privateTabs: StateFlow<List<Tab>> = _privateTabs.asStateFlow()
 
     // Read the small local preference before chrome can expose any private-tab controls on startup.
-    private var privatePasscode = runBlocking { prefs.get(PrefKeys.PRIVATE_TABS_PASSCODE, "") }
+    // An unreadable settings file keeps the lock on (PASSCODE_UNREADABLE never matches) until the next start.
+    private var privatePasscode = runBlocking { prefs.readPasscodeFailClosed() }
+    private val passcodeUnreadable = privatePasscode == PASSCODE_UNREADABLE
     private val _privateLockEnabled = MutableStateFlow(privatePasscode.isNotEmpty())
     val privateLockEnabled: StateFlow<Boolean> = _privateLockEnabled.asStateFlow()
     private val _privateUnlocked = MutableStateFlow(false)
@@ -384,6 +388,8 @@ class MainViewModel @Inject constructor(
         getApplication<ZenBrowserApp>().geckoRuntime
         viewModelScope.launch {
             prefs.observe(PrefKeys.PRIVATE_TABS_PASSCODE, "").asFlow().collect { stored ->
+                // After a failed read the observer only reports the default "": that must not switch the lock off.
+                if (passcodeUnreadable && stored.isEmpty()) return@collect
                 val wasEnabled = _privateLockEnabled.value
                 privatePasscode = stored
                 _privateLockEnabled.value = stored.isNotEmpty()

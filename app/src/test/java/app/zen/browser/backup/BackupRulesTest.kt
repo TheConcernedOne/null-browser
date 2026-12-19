@@ -28,10 +28,11 @@ class BackupRulesTest {
 
     private fun section(root: Element, name: String) = root.getElementsByTagName(name).item(0) as Element
 
-    // Domain `file` is Context.filesDir, domain `database` is the databases dir (Auto Backup docs, "IncludingFiles").
+    // Domain `file` is Context.filesDir (Auto Backup docs, "IncludingFiles"). Only the sanitised staged copies are
+    // listed: the live database and settings hold the passcode hash and the saved logins (audit S0).
     private val expectedIncludes = listOf(
-        Rule("include", "database", DbBackup.DB_NAME),
-        Rule("include", "file", DbBackup.PREFERENCES_PATH),
+        Rule("include", "file", "${DbBackup.STAGING_DIR}/${DbBackup.DB_NAME}"),
+        Rule("include", "file", "${DbBackup.STAGING_DIR}/${DbBackup.PREFERENCES_NAME}"),
         Rule("include", "file", "zen_identity.json"),
     )
 
@@ -50,6 +51,14 @@ class BackupRulesTest {
         assertEquals("data-extraction-rules", root.tagName)
         assertRules(rules(section(root, "cloud-backup")))
         assertRules(rules(section(root, "device-transfer")))
+    }
+
+    @Test fun liveDatabaseAndSettingsAreNeverIncluded() {
+        listOf("backup_rules.xml", "data_extraction_rules.xml").forEach {
+            val text = File("src/main/res/xml/$it").readText()
+            assertTrue(it, !text.contains("domain=\"database\""))
+            assertTrue(it, !text.contains("path=\"${DbBackup.PREFERENCES_PATH}\""))
+        }
     }
 
     @Test fun datastorePathIsNeverUnderTheSharedprefDomain() {
