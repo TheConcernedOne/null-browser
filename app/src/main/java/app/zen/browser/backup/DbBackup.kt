@@ -17,7 +17,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -170,14 +170,14 @@ object DbBackup {
 
     /** Removes the passcode hash from a copy of the settings file. Throws when the copy cannot be read. */
     internal fun sanitisePreferences(copy: File) {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        try {
-            runBlocking {
-                PreferenceDataStoreFactory.create(scope = scope, produceFile = { copy })
+        val job = SupervisorJob()
+        runBlocking {
+            try {
+                PreferenceDataStoreFactory.create(scope = CoroutineScope(job + Dispatchers.IO), produceFile = { copy })
                     .edit { it.remove(stringPreferencesKey(PrefKeys.PRIVATE_TABS_PASSCODE)) }
+            } finally {
+                job.cancelAndJoin() // joined, so the file is free for the next DataStore on it
             }
-        } finally {
-            scope.cancel()
         }
     }
 

@@ -14,7 +14,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -57,11 +57,13 @@ class BackupSanitiseTest {
         }
 
     private fun <T> withStore(file: File, block: suspend (androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences>) -> T): T {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        try {
-            return runBlocking { block(PreferenceDataStoreFactory.create(scope = scope, produceFile = { file })) }
-        } finally {
-            scope.cancel()
+        val job = SupervisorJob()
+        return runBlocking {
+            try {
+                block(PreferenceDataStoreFactory.create(scope = CoroutineScope(job + Dispatchers.IO), produceFile = { file }))
+            } finally {
+                job.cancelAndJoin()
+            }
         }
     }
 
@@ -83,11 +85,12 @@ class BackupSanitiseTest {
         DbBackup.stageSanitised(live, filesDir)
 
         val staged = File(filesDir, "${DbBackup.STAGING_DIR}/${DbBackup.DB_NAME}")
+        assertFalse(File(staged.path + "-wal").exists()) // before any read-only open can recreate it
+        assertFalse(File(staged.path + "-shm").exists())
         assertEquals(0, count(staged, "logins"))
         assertEquals(1, count(staged, "bookmarks"))
         SQLiteDatabase.openDatabase(staged.path, null, SQLiteDatabase.OPEN_READONLY).use { assertEquals(4, it.version) }
         assertFalse("deleted rows must not linger in free pages", String(staged.readBytes(), Charsets.ISO_8859_1).contains(usernameMarker))
-        assertFalse(File(staged.path + "-wal").exists())
         assertEquals("the live database is untouched", 1, count(live, "logins"))
     }
 
