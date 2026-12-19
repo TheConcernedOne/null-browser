@@ -11,6 +11,7 @@ zen-android (unofficial community project, MPL 2.0): Kotlin, Jetpack Compose, Ge
 - `.\orchestration\bin\verify-build.ps1` runs `:app:assembleGeckoviewDebug` and prints a short summary; the full log goes to `orchestration/runs/` (gitignored). `-Fast` adds `--profile` (and skips lintVital for release builds).
 - Area tests only: `-Tasks ':app:testGeckoviewDebugUnitTest' -ExtraArgs '--tests','app.zen.browser.<package>.*'` (run from a PowerShell prompt). The full suite and the assemble run once per wave, by the lead.
 - Phone install: `.\orchestration\bin\install-phone.ps1 [-Apk <path>]` (`adb install -r`, then `cmd package compile -m speed -f`; uncompiled debug builds are ~4x slower to open pages, BUG-023).
+- Windows quirks (owner's PC): Claude's own shells cannot run Gradle (JVM loopback blocked: "Unable to establish loopback connection"); run it from the owner's Terminal panel. Robolectric DB tests also fail when the user folder has a space (it opens `Alex%20Evan`); set `$env:JAVA_TOOL_OPTIONS = '-Duser.home=C:\<no-space junction to the user folder>'` before running them.
 - A build is "verified" only when the command was run and its output quoted. "Should work" is not verification.
 
 ## Rules
