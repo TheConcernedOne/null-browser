@@ -16,27 +16,30 @@ The project has no server, no account system and no analytics. The only parties 
 | Data | How it is kept |
 |---|---|
 | Open tabs, tab groups, workspaces, history, bookmarks, add-on list | A local Room (SQLite) database, `zen_browser.db`. **It is not encrypted**: there is no database encryption library in the app (`app/src/main/java/app/zen/browser/db/ZenDatabase.kt:46,68-71`). Android keeps other apps out of it; someone with root or a full device image can read it. |
-| Saved passwords | The password field is encrypted with AES-256-GCM. The key is created inside the Android Keystore and never leaves it (`passwords/PasswordCipher.kt:16-53`). The site address and user name next to it are stored unencrypted (`model/SavedLogin.kt:11-19`). The key does not require a screen lock or biometric to be used by the app. Opening the passwords screen asks for biometric or device credential (`ui/settings/PasswordAuthentication.kt:37-41`). |
-| Private tabs | Kept in memory only and never written to the database (`ui/main/MainViewModel.kt:163-164`). They use Gecko's private mode (`gecko/ZenGeckoSession.kt:80`) and are not added to history, and the app saves no logins or site permissions for them. What Gecko does with private-mode storage inside its own profile is **not verified**. |
-| Private-tabs passcode (optional) | Stored as a salted PBKDF2-HMAC-SHA256 hash (100,000 rounds) in the app's settings (`prefs/PrivatePasscode.kt:35-44`). It only gates the private-tab screen. It does not encrypt anything. |
+| Saved passwords | The password field is encrypted with AES-256-GCM. The key is created inside the Android Keystore and never leaves it (`passwords/PasswordCipher.kt:16-53`). The site address and user name next to it are stored unencrypted (`model/SavedLogin.kt:11-19`). The key does not require a screen lock or biometric to be used by the app. Revealing or copying a password asks for biometric or device credential, and needs a device screen lock (`ui/settings/PasswordAuthentication.kt:25-41`). The list of sites and user names is visible without it. Copied passwords are flagged sensitive on the clipboard on Android 13 and later (`ui/settings/PasswordSettings.kt:179`). |
+| Private tabs | Kept in memory only and never written to the database (`ui/main/MainViewModel.kt:174-175`). They use Gecko's private mode (`gecko/ZenGeckoSession.kt:80`) and are not added to history. The app saves no logins for them and takes no thumbnails of them (`ui/main/MainViewModel.kt:785`). A site permission you allow in a private tab lasts only for that tab. What Gecko does with private-mode storage inside its own profile is **not verified**. |
+| Private-tabs passcode (optional) | Stored as a salted PBKDF2-HMAC-SHA256 hash (100,000 rounds) in the app's settings (`prefs/PrivatePasscode.kt:18-21,62`). It only gates the private-tab screen. It does not encrypt anything. |
 | Settings | Android DataStore, `zen_preferences`. |
 | Tab thumbnails | App cache folder (`ui/main/ThumbnailStore.kt:30`). Android may clear it. |
-| Downloads | The shared Downloads folder (MediaStore on Android 10 and later). The app asks for no storage permission (`AndroidManifest.xml:13-14`). |
+| Downloads | The shared Downloads folder (MediaStore) on Android 10 and later. On Android 8 and 9 the app's own external Downloads folder, which uninstalling deletes (`service/DownloadService.kt:117-118`). The app asks for no storage permission (`AndroidManifest.xml:13-14`). |
 | Cookies, site data, web cache | Kept by GeckoView in its own profile inside the app's private storage. The app code does not touch them; their exact location is **not verified**. |
 
-Clear tabs, history and site data from Settings > Browsing data. Uninstalling the app removes its private storage. Files in Downloads stay.
+Clear tabs, history and site data from Settings > Browsing data. Uninstalling the app removes its private storage. On Android 10 and later, files in Downloads stay.
+
+Importing from Firefox reads only the files you pick (`importer/`).
 
 ## What leaves your device
 
-Only these. Page loads are the part you drive.
+These are the ones I found. Page loads are the part you drive.
 
 | What | To whom | When | Can you turn it off |
 |---|---|---|---|
-| **Pages you open and the searches you type** | The sites, and the search engine you chose (DuckDuckGo by default; Google, Startpage, Brave or a custom HTTPS address) | When you load a page or search. The search text is URL-encoded into the engine's address (`ui/main/AddressInput.kt:9-40`). | Choose another engine in Settings > General. There are no network search suggestions: suggestions come from your own history and bookmarks (`ui/main/MainViewModel.kt:330-345`). |
-| **Update check**: `GET https://api.github.com/repos/TheConcernedOne/zen-android-unofficial/releases/latest` | GitHub | At most once every 24 hours, when the app is opened (`updates/ReleasePolicy.kt:10-14`, `ZenBrowserApp.kt:71`). Sends no cookies or app data; the request carries the user agent `Zen-Android` (`updates/ReleaseUpdates.kt:127-130`). GitHub sees your IP address, as any website does. | Yes: Settings > About > Check for updates (preference `zen.updates.enabled`, on by default). The "Check for updates" button still checks once when you tap it, even with the switch off (`ReleaseUpdates.kt:105`). |
+| **Pages you open and the searches you type** | The sites, and the search engine you chose (DuckDuckGo by default; Google, Startpage, Brave or a custom HTTPS address) | When you load a page or search. The search text is URL-encoded into the engine's address (`ui/main/AddressInput.kt:9-40`). | Choose another engine in Settings > General. There are no network search suggestions: suggestions come from your own history and bookmarks (`ui/main/MainViewModel.kt:342-350`). |
+| **Update check**: `GET https://api.github.com/repos/TheConcernedOne/zen-android-unofficial/releases/latest` | GitHub | At most once every 24 hours, when the app is opened (`updates/ReleasePolicy.kt:10-14`, `ZenBrowserApp.kt:71`). Sends no cookies or app data; the request carries the user agent `Zen-Android` (`updates/ReleaseUpdates.kt:87-90`). GitHub sees your IP address, as any website does. | Yes: Settings > About > Check for updates (preference `zen.updates.enabled`, on by default). The "Check for updates" button still checks once when you tap it, even with the switch off (`ReleaseUpdates.kt:65`). |
 | **Add-on installs** | `addons.mozilla.org` only | When you install an add-on (`gecko/ExtensionState.kt:10`, `gecko/Extensions.kt:305-320`). | Do not install add-ons. |
 | **Add-on updates** | Mozilla's add-on service (`addons.mozilla.org`, inferred) | Once every 24 hours, only if you have add-ons installed (`gecko/Extensions.kt:425-445`). | Not in the app. Remove your add-ons. |
-| **Translation models** | Mozilla, through GeckoView's translation feature | When you translate a page in a language pair whose model is not on the phone yet (`gecko/Translations.kt:32-70`, `PageTranslations.kt:100`). The host name lives inside GeckoView and was **not verified**. The page text is translated on the device and is not sent (`Translations.kt:21`). | Do not use Translate. |
+| **Translation models** | Mozilla, through GeckoView's translation feature | When you translate a page in a language pair whose model is not on the phone yet (`gecko/Translations.kt:32-70`, `PageTranslations.kt:100`). The host name lives inside GeckoView and was **not verified**. Opening the Translate sheet or the models screen can also fetch the language or model list (`ui/main/TranslationUi.kt:81`, `ui/settings/SettingsViewModel.kt:87`), probably from Mozilla (inferred). Page text is translated on the device: that rests on GeckoView's design and a code comment (`Translations.kt:21`), not on a check of the engine. | Do not use Translate. |
+| **Add-ons you install** | Whatever servers the add-on uses. uBlock Origin, offered in Settings, downloads its filter lists from third-party hosts. | While the add-on runs. Add-ons can contact any server their permissions allow; this page cannot list them. | Remove the add-on, or turn it off in Settings > Extensions. |
 | **Website link** | `zen-android.j4515415.workers.dev` | Only if you tap Settings > About > Website. | Do not tap it. |
 | **Google Auto Backup** | Your Google account's backup | If Android backup is on for your phone. See [Backup](#backup). | Turn off Android backup for the app or phone. |
 | **What Gecko does by itself** | See the next section. | | |
@@ -61,21 +64,22 @@ I read those defaults in Mozilla's public source. **I read the `main` branch of 
 | Search suggestions and search-engine updates (`browser.search.suggest.enabled`, `browser.search.update`) | Off | Read in source (main) |
 | Certificate revocation (`security.OCSP.enabled`, CRLite mode) | OCSP value 2 on Android, CRLite mode 2. What each value sends was not decoded. | Read in source (main); meaning **not verified** |
 | DNS prefetch (`network.dns.disablePrefetch`) | Prefetch on | Read in source (main) |
-| Remote Settings, Normandy and add-on blocklist sync | Not found | **Not verified** |
-| Connectivity check | Not found | **Not verified** |
+| Remote Settings, Normandy and add-on blocklist sync | Not found in the files read. Gecko likely uses Remote Settings for some of the lists below. | **Not verified** |
+| Tracking-protection lists and CRLite certificate filters | The app turns tracking protection on (`gecko/ZenGeckoSession.kt:81`, `gecko/EngineSettings.kt:90-92`). Gecko keeps these lists up to date in the background, probably from Mozilla (inferred). | **Not verified** |
+| Connectivity check (`network.connectivity-service.enabled`) | Not found. It may be on and may contact a Mozilla detection host. | **Not verified** |
 | Network-based location lookup | Not found | **Not verified** |
 
 What this means in plain words:
 - The engine's **telemetry upload is off** by default in what I read. That is the basis of the "no usage data" wording in the app. It does not mean Gecko makes no other requests.
-- **Safe Browsing is on**, so the engine contacts the Safe Browsing list servers (operated by Google, or by Mozilla for Firefox) in the background. Which hosts, and exactly what is sent, **have not been verified**. Safe Browsing is designed to match list entries on the device and not to send the URLs you visit, but that is the provider's design, not something checked here.
+- **Safe Browsing is on**, so the engine downloads Safe Browsing block lists in the background (Google's lists, fetched by Gecko). Which hosts, and exactly what is sent, **have not been verified**. Safe Browsing is designed to match list entries on the device and not to send the URLs you visit, but that is the provider's design, not something checked here.
 - Mozilla could also be contacted for items marked "not verified". **Do not read this page as a promise that GeckoView sends nothing to Mozilla.**
-- Location: websites can ask for your location. If you allow it, Gecko may use a network location service. The app asks Android for the permission only when a site asks, and never remembers it (`gecko/SitePermissions.kt:14-18`, `ZenGeckoSession.kt:438-455`).
+- Location: websites can ask for your location. If you allow it, Gecko may use a network location service. The app asks Android for the permission only when a site asks (`gecko/SitePermissions.kt:14-18`, `ZenGeckoSession.kt:438-455`).
 
 ## Permissions
 
 Declared in `AndroidManifest.xml:6-23`:
 - **Internet, network state**: load pages, run the update check, show the offline page.
-- **Location, camera, microphone**: only for a website that asks, and you are asked each time. Camera and microphone grants are not remembered.
+- **Location, camera, microphone**: only for a website that asks. Camera and microphone are asked every time and never remembered (`gecko/SitePermissions.kt:18`). Location can be remembered: in a normal tab you can choose "Always allow", which Gecko saves until you clear it in Settings > Site settings (`ui/main/MainViewModel.kt:328`, `gecko/ZenGeckoSession.kt:489-492`).
 - **Notifications**: the "update available" notice.
 - **Biometric**: unlock the passwords screen.
 - **Foreground service, wake lock**: downloads and background media playback.
@@ -83,9 +87,9 @@ Declared in `AndroidManifest.xml:6-23`:
 
 ## Backup
 
-Google Auto Backup is on (`AndroidManifest.xml:36-42`). It uploads a cleaned copy of: the database with all saved logins deleted, your settings with the private-tabs passcode removed, and the onboarding marker (`backup/DbBackup.kt:169-223`, `res/xml/backup_rules.xml`, `res/xml/data_extraction_rules.xml`). **Tabs, history, bookmarks and workspaces are in that copy**, so they are stored with your Google account under Google's terms. Saved passwords and the passcode are not. A restore gives you no passwords and no passcode.
+Google Auto Backup is on (`AndroidManifest.xml:36-42`). It uploads a cleaned copy of: the database with all saved logins deleted, your settings with the private-tabs passcode removed, and the onboarding marker, also for device-to-device transfer (`backup/DbBackup.kt:116-185`, `res/xml/backup_rules.xml`, `res/xml/data_extraction_rules.xml`). **Tabs, history, bookmarks and workspaces are in that copy**, so they are stored with your Google account under Google's terms. Saved passwords and the passcode are not. A restore gives you no passwords and no passcode.
 
-A separate adb-only export (`backup/DbBackup.kt:89-113`) copies the raw database, including the password ciphertext and the passcode hash. It is not part of Auto Backup and can only be started from a computer connected over USB (`DUMP` permission).
+A separate adb-only export (`backup/DbBackup.kt:41-73`, `backup/DbBackupReceiver.kt`) copies the raw database, including the password ciphertext and the passcode hash, to the app's external files folder (`Android/data/app.zen.browser/files/backup/`), where it stays until someone deletes it (`DbBackup.kt:204`). It is not part of Auto Backup and can only be started from a computer connected over USB (`DUMP` permission).
 
 ## What is not here
 
