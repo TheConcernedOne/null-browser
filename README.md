@@ -1,159 +1,83 @@
-<h1 align="center">zen-android (unofficial)</h1>
+<p align="center">
+  <img src="docs/readme/app-icon.svg" alt="zen-android app icon: three concentric rings" width="96" height="96">
+</p>
 
-<h3 align="center">A calm, Zen-style browser for your phone, built on Firefox's engine.</h3>
+<h1 align="center">zen-android</h1>
+
+<p align="center">A calm, Zen-style browser for Android, built on Firefox's engine.</p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MPL--2.0-brightgreen" alt="License: MPL-2.0"></a>
-  <img src="https://img.shields.io/badge/platform-Android%208.0%2B-3ddc84?logo=android&logoColor=white" alt="Platform: Android 8.0 and newer">
-  <img src="https://img.shields.io/badge/engine-GeckoView-ff7139?logo=firefoxbrowser&logoColor=white" alt="Engine: GeckoView">
-  <img src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7f52ff?logo=kotlin&logoColor=white" alt="Built with Kotlin and Jetpack Compose">
-  <img src="https://img.shields.io/badge/status-alpha-orange" alt="Status: alpha">
+  <a href="../../releases/latest"><b>Download</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="https://zen-android.j4515415.workers.dev/">Website</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="../../releases">Releases</a>
 </p>
 
 <p align="center">
-  <a href="https://zen-android.j4515415.workers.dev/"><b>Website</b></a>&nbsp;&nbsp;&nbsp;
-  <a href="../../releases"><b>Download</b></a>&nbsp;&nbsp;&nbsp;
-  <a href="CONTRIBUTING.md"><b>Contributing</b></a>&nbsp;&nbsp;&nbsp;
-  <a href="SECURITY.md"><b>Security</b></a>
+  <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-license-dark.svg"><img src="docs/readme/chip-license-light.svg" alt="License: MPL-2.0" width="118" height="22"></picture></a>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-platform-dark.svg"><img src="docs/readme/chip-platform-light.svg" alt="Platform: Android 8.0 and newer" width="96" height="22"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-engine-dark.svg"><img src="docs/readme/chip-engine-light.svg" alt="Engine: GeckoView" width="125" height="22"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-kotlin-dark.svg"><img src="docs/readme/chip-kotlin-light.svg" alt="Built with Kotlin and Jetpack Compose" width="111" height="22"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-status-dark.svg"><img src="docs/readme/chip-status-light.svg" alt="Status: alpha" width="94" height="22"></picture>
+  <a href="../../releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-release-dark.svg"><img src="docs/readme/chip-release-light.svg" alt="Latest release: v0.6.1" width="105" height="22"></picture></a>
 </p>
 
-<br>
-
-<p align="center">
-  <img src="docs/readme/hero.png" alt="Placeholder for a screenshot of zen-android showing a web page with the quiet Zen-style toolbar" width="900">
-</p>
-
-> **This is an unofficial community project.** It is not made, endorsed or supported by the Zen Browser team or by Mozilla. "Zen Browser", "Firefox" and "Mozilla" are trademarks of their respective owners; they are named here only to say what this project is inspired by and built on. If you want the real Zen Browser, go to [zen-browser.app](https://zen-browser.app).
-
-**What it is:** an Android browser that brings the look and feel of [Zen Browser](https://github.com/zen-browser/desktop) to a phone, running on GeckoView (the engine inside Firefox) instead of Chrome's.
-
-**Who it is for:** people who like Firefox's engine and Zen's quiet, content-first design, and don't mind trying an early build. It is the author's daily driver, but it has mostly been tested on one phone (a Xiaomi). Expect rough edges, and don't rely on it where a browser bug would hurt.
-
-**Website:** <https://zen-android.j4515415.workers.dev/>
-
-## How to try it
-
-Screenshots are on the way. These are placeholders until the real ones land.
-
-<table>
-  <tr>
-    <td align="center" width="33%"><img src="docs/readme/step1.png" alt="Placeholder for a screenshot of a web page with the address bar" width="260"><br><sub><b>1. Browse</b><br>The page is the hero; the toolbar stays quiet.</sub></td>
-    <td align="center" width="33%"><img src="docs/readme/step2.png" alt="Placeholder for a screenshot of the full-screen tab manager with tab groups" width="260"><br><sub><b>2. Organise tabs</b><br>Tab manager with groups, search and Undo.</sub></td>
-    <td align="center" width="33%"><img src="docs/readme/step3.png" alt="Placeholder for a screenshot of the settings screen" width="260"><br><sub><b>3. Make it yours</b><br>Search engine, toolbar position, themes and privacy.</sub></td>
-  </tr>
-</table>
+<p align="center">Unofficial community project, not made, endorsed or supported by Zen Browser or Mozilla</p>
 
 ## Features
 
-- **Tabs:** a full-screen tab manager with page thumbnails, swipe to close with Undo, drag to reorder, tab groups (with colours), tab search, recently closed tabs and an optional "close inactive tabs" setting. A Firefox-style tab strip for wide screens exists but is not checked on a real tablet.
-- **Private tabs:** kept in memory only (no history, no thumbnails, nothing written to disk). They can optionally be hidden behind a passcode (Settings > Privacy and security).
-- **Everyday browsing:** address bar with suggestions (open tabs, bookmarks, history), bookmarks, history with search, find in page, pull to refresh, link and image long-press menus, downloads with a Downloads screen, "Add to home screen", reader view, full-screen browsing (swipe up to show the address bar) and opening links in other apps.
-- **Extensions:** install Firefox add-ons from addons.mozilla.org, with [uBlock Origin](https://github.com/gorhill/uBlock) available from the menu.
-- **Passwords:** save and fill logins, stored encrypted on the device.
-- **Import from Firefox:** bring over bookmarks, history and logins from a Firefox export.
-- **Media and translation:** background audio with a notification, picture-in-picture, and on-device page translation (language models are downloaded when you ask for them).
-- **Pages that ask questions:** dropdowns, `alert`/`confirm`/`prompt`, HTTP sign-in dialogs, file pickers and site permission prompts with "Allow once". Location is the most tested; camera, microphone and notifications less so.
-- **Settings:** search engine (DuckDuckGo by default, plus Google, Startpage, Brave or your own), HTTPS-only mode, toolbar at the top or bottom, hide toolbar on scroll, delete browsing data, and dark and light themes (light is the less tested one).
-- **Privacy:** no account and no usage data sent. Searches go to the engine you choose. Zen itself makes only these other network calls: a once-a-day update check against GitHub Releases (on by default, can be turned off in Settings > About), add-on downloads and translation model downloads.
+<p>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/features-1-dark.svg"><img src="docs/readme/features-1-light.svg" alt="Tabs and groups: thumbnails, search, Undo. Private tabs: in memory, optional passcode. Add-ons: Firefox add-ons, uBlock Origin. Passwords: encrypted on the device." width="330"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/features-2-dark.svg"><img src="docs/readme/features-2-light.svg" alt="Import from Firefox: bookmarks, history, logins. Media: background audio and picture-in-picture. Translation: on-device, per page. No account, no usage data." width="330"></picture>
+</p>
 
-## What is not here (yet)
+Besides the pages you visit and the search engine you choose, the app only calls out for a daily update check (can be turned off), add-on downloads and translation models.
 
-- **Sync.** There is no Firefox Sync; it needs a Mozilla-registered client ID that this project does not have.
-- **Zen desktop extras:** split view, containers, Glance, Mods, Boosts and Live Folders. Some were prototyped early on and have been removed from the UI; none are planned for the near term.
-- **Workspaces.** Tab groups replace them.
-- **Bookmark folders.** Bookmarks are a flat list.
-- **App stores.** There are no Play Store or F-Droid builds.
+## Screenshots
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/phones-dark.svg"><img src="docs/readme/phones-light.svg" alt="Three phone screens, screenshots coming soon: browsing, tab manager, settings" width="600"></picture>
+</p>
+
+<p align="center">Browse, tabs and settings. Real screenshots coming soon.</p>
 
 ## Install
 
-Pre-built APKs are on the [Releases](../../releases) page.
+1. Download `zen-browser-v0.6.1.apk` (101 MB) from [Releases](../../releases/latest).
+2. Open it and allow installs from that source.
 
-- They are **arm64-only** (`arm64-v8a`) and need **Android 8.0 or newer**.
-- They are signed with a **debug key**, not a store key. That is fine for trying it out, but an update only installs over a build signed with the same key, and Android will warn you about installing from outside a store.
-- The package name is `app.zen.browser`.
+Needs Android 8.0+ and an arm64 phone. Debug-signed, so Android will warn you and updates only install over builds signed with the same key. SHA-256 is in the release notes.
 
-## How it works
+<details>
+<summary><b>Build from source</b></summary>
 
-Zen is one Android app (a single Gradle module, `:app`). Compose draws the toolbar, tab manager and settings around a GeckoView surface. GeckoView renders the web page. Room stores tabs, groups, history, bookmarks and logins; DataStore stores preferences; Hilt wires it together.
+You need JDK 21 and the Android SDK with platform 37.2. The first build downloads GeckoView from `maven.mozilla.org`.
 
-## Built with
-
-| | |
-|---|---|
-| Language and UI | Kotlin, Jetpack Compose, Material 3 |
-| Web engine | [Mozilla GeckoView](https://mozilla.github.io/geckoview/) |
-| Storage | Room (database), DataStore (preferences) |
-| Dependency injection | Hilt |
-| Build | Gradle, JDK 21, one `geckoview` flavor |
-
-## Build from source
-
-You need:
-
-- **JDK 21**
-- **Android SDK** with platform **37.2** (`platforms;android-37.2`; GeckoView 162 needs compileSdk 37.2) and a recent build-tools package
-- Internet access on the first build: GeckoView is fetched from `maven.mozilla.org`
-
-```powershell
-# Debug build (the "geckoview" flavor is the only one)
-.\gradlew.bat :app:assembleGeckoviewDebug
-
-# Unit tests
-.\gradlew.bat :app:testGeckoviewDebugUnitTest
-
-# Release build (R8 shrinking; slow, 10 to 25 minutes on a modest PC)
-.\gradlew.bat :app:assembleGeckoviewRelease
+```sh
+./gradlew :app:assembleGeckoviewDebug        # debug APK
+./gradlew :app:testGeckoviewDebugUnitTest    # unit tests
 ```
 
-On macOS or Linux use `./gradlew` instead. If your SDK location is not found automatically, create a `local.properties` with `sdk.dir=...` (see `local.properties.example`).
+On Windows use `.\gradlew.bat`. Copy `local.properties.example` to `local.properties` if the SDK is not found.
 
-The APK is large because it contains the whole Gecko engine.
+Main folders in `app/src/main/java/app/zen/browser/`:
 
-## Project layout
-
-```
-app/src/main/java/app/zen/browser/
-  gecko/        GeckoView sessions, prompts, permissions, extensions, translations
-  ui/           Compose screens: main (toolbar, tab manager), settings, history, bookmarks, downloads
-  db/           Room database (tabs, groups, history, bookmarks, logins) and DAOs
-  prefs/        DataStore preferences
-  passwords/    Saved-login storage and encryption
-  importer/     Import from Firefox
-  model/        Data classes (tabs, groups, bookmarks, history)
-  provider/     File provider for opening downloaded files
-  service/      Download and media playback services
-  updates/      GitHub release update check
-  backup/       Local database backup and restore
-  onboarding/   First-run welcome
-  di/           Hilt modules
+```text
+ui/                          Compose screens
+gecko/                       GeckoView sessions, prompts, extensions
+db/ prefs/ passwords/        Room, DataStore, encrypted logins
+importer/ service/ updates/  Firefox import, downloads, update check
 ```
 
-`DESIGN.md` and `PRODUCT.md` describe the visual design and the product goals. `docs/` holds the contributor workflow, an old UX audit and archived notes. `archive/` holds side projects that are **not** part of the app build.
+</details>
 
 ## Documentation
 
-| | |
-|---|---|
-| [CONTRIBUTING.md](CONTRIBUTING.md) | How to report bugs and send pull requests |
-| [SECURITY.md](SECURITY.md) | How to report a security problem |
-| [DESIGN.md](DESIGN.md) and [PRODUCT.md](PRODUCT.md) | Visual design and product goals |
-| [AGENTS.md](AGENTS.md) and [docs/WORKFLOW.md](docs/WORKFLOW.md) | Engineering rules and the AI-assisted workflow |
-| [NOTICE.md](NOTICE.md) | Third-party licenses |
+**Use it** &nbsp; [Website](https://zen-android.j4515415.workers.dev/) · [Releases and notes](../../releases) · [Install](#install)
 
-## Contributing
+**Build it** &nbsp; [Design](DESIGN.md) · [Product goals](PRODUCT.md)
 
-Bug reports and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first. To report a security problem, see [SECURITY.md](SECURITY.md).
+**Contribute** &nbsp; [Contributing](CONTRIBUTING.md) · [Rules for people and agents](AGENTS.md) · [Claude Code guide](CLAUDE.md) · [Agent workflow](docs/WORKFLOW.md) · [Security](SECURITY.md)
 
-Much of the code was written with AI coding assistants (Claude Code and Codex). Changes are built, unit-tested and checked on a device before a release.
-
-## License
-
-Licensed under the **Mozilla Public License 2.0**. See [LICENSE](LICENSE). New source files should carry the standard MPL header (see CONTRIBUTING.md).
-
-The app bundles GeckoView and other third-party libraries under their own licenses. See [NOTICE.md](NOTICE.md).
+**Project** &nbsp; [Roadmap](orchestration/MVP.md) · [State](orchestration/STATE.md) · [Decisions](orchestration/DECISIONS.md) · [Bug log](orchestration/BUGLOG.md) · [License](LICENSE) · [Third-party notices](NOTICE.md)
 
 ## Credits
 
-- [Zen Browser](https://github.com/zen-browser/desktop), the desktop browser whose design this project borrows ideas from.
-- [Mozilla GeckoView](https://mozilla.github.io/geckoview/), the engine.
-- [uBlock Origin](https://github.com/gorhill/uBlock), offered as a one-tap add-on.
+Design ideas from [Zen Browser](https://github.com/zen-browser/desktop), engine by [Mozilla GeckoView](https://mozilla.github.io/geckoview/), ad blocking by [uBlock Origin](https://github.com/gorhill/uBlock). "Zen Browser", "Firefox" and "Mozilla" are trademarks of their respective owners, named only to say what this project is inspired by and built on. For the real Zen Browser, see [zen-browser.app](https://zen-browser.app). Much of the code was written with AI coding assistants.
