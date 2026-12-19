@@ -1,19 +1,25 @@
 @AGENTS.md
 
-# Claude Code: orchestration
+# Claude Code: how to run a session
 
-At the start of a session, read `orchestration/STATE.md` to recover in-flight work. At the end of a task, update it.
+1. Read `orchestration/STATE.md` (under 10 KB) first yourself; grep `BUGLOG.md` and `DECISIONS.md` for your area (or get a digest). Do not read `orchestration/archive/`, `docs/archive/` or `app/build/`; grep them.
+2. Research first, every session: `Agent` with `subagent_type: Explore` and `model: haiku` reads and returns digests (under 60 lines). You do not read widely yourself.
+3. Put a budget line at the top of your first message or handoff (`docs/WORKFLOW.md`, skill `token-budget`).
+4. Implement with Sonnet 5.5, run only your area's unit tests, then run the `review-gate` skill (Opus review subagent over the full diff) before every PR.
+5. End with the `handoff` skill, update `STATE.md`, and report what was skipped or not verified.
 
-## Division of labour
-- **Claude subagents (Explore / general-purpose / Plan)** handle scouting, codebase exploration, research, root-cause investigation, reviewing Codex's diffs, and comparing options. Run independent questions in parallel and keep only their conclusions in the main context.
-- **Codex** handles implementation only: writing or fixing code from a precise brief. Codex does not run Gradle by default; Claude runs `verify-build.ps1` and resumes Codex with failures (BUG-003). Use `-Sandbox workspace-write` (add `-Worktree` if you are editing at the same time). Don't send Codex exploration, research or review tasks.
-- **Claude itself** does small edits, planning, integration and final validation.
-The procedure is in the `codex-delegate` skill. The wrapper is `orchestration/bin/codex-task.ps1`. Bugs go in `orchestration/BUGLOG.md`.
+## Lanes
+- **Lead / implementer: Sonnet 5.5.** Plans, edits, integrates, runs checks. Haiku 5.5 only for small mechanical edits.
+- **Explore / research: Haiku subagents** (always pass `model: haiku`). Read-only. Digests, not file dumps.
+- **Review: Opus subagent** (`Agent` with `model: opus`), once per PR over the full diff, by a different agent than the author. Opus never implements.
+- **Codex:** small, well-scoped pieces only, in its own worktree (`-Worktree`), reviewed by a different agent. Procedure: `codex-delegate` skill, briefs from `orchestration/tasks/TEMPLATE.md`. Codex does not run Gradle (unless the brief names one compile-only task).
+- **NVIDIA NIM is off.** Never use it.
+- **At most 3 live sessions.** One writer per file set; record file locks in `STATE.md`.
 
-## Rules
-- **Briefs:** use `orchestration/tasks/TEMPLATE.md`. Give the task, minimal context (file paths, not file dumps), constraints, and acceptance criteria.
-- **Review:** treat Codex output as a claim. Spot-check its evidence against the source, review the diff (`git diff`), and run validation before integrating.
-- **Concurrency:** one writer per file set. If you are editing while Codex writes, use `-Worktree`. Otherwise Codex writes only after you have stopped editing. Record file ownership in `STATE.md`.
-- **Sandbox:** read-only by default. `workspace-write` only for implementation tasks. Never pass danger/bypass flags.
-- **Budget:** one run per question. Use `-Resume <thread_id>` for follow-ups instead of a fresh run. No recursive delegation.
-- **Records:** decisions go in `orchestration/DECISIONS.md`. The wrapper logs runs to `orchestration/RUNS.md` automatically.
+## Gates
+Lean (default): research, implement, Opus review, PR. Full four-gate flow (design, code review, QA by eye, ship audit) only for a real release. Cap automatic fix loops at 2, then report to the owner.
+
+## Tests
+Each session runs only its area's unit tests (the one Gradle use sessions have; if `Get-Process java` shows another session's Gradle running, wait for it). The lead runs one serialized debug assemble per wave (`orchestration/bin/verify-build.ps1`); no assemble or full suite in parallel with anything.
+
+Bugs go in `orchestration/BUGLOG.md`, decisions in `orchestration/DECISIONS.md`, Codex runs in `orchestration/RUNS.md` (written by the wrapper).
