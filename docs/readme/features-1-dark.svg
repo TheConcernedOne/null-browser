@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 218" width="330" height="218" role="img" aria-label="Tabs and groups: Thumbnails, search, Undo. Private tabs: In memory, optional passcode. Add-ons: Firefox add-ons, uBlock Origin. Passwords: Encrypted on the device">
+  <g transform="translate(0 0)">
+    <g transform="translate(0 14) scale(.75)" fill="none" stroke="#B8AFB6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="9" width="20" height="16" rx="3"/><path d="M9 9V7a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-3"/></g>
+    <text x="40" y="22" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="15" font-weight="600" fill="#EDE7EC">Tabs and groups</text>
+    <text x="40" y="39" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="13" fill="#B8AFB6">Thumbnails, search, Undo</text>
+  </g>
+  <g transform="translate(0 56)">
+    <g transform="translate(0 14) scale(.75)" fill="none" stroke="#B8AFB6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16s5-9 13-9 13 9 13 9-5 9-13 9S3 16 3 16z"/><circle cx="16" cy="16" r="3.5"/><path d="M6 27L26 5"/></g>
+    <text x="40" y="22" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="15" font-weight="600" fill="#EDE7EC">Private tabs</text>
+    <text x="40" y="39" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="13" fill="#B8AFB6">In memory, optional passcode</text>
+  </g>
+  <g transform="translate(0 112)">
+    <g transform="translate(0 14) scale(.75)" fill="none" stroke="#B8AFB6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10H12a3.5 3.5 0 0 1 7 0H27V16a3.5 3.5 0 0 1 0 7V27H5Z"/></g>
+    <text x="40" y="22" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="15" font-weight="600" fill="#EDE7EC">Add-ons</text>
+    <text x="40" y="39" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="13" fill="#B8AFB6">Firefox add-ons, uBlock Origin</text>
+  </g>
+  <g transform="translate(0 168)">
+    <g transform="translate(0 14) scale(.75)" fill="none" stroke="#B8AFB6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="22" r="5"/><path d="M14 18L27 5M22 10l4 4M19 13l3 3"/></g>
+    <text x="40" y="22" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="15" font-weight="600" fill="#EDE7EC">Passwords</text>
+    <text x="40" y="39" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="13" fill="#B8AFB6">Encrypted on the device</text>
+  </g>
+</svg>
