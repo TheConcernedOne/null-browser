@@ -8,7 +8,7 @@ description: Write the session budget line at the start and check it at handoff.
 Cost = calls x context size (`docs/WORKFLOW.md` section 1). Start every session with one line:
 
 ```
-Budget: <name> | lead <model> | plan: <n> stages, <n> subagents (haiku <n>, sonnet <n>, opus <n, max 1>) | stop at: <~60 tool calls or a stage> | actual: <fill at handoff>
+Budget: <name> | lead <model> | plan: <n> stages, <n> subagents (haiku <n>, sonnet <n>, opus <n, max 1; 2 only if a fix was large or touched security>) | stop at: <~60 tool calls or a stage> | actual: <fill at handoff>
 ```
 
 Checks, during the session:

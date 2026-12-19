@@ -16,12 +16,8 @@ Copy `orchestration/tasks/TEMPLATE.md` to `orchestration/tasks/NNN-<slug>.md` an
 
 ## 3. Run (PowerShell, from the project root)
 ```powershell
-# investigation / review (default read-only)
-.\orchestration\bin\codex-task.ps1 -Brief orchestration\tasks\NNN-slug.md -Name slug
-# implementation while you keep editing other files -> isolated worktree
+# implementation, always in an isolated worktree
 .\orchestration\bin\codex-task.ps1 -Brief ... -Name slug -Sandbox workspace-write -Worktree
-# implementation in place (only when you are NOT editing)
-.\orchestration\bin\codex-task.ps1 -Brief ... -Name slug -Sandbox workspace-write
 # follow-up in the same Codex thread
 .\orchestration\bin\codex-task.ps1 -Resume <thread_id> -Prompt "..." -Name slug-2
 ```

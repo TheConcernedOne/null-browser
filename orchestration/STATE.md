@@ -10,7 +10,7 @@ Version source of truth: `docs/WORKFLOW.md` > "Versions".
 ## In flight
 | Task | Lane | Files locked | Status |
 |------|------|--------------|--------|
-| Wave 0: workflow upgrade (`wave0-workflow`) | Sonnet 5.5 lead + Opus review subagent | `CLAUDE.md`, `AGENTS.md`, `docs/WORKFLOW.md`, `.claude/skills/`, `.github/pull_request_template.md`, `orchestration/{STATE,DECISIONS,RUNS}.md`, `orchestration/archive/` | PR open against master (see DECISIONS 2026-12-19). Later waves (README, hygiene audit, QoL research, search speed, memory, QoL build) start after it merges. |
+| Wave 0: workflow upgrade (`wave0-workflow`) | Sonnet 5.5 lead + Opus review subagent | `CLAUDE.md`, `AGENTS.md`, `docs/WORKFLOW.md`, `.claude/skills/`, `.github/pull_request_template.md`, `orchestration/{STATE,DECISIONS,RUNS}.md`, `orchestration/archive/` | PR pending review (see DECISIONS 2026-12-19). Later waves (README, hygiene audit, QoL research, search speed, memory, QoL build) start after it merges. |
 
 Add one row per live session (max 3 live sessions). Remove the row when the PR merges; put one line in "Recently released/merged".
 
@@ -35,9 +35,10 @@ Add one row per live session (max 3 live sessions). Remove the row when the PR m
 - L4 "default view for new tabs" from the UX audit (`docs/ux-audit-2026-12-15/REPORT.md`) is not done; containers (F4) deferred.
 - Known deprecation warnings: value-based `BasicTextField` (`ZenChrome.kt`), `Slider` (`SettingsActivity.kt`).
 - History search field is still outlined (cosmetic).
+- Bugs seen, not fixed: after a download, a link opened in a new tab leaves an empty tab behind; select-all on focus is racy and the address field once focused itself on a cold launch; the "vertical tabs" pref only hides the rail; downloads list with real files (open/share/delete) never phone-checked. Details in the archive (grep `empty tab`, `racy`).
 - Handoff files: `orchestration/tasks/HANDOFF-*.md` (older phases); new sessions write theirs with the `handoff` skill.
 
 ## Notes
 - Releases: tag a commit on master with an annotated `vX.Y.Z`, bump `RELEASE_TAG` in `app/build.gradle.kts` first, attach `zen-browser-vX.Y.Z.apk` (release build signed with the debug key), record size and sha256 in the release notes.
-- The Wave 0 research summary and the Furze/RSI finding are in the PR description and `docs/WORKFLOW.md`.
+- Wave 0 research summary: `docs/WORKFLOW.md` sections 1 and 9.
 - 2026-12-12: orchestration set up (baseline `bbfecf9`); MVP direction in `MVP.md` and `DECISIONS.md`.
