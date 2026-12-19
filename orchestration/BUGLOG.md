@@ -249,3 +249,12 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-17 (9f1e533): new pref `zen.passwords.android_autofill` (default off), toggle "Use other password managers (Android autofill)" in Settings > Privacy > Passwords; `ZenGeckoView.setSystemAutofill` switches `setAutofillEnabled` and `importantForAutofill` (NO_EXCLUDE_DESCENDANTS when off). User checked on the phone: "All good".
 - tried and failed: none.
 - tags: passwords, autofill, ui
+
+## BUG-025: Crash on an early launch after a fresh install: DataStore preferences file not found
+- first seen / last seen: 2026-12-19 / 2026-12-19   (occurrences: 1 of 6 launches, v0.6 release build, fresh install)
+- symptom: `FATAL EXCEPTION: main ... java.io.FileNotFoundException: /data/user/0/app.zen.browser/files/datastore/zen_preferences.preferences_pb: open failed: ENOENT` from `androidx.datastore.core.okio.OkioReadScope.readData` (DataStoreImpl.readDataOrHandleCorruption), ~1.6 s after the 2nd cold start (`am start -W`, 17:47:01), after the page was shown. The 3rd launch was fine; no crash on the 16:23 fresh install of the same code.
+- where: `prefs/PreferencesRepositoryImpl.kt:22` (`preferencesDataStore("zen_preferences")`); backup code touches the same file (`backup/DbBackup.kt:43-82`, `backup/ZenBackupAgent.kt:21`).
+- root cause: unconfirmed. DataStore treats a missing file as empty, so the file most likely vanished between its exists-check and open. Hypothesis: another process opens the same DataStore (Gecko child/crashhelper processes run `ZenBrowserApp.onCreate` and Hilt injection, `ZenBrowserApp.kt:48`), or a backup/restore path replaces it. DbBackup.restorePendingOnStart is main-process only and had no pending file (fresh install).
+- fix: open.
+- tried and failed: none yet.
+- tags: datastore, prefs, multiprocess, crash
