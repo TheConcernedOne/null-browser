@@ -121,3 +121,6 @@ User: "let's ditch the signing just use the debug key now". A real release key (
 
 ## 2026-12-20: Toolbar tab swipe (mock direction A)
 Built as approved (`docs/design/tabswipe-mock`, not merged). Deviations: the first-use hint flag is a DataStore boolean (`MarkerStore` is the identity file, not a key-value store); no page crossfade (instant swap) so `ThumbnailStore` stays untouched; commit and cap distances count from where the drag engages (after touch slop). The gesture reads in the Initial pass so a long URL's own text scroll cannot take the drag.
+
+## 2026-12-20: Pin tabs, direction B
+Built as approved (`origin/qol-pin-mock`, not merged). Owner: Delete browsing data closes pinned tabs and its dialog says so; no pin cap. Deviations: no snackbar outline, no TalkBack focus move after unpin, filled pin = Unpin and outlined = Pin (no crossed-pin icon), "Pinned tabs stay put" Unpin unpins all pinned tabs of the attempt.
