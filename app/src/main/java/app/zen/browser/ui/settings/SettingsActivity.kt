@@ -874,6 +874,7 @@ private fun AboutSettings(viewModel: SettingsViewModel) {
             openSettingsTab(context, available.url)
         }
     }
+    NavRow(null, "Website", "zen-android.j4515415.workers.dev") { openSettingsTab(context, WEBSITE_URL) }
     Note("Zen has no account and sends no usage data. Searches go to the search engine you choose.")
     Note("An unofficial community project. It is not made, endorsed or supported by the Zen Browser team or Mozilla. Open source under the Mozilla Public License 2.0.")
     Divider()
@@ -993,6 +994,8 @@ private fun InfoRow(title: String, value: String) {
 
 @Composable
 private fun Divider() = HorizontalDivider(Modifier.padding(vertical = ZenSpacing.s))
+
+private const val WEBSITE_URL = "https://zen-android.j4515415.workers.dev/"
 
 private fun openSettingsTab(context: Context, url: String) {
     (context as? Activity)?.let { activity ->
