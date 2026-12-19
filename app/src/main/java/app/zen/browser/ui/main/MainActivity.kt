@@ -556,7 +556,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                     }
                     val result = snackbar.showSnackbar(
                         message, actionLabel = if (event.undoable) context.getString(R.string.pin_undo) else null,
-                        duration = SnackbarDuration.Long,
+                        duration = if (event.undoable) SnackbarDuration.Long else SnackbarDuration.Short,
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.undoPin(event)
                 }
@@ -566,7 +566,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                         context.getString(R.string.pinned_stay_put), actionLabel = context.getString(R.string.pin_unpin),
                         duration = SnackbarDuration.Long,
                     )
-                    if (result == SnackbarResult.ActionPerformed) viewModel.setPinned(event.tabId, false, undoable = true)
+                    if (result == SnackbarResult.ActionPerformed) viewModel.unpinTabs(event.tabIds)
                 }
                 is BrowserEvent.InactiveTabsClosed -> scope.launch {
                     snackbar.currentSnackbarData?.dismiss()

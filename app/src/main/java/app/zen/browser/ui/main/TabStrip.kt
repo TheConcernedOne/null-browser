@@ -131,7 +131,7 @@ fun TabStrip(
                 val stripTab: @Composable (Tab, Modifier) -> Unit = { tab, itemModifier ->
                     StripTab(
                         tab = tab,
-                        group = tab.parentId?.let(groupsById::get),
+                        group = tab.parentId?.takeUnless { tab.isPinned }?.let(groupsById::get),
                         selected = tab.id == currentTabId,
                         width = if (tab.isPinned) PINNED_TAB_WIDTH else tabWidth,
                         onSelect = { onSelectTab(tab.id) },

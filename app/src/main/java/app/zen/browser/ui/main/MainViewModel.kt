@@ -107,9 +107,11 @@ sealed interface BrowserEvent {
     data class PinChanged(
         val tabId: String, val title: String, val pinned: Boolean,
         val groupId: String?, val groupTitle: String?, val undoable: Boolean,
+        /** Tab ids in order before the change, so Undo puts the tab (and its group) back where it was. */
+        val previousOrder: List<String> = emptyList(),
     ) : BrowserEvent
     /** A swipe or close hit a pinned tab; the snackbar offers Unpin. */
-    data class PinnedStayPut(val tabId: String) : BrowserEvent
+    data class PinnedStayPut(val tabIds: Set<String>) : BrowserEvent
     data class InactiveTabsClosed(val count: Int) : BrowserEvent
     data class TabOpened(val tabId: String, val isPrivate: Boolean) : BrowserEvent
     data class PermissionBlocked(val notice: PermissionNotice) : BrowserEvent
@@ -639,7 +641,7 @@ class MainViewModel @Inject constructor(
         val pinned = tabs.value.filter { it.id in ids && it.isPinned }
         if (pinned.isEmpty()) { closeTabsInternal(ids); return }
         val allowed = closableIds(tabs.value, ids)
-        if (allowed.isEmpty()) _events.tryEmit(BrowserEvent.PinnedStayPut(pinned.first().id))
+        if (allowed.isEmpty()) _events.tryEmit(BrowserEvent.PinnedStayPut(pinned.mapTo(HashSet()) { it.id }))
         else closeTabsInternal(allowed, pinnedKept = pinned.size)
     }
 
@@ -768,11 +770,15 @@ class MainViewModel @Inject constructor(
      * Pins or unpins a normal tab. Pinned tabs sit first and leave their group ([withPinned]). [announce] shows the
      * snackbar; [undoable] adds Undo. [regroupId] puts an unpinned tab back in the group it was taken from.
      */
-    fun setPinned(tabId: String, pinned: Boolean, announce: Boolean = true, undoable: Boolean = false, regroupId: String? = null) {
+    fun setPinned(
+        tabId: String, pinned: Boolean, announce: Boolean = true, undoable: Boolean = false,
+        regroupId: String? = null, restoreOrder: List<String> = emptyList(),
+    ) {
         val list = tabs.value.filterNot { it.isIncognito }
         val tab = list.firstOrNull { it.id == tabId } ?: return
         if (tab.isPinned == pinned) return
-        val ordered = withPinned(list, tabId, pinned)
+        val ordered = if (restoreOrder.isEmpty()) withPinned(list, tabId, pinned)
+        else list.sortedBy { t -> restoreOrder.indexOf(t.id).let { if (it < 0) Int.MAX_VALUE else it } }
         val group = if (pinned) groups.value.firstOrNull { it.id == tab.parentId } else null
         viewModelScope.launch {
             db.withTransaction {
@@ -783,6 +789,7 @@ class MainViewModel @Inject constructor(
             }
             if (announce) _events.tryEmit(BrowserEvent.PinChanged(
                 tabId, tab.title.ifBlank { displayHost(tab.url) }, pinned, group?.id, group?.title, undoable || group != null,
+                list.map { it.id },
             ))
         }
     }
@@ -806,7 +813,10 @@ class MainViewModel @Inject constructor(
 
     /** Undo for the pin snackbar: the opposite change, quietly, back in the group it left. */
     fun undoPin(event: BrowserEvent.PinChanged) =
-        setPinned(event.tabId, !event.pinned, announce = false, regroupId = if (event.pinned) event.groupId else null)
+        setPinned(
+            event.tabId, !event.pinned, announce = false,
+            regroupId = if (event.pinned) event.groupId else null, restoreOrder = event.previousOrder,
+        )
 
     /** Moves [tabId] to [targetId]'s position within the same section (pinned or not). */
     fun moveTab(tabId: String, targetId: String) {

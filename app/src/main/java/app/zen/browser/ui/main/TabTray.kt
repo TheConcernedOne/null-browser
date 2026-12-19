@@ -61,7 +61,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
-import androidx.compose.foundation.lazy.grid.item
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -747,9 +746,6 @@ private fun TabGrid(
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val state = rememberLazyGridState()
     val motion = ZenTheme.motion
-    LaunchedEffect(Unit) {
-        currentIndex(entries, currentTabId).takeIf { it >= 0 }?.let { state.scrollToItem(it) }
-    }
     val bounds = {
         state.layoutInfo.visibleItemsInfo.map {
             ItemBounds(
@@ -760,6 +756,14 @@ private fun TabGrid(
     }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val columns = trayColumns(maxWidth.value.toInt(), landscape)
+        LaunchedEffect(Unit) {
+            currentIndex(entries, currentTabId).takeIf { it >= 0 }?.let { index ->
+                // The empty cell after the pinned cards is an item of its own.
+                val pinnedCards = entries.takeWhile { it is TrayEntry.Single && it.tab.isPinned }.size
+                val gapItem = if (index >= pinnedCards && pinnedRowGap(pinnedCards, columns, entries.size) > 0) 1 else 0
+                state.scrollToItem(index + gapItem)
+            }
+        }
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
             state = state,
@@ -927,12 +931,12 @@ private fun TrayItem(
     val scope = rememberCoroutineScope()
     val pinnedSwipe = if (tab.isPinned && !selecting) Modifier.pointerInput(tab.id) {
         var fired = false
-        detectHorizontalDragGestures(onDragStart = { fired = false }) { _, _ ->
+        detectHorizontalDragGestures(onDragStart = { fired = false }) { _, dragAmount ->
             if (!fired) {
                 fired = true
                 callbacks.onClose(tab)
                 if (!reduceMotion) scope.launch {
-                    nudge.animateTo(nudgePx, tween(80))
+                    nudge.animateTo(if (dragAmount < 0) -nudgePx else nudgePx, tween(80))
                     nudge.animateTo(0f, tween(160))
                 }
             }
@@ -1373,6 +1377,7 @@ private fun GroupSheet(
                         selecting = false,
                         checked = false,
                         onClose = { onCloseTab(tab.id) },
+                        onUnpin = {},
                         modifier = Modifier
                             .weight(1f)
                             .clickable(onClickLabel = "Switch to tab") { onSelectTab(tab.id) },
