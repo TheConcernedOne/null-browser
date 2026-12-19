@@ -38,7 +38,6 @@ import app.zen.browser.service.formatFileSize
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -245,10 +244,9 @@ class MainActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        val low = level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
-            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
-            level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
-        if (low) viewModel.onTrimMemory()
+        val response = trimResponse(level)
+        if (response.dropThumbnails) viewModel.trimThumbnails()
+        if (response.closeSessions) viewModel.onTrimMemory()
     }
 
     private fun openFromIntent(intent: Intent?) {

@@ -42,6 +42,10 @@ interface HistoryDao {
     @Query("SELECT * FROM history ORDER BY lastVisitedAt DESC, url ASC")
     fun observeAll(): Flow<List<HistoryEntry>>
 
+    /** For callers that only need how many rows there are, so they do not hold the whole table in memory. */
+    @Query("SELECT COUNT(*) FROM history")
+    fun observeCount(): Flow<Int>
+
     @Query("""
         SELECT * FROM history
         WHERE instr(lower(url), lower(:query)) > 0 OR instr(lower(coalesce(title, '')), lower(:query)) > 0

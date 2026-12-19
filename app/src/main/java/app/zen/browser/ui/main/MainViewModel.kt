@@ -1057,6 +1057,8 @@ class MainViewModel @Inject constructor(
             }
     }
 
+    fun trimThumbnails() = thumbnails.trimMemory()
+
     /** Keep playback, the visible session, and a private cookie keeper through memory pressure. */
     fun onTrimMemory() {
         val current = _currentTabId.value

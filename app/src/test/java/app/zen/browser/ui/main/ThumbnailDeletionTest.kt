@@ -52,4 +52,32 @@ class ThumbnailDeletionTest {
         assertFalse(File(context.cacheDir, "thumbnails/$tabId.webp").exists())
         assertFalse(store.versions.value.containsKey(tabId))
     }
+
+    @Test
+    fun save_freesTheFullSizeCaptureButKeepsASmallOne() = runTest {
+        val store = ThumbnailStore(ApplicationProvider.getApplicationContext<Application>())
+        val big = Bitmap.createBitmap(720, 1280, Bitmap.Config.ARGB_8888)
+        val small = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+
+        store.save("big", big)
+        store.save("small", small)
+
+        assertTrue(big.isRecycled)
+        assertFalse(small.isRecycled)
+        assertNotNull(store.load("big"))
+    }
+
+    @Test
+    fun trimMemory_dropsTheMemoryCopyOnly() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val store = ThumbnailStore(context)
+        store.save("trimmed", Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))
+        // With the file gone, only the memory copy can answer.
+        File(context.cacheDir, "thumbnails/trimmed.webp").delete()
+        assertNotNull(store.load("trimmed"))
+
+        store.trimMemory()
+
+        assertNull(store.load("trimmed"))
+    }
 }
