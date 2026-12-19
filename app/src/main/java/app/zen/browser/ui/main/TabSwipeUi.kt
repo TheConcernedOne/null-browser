@@ -49,13 +49,14 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -102,15 +103,16 @@ private fun HapticFeedback.tick() {
 }
 
 /**
- * Horizontal drag over the whole row. Reads in the Main pass, so buttons see the press first; once the drag
- * engages it consumes the moves, which cancels the press under it (a drag never clicks Back, reload or the menu).
+ * Horizontal drag over the whole row. Reads in the Initial pass, so it sees moves before the buttons and the address
+ * field (whose own horizontal scroll would take a long URL's drag); taps stay untouched. Once the drag engages it
+ * consumes the moves, which cancels the press or scroll under it (a drag never clicks Back, reload or the menu).
  */
 internal fun Modifier.tabSwipeGesture(state: TabSwipeState, inputs: State<TabSwipeInputs>, haptic: HapticFeedback): Modifier =
     pointerInput(state) {
         val dp = density
         val slop = viewConfiguration.touchSlop
         awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val cfg = inputs.value
             val edge = TabSwipe.ZONE_EDGE_DP * dp
             if (!cfg.active || state.settling || down.position.x < edge || down.position.x > size.width - edge) {
@@ -122,7 +124,7 @@ internal fun Modifier.tabSwipeGesture(state: TabSwipeState, inputs: State<TabSwi
             var dx = 0f
             var capHit = false
             while (true) {
-                val event = awaitPointerEvent()
+                val event = awaitPointerEvent(PointerEventPass.Initial)
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                 if (origin == null && change.isConsumed) return@awaitEachGesture
                 tracker.addPointerInputChange(change)
@@ -194,8 +196,14 @@ internal fun TabSwipeNudge(state: TabSwipeState, show: Boolean, direction: Float
     LaunchedEffect(state, show) {
         if (!show || motion.reduced) return@LaunchedEffect
         val px = TabSwipe.HINT_NUDGE_DP * density * direction
-        animate(0f, px, animationSpec = tween(240, easing = ZenMotionSpec.Emphasized)) { v, _ -> if (!state.settling) state.offsetPx = v }
-        animate(px, 0f, animationSpec = tween(240, easing = ZenMotionSpec.Standard)) { v, _ -> if (!state.settling) state.offsetPx = v }
+        state.settling = true // keeps a drag from fighting the nudge
+        try {
+            animate(0f, px, animationSpec = tween(240, easing = ZenMotionSpec.Emphasized)) { v, _ -> state.offsetPx = v }
+            animate(px, 0f, animationSpec = tween(240, easing = ZenMotionSpec.Standard)) { v, _ -> state.offsetPx = v }
+        } finally {
+            state.offsetPx = 0f
+            state.settling = false
+        }
     }
 }
 
@@ -251,6 +259,9 @@ internal fun SwipeChipPopup(chip: SwipeChip?, pageAbove: Boolean, onGone: () -> 
     val motion = ZenTheme.motion
     var fading by remember(chip) { mutableStateOf(false) }
     val gone by rememberUpdatedState(onGone)
+    val view = LocalView.current
+    // A freshly attached popup window is not reliably announced by a live region, so say it outright.
+    LaunchedEffect(chip) { view.announceForAccessibility(chip.announcement) }
     LaunchedEffect(chip) {
         delay(TabSwipe.CHIP_HOLD_MS)
         fading = true
@@ -265,10 +276,7 @@ internal fun SwipeChipPopup(chip: SwipeChip?, pageAbove: Boolean, onGone: () -> 
                 .graphicsLayer { this.alpha = chipAlpha }
                 .widthIn(max = 320.dp)
                 .height(28.dp)
-                .semantics(mergeDescendants = true) {
-                    contentDescription = chip.announcement
-                    liveRegion = LiveRegionMode.Polite
-                },
+                .semantics(mergeDescendants = true) { contentDescription = chip.announcement },
             shape = RoundedCornerShape(14.dp),
             color = ZenTheme.chrome.tileStrong,
             contentColor = MaterialTheme.colorScheme.onSurface,

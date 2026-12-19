@@ -396,7 +396,7 @@ fun BrowserToolbar(
                                         host = next.host,
                                         armed = swipe.armed,
                                         modifier = Modifier.graphicsLayer {
-                                            translationX = swipe.offsetPx + swipeSide * (slotWidth + TabSwipe.NEIGHBOUR_GAP_DP * density)
+                                            translationX = swipe.offsetPx - swipeSide * (slotWidth + TabSwipe.NEIGHBOUR_GAP_DP * density)
                                             alpha = TabSwipe.neighbourAlpha(TabSwipe.fadeProgress(swipe.offsetPx / density))
                                         },
                                     )
