@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 240" width="120" height="240" role="img" aria-label="Tabs screenshot placeholder: coming soon">
+  <rect x="1" y="1" width="118" height="238" rx="14" fill="none" stroke="#768390" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <rect x="14" y="14" width="92" height="18" rx="6" fill="none" stroke="#768390" stroke-opacity=".6"/>
+  <g font-family="-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="12" fill="#768390" text-anchor="middle">
+    <text x="60" y="118">Tabs</text>
+    <text x="60" y="136">Coming soon</text>
+  </g>
+</svg>

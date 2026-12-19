@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>README mock, direction A</title><style>
+:root{color-scheme:light dark;--fg:#1f2328;--muted:#59636e;--canvas:#fff;--subtle:#f6f8fa;--border:#d1d9e0;--link:#0969da;--codebg:rgba(129,139,152,.12);--note:#0969da;--bar:#f6f8fa}
+@media (prefers-color-scheme:dark){:root{--fg:#f0f6fc;--muted:#9198a1;--canvas:#0d1117;--subtle:#151b23;--border:#3d444d;--link:#4493f8;--bar:#151b23;--note:#1f6feb}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--fg);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%}
+.mock-note{max-width:896px;margin:16px auto 8px;padding:0 16px;font-size:12px;color:var(--muted)}
+.box{max-width:896px;margin:0 auto 48px;border:1px solid var(--border);border-radius:6px}
+.box>header{padding:8px 16px;border-bottom:1px solid var(--border);background:var(--bar);border-radius:6px 6px 0 0;font-size:14px;font-weight:600}
+.markdown-body{padding:32px;word-wrap:break-word}
+@media (max-width:600px){.markdown-body{padding:16px}.box{border-left:0;border-right:0;border-radius:0}}
+.markdown-body>:first-child{margin-top:0!important}.markdown-body>:last-child{margin-bottom:0!important}
+.markdown-body a{color:var(--link);text-decoration:none}.markdown-body a:hover{text-decoration:underline}
+.markdown-body h1,.markdown-body h2{font-weight:600;line-height:1.25;padding-bottom:.3em;border-bottom:1px solid var(--border);margin:24px 0 16px}
+.markdown-body h1{font-size:2em}.markdown-body h2{font-size:1.5em}
+.markdown-body p,.markdown-body ul,.markdown-body ol,.markdown-body table,.markdown-body pre,.markdown-body blockquote,.markdown-body details,.markdown-body .markdown-alert{margin:0 0 16px}
+.markdown-body ul,.markdown-body ol{padding-left:2em}.markdown-body li+li{margin-top:.25em}
+.markdown-body code{padding:.2em .4em;font-size:85%;background:var(--codebg);border-radius:6px;font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace}
+.markdown-body pre{padding:16px;overflow:auto;font-size:85%;line-height:1.45;background:var(--subtle);border-radius:6px}
+.markdown-body pre code{padding:0;background:transparent;font-size:100%}
+.markdown-body table{display:block;width:max-content;max-width:100%;overflow:auto;border-spacing:0;border-collapse:collapse}
+.markdown-body th,.markdown-body td{padding:6px 13px;border:1px solid var(--border);vertical-align:top}
+.markdown-body th{font-weight:600;text-align:left}.markdown-body tr{background:var(--canvas);border-top:1px solid var(--border)}
+.markdown-body tr:nth-child(2n){background:var(--subtle)}
+.markdown-body img{max-width:100%;background-color:transparent}
+.markdown-body blockquote{padding:0 1em;color:var(--muted);border-left:.25em solid var(--border)}
+.markdown-body blockquote>:last-child{margin-bottom:0}
+.markdown-body .markdown-alert{padding:.5rem 1rem;color:inherit;border-left:.25em solid var(--note)}
+.markdown-body .markdown-alert>:last-child{margin-bottom:0}
+.markdown-body .markdown-alert-title{display:flex;align-items:center;gap:.5rem;font-weight:500;font-size:14px;line-height:1;color:var(--note)}
+.markdown-body .markdown-alert-title svg{fill:currentColor}
+.markdown-body summary{cursor:pointer}
+</style></head>
+<body><div class="mock-note">Mock, direction A. Approximates how GitHub renders the README (rendered by GitHub's markdown API, styled to match). Not the live README.</div>
+<div class="box"><header>README</header><article class="markdown-body"><p dir="auto"><a target="_blank" rel="noopener noreferrer" href="assets/app-icon.svg"><img src="assets/app-icon.svg" alt="zen-android app icon: three concentric rings" width="56" height="56" style="max-width: 100%; height: auto; max-height: 56px;"></a></p>
+<h1 dir="auto">zen-android</h1>
+<p dir="auto">A calm, Zen-style browser for Android, built on Firefox's engine.</p>
+<div class="markdown-alert markdown-alert-note" dir="auto"><p class="markdown-alert-title" dir="auto"><svg data-component="Octicon" class="octicon octicon-info mr-2" viewBox="0 0 16 16" version="1.1" width="16" height="16" aria-hidden="true"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p><p dir="auto"><strong>Unofficial community project.</strong> Not made, endorsed or supported by the Zen Browser team or by Mozilla. It borrows ideas from <a href="https://github.com/zen-browser/desktop">Zen Browser</a> and runs on Mozilla's GeckoView. If you want the real Zen Browser, go to <a href="https://zen-browser.app" rel="nofollow">zen-browser.app</a>.</p>
+</div>
+<p dir="auto"><strong>Alpha.</strong> It is the author's daily driver, but most testing has been on one phone. Expect rough edges, and don't rely on it where a browser bug would hurt.</p>
+<p dir="auto"><a href="../../releases/latest">Download v0.6.1</a> · <a href="https://zen-android.j4515415.workers.dev/" rel="nofollow">Website</a> · <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a></p>
+<h2 dir="auto">What works</h2>
+<ul dir="auto">
+<li><strong>Tabs.</strong> A full-screen tab manager with thumbnails, groups, search, drag to reorder and Undo when you close one.</li>
+<li><strong>Private tabs.</strong> Kept in memory only, nothing written to disk. Can sit behind a passcode.</li>
+<li><strong>Privacy.</strong> No account, no usage data. Searches go to the engine you pick (DuckDuckGo by default). The only other network calls are a daily update check against GitHub Releases (you can turn it off), add-on downloads and translation models.</li>
+<li><strong>Everyday browsing.</strong> Address bar suggestions from open tabs, bookmarks and history, find in page, downloads, reader view, full-screen browsing, add to home screen.</li>
+<li><strong>Add-ons.</strong> Install Firefox add-ons from addons.mozilla.org. <a href="https://github.com/gorhill/uBlock">uBlock Origin</a> is one tap away in the menu.</li>
+<li><strong>Passwords and import.</strong> Save and fill logins, stored encrypted on the device. Bring over bookmarks, history and logins from a Firefox export.</li>
+<li><strong>Media and translation.</strong> Background audio, picture-in-picture, on-device page translation.</li>
+</ul>
+<p dir="auto"><strong>Less tested:</strong> the light theme, the tablet tab strip, TalkBack actions, camera, microphone and notification prompts, and opening real files from the Downloads screen.</p>
+<h2 dir="auto">What is not here</h2>
+<ul dir="auto">
+<li><strong>Sync.</strong> There is no Firefox Sync. It needs a Mozilla-registered client ID this project does not have.</li>
+<li><strong>Zen desktop extras.</strong> Split view, containers, Glance, Mods, Boosts and Live Folders. None are planned soon.</li>
+<li><strong>Workspaces and bookmark folders.</strong> Tab groups stand in for workspaces, and bookmarks are a flat list.</li>
+<li><strong>App stores.</strong> No Play Store or F-Droid builds.</li>
+</ul>
+<h2 dir="auto">Screenshots</h2>
+<p dir="auto">
+<a target="_blank" rel="noopener noreferrer" href="assets/shot-browse.svg"><img src="assets/shot-browse.svg" alt="Screenshot of a web page with the address bar: coming soon" width="100" style="max-width: 100%;"></a>
+<a target="_blank" rel="noopener noreferrer" href="assets/shot-tabs.svg"><img src="assets/shot-tabs.svg" alt="Screenshot of the tab manager: coming soon" width="100" style="max-width: 100%;"></a>
+<a target="_blank" rel="noopener noreferrer" href="assets/shot-settings.svg"><img src="assets/shot-settings.svg" alt="Screenshot of settings: coming soon" width="100" style="max-width: 100%;"></a>
+</p>
+<p dir="auto">Real screenshots are coming soon.</p>
+<h2 dir="auto">Install</h2>
+<ol dir="auto">
+<li>On an Android 8.0 or newer arm64 phone, download <code class="notranslate">zen-browser-v0.6.1.apk</code> (about 101 MB) from <a href="../../releases/latest">Releases</a>. The release notes list its SHA-256.</li>
+<li>Open it and allow installs from that source when Android asks.</li>
+</ol>
+<p dir="auto">The APK is signed with a debug key, not a store key, so Android will warn you, and updates only install over builds signed with the same key. The package name is <code class="notranslate">app.zen.browser</code>.</p>
+<h2 dir="auto">Build from source</h2>
+<p dir="auto">You need JDK 21 and the Android SDK with platform 37.2 (GeckoView 162 requires it). The first build downloads GeckoView from <code class="notranslate">maven.mozilla.org</code>.</p>
+<div class="highlight highlight-source-shell" dir="auto"><pre class="notranslate">./gradlew :app:assembleGeckoviewDebug</pre></div>
+<p dir="auto">On Windows use <code class="notranslate">.\gradlew.bat</code>. If the SDK is not found, copy <code class="notranslate">local.properties.example</code> to <code class="notranslate">local.properties</code> and set <code class="notranslate">sdk.dir</code>.</p>
+<h2 dir="auto">Contributing</h2>
+<p dir="auto">Bug reports and pull requests are welcome. Read <a href="CONTRIBUTING.md">CONTRIBUTING.md</a> first, and see <a href="SECURITY.md">SECURITY.md</a> to report a security problem. Much of the code was written with AI coding assistants; changes are built, unit-tested and checked on a device before a release.</p>
+<h2 dir="auto">License</h2>
+<p dir="auto"><a href="LICENSE">Mozilla Public License 2.0</a>. The app bundles GeckoView and other libraries under their own licenses, listed in <a href="NOTICE.md">NOTICE.md</a>.</p>
+<h2 dir="auto">Credits</h2>
+<p dir="auto"><a href="https://github.com/zen-browser/desktop">Zen Browser</a> for the design this project borrows from, <a href="https://mozilla.github.io/geckoview/" rel="nofollow">Mozilla GeckoView</a> for the engine, and <a href="https://github.com/gorhill/uBlock">uBlock Origin</a> for the content blocker. "Zen Browser", "Firefox" and "Mozilla" belong to their owners and are named only to say what this project is inspired by and built on.</p></article></div></body></html>
