@@ -25,7 +25,7 @@ _Written 2026-12-14 by the session that finished MVP 1.5 downloads (master `fd04
 3. **Compose dialog over a SurfaceView.** The Compose `AlertDialog` is a separate window. Check whether the dialog alone, with notifications already granted so the system prompt never shows, blackens the page.
 
 ## How to reproduce and narrow down (phone)
-- Device `JRWKZ9IZ956DO7PJ`. If only the wireless entry `adb-JRWKZ9IZ956DO7PJ-…_adb-tls-connect._tcp` is listed, use that serial.
+- Device `<device-serial>`. If only the wireless entry `adb-<device-serial>-<id>._adb-tls-connect._tcp` is listed, use that serial.
 - In Git Bash, set `MSYS_NO_PATHCONV=1`.
 - Every install wipes the app's data (BUG-013); the user must accept the install prompt on the phone.
 - **Getting the system prompt back:** after an install, notifications are not granted, so the system prompt shows again. `adb shell pm revoke app.zen.browser android.permission.POST_NOTIFICATIONS` also works, but it changes an app permission on the phone, so ask the user first.

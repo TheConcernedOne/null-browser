@@ -54,6 +54,7 @@ Checks: the plan names its stop point; actual is filled in at handoff; if actual
 Each finding: severity, `file:line`, concrete fix. Verify each against the code before acting; ignore pattern-matches with no evidence.
 
 ## 7. PR rules
+- **Commit identity:** before any commit in a session or worktree, set `git config user.email` to the noreply address of the GitHub account you push as (`<id>+<login>@users.noreply.github.com`, id from `gh api user --jq .id` while that account is active) and `user.name` to the login. Never the owner's personal address. `.git/config` and the active `gh` account are shared by every worktree and session, so check `git config user.email` right before committing and run `gh auth switch --user <it>` right before pushing.
 - Branch from `master`, name `<area>-<slug>` (for example `wave0-workflow`). One topic per PR, small.
 - PR goes to `TheConcernedOne/zen-android-unofficial`, base `master`, using `.github/pull_request_template.md`. Never merge your own PR; the owner merges.
 - Conventional commits (`feat:`, `fix:`, `docs:`, `chore:`). No attribution lines. MPL header only on new source files.
