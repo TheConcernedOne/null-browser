@@ -87,6 +87,7 @@ import org.mozilla.geckoview.GeckoSession.PermissionDelegate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -180,6 +181,25 @@ private enum class Section(val title: String, val summary: String, val icon: Ima
     ACCESSIBILITY("Accessibility", "Text size, zoom, motion", Icons.Outlined.Accessibility),
     MISC("Miscellaneous", "Light colours", Icons.Outlined.MoreHoriz),
     ABOUT("About", "Version, engine and license", Icons.Outlined.Info),
+    // Pages below About: not listed on the Settings home (see [hiddenFromHome]); Back goes to [parent].
+    LICENSES("Open-source licenses", "Libraries Zen is built with", Icons.Outlined.Info),
+    PRIVACY_NOTICE("Privacy notice", "What Zen stores and what it sends", Icons.Outlined.Info),
+    LICENSE_APACHE("Apache License 2.0", "", Icons.Outlined.Info),
+    LICENSE_MPL("Mozilla Public License 2.0", "", Icons.Outlined.Info),
+}
+
+private val hiddenFromHome = setOf(
+    Section.PASSWORDS, Section.PERMISSIONS, Section.TRANSLATIONS,
+    Section.LICENSES, Section.PRIVACY_NOTICE, Section.LICENSE_APACHE, Section.LICENSE_MPL,
+)
+
+/** Where Back goes from [this]; null leaves for the Settings home. */
+private fun Section?.parent(): Section? = when (this) {
+    Section.PASSWORDS, Section.PERMISSIONS -> Section.PRIVACY
+    Section.TRANSLATIONS -> Section.GENERAL
+    Section.LICENSES, Section.PRIVACY_NOTICE -> Section.ABOUT
+    Section.LICENSE_APACHE, Section.LICENSE_MPL -> Section.LICENSES
+    else -> null
 }
 
 @Composable
@@ -200,11 +220,7 @@ fun SettingsScreen(
     val release by viewModel.releaseUpdates.available.collectAsStateWithLifecycle()
     val context = LocalContext.current
     BackHandler(enabled = deleting || (section != null && deepLinked == null)) {
-        if (!deleting) section = when (section) {
-            Section.PASSWORDS, Section.PERMISSIONS -> Section.PRIVACY
-            Section.TRANSLATIONS -> Section.GENERAL
-            else -> null
-        }
+        if (!deleting) section = section.parent()
     }
     LaunchedEffect(clearResult) {
         clearResult?.let { result ->
@@ -231,11 +247,7 @@ fun SettingsScreen(
                     IconButton(
                         onClick = {
                             if (deepLinked != null || section == null) onClose()
-                            else section = when (section) {
-                                Section.PASSWORDS, Section.PERMISSIONS -> Section.PRIVACY
-                                Section.TRANSLATIONS -> Section.GENERAL
-                                else -> null
-                            }
+                            else section = section.parent()
                         },
                         enabled = !deleting,
                     ) {
@@ -274,12 +286,13 @@ fun SettingsScreen(
                             }
                         }
                     }
-                    Section.entries.filter { it !in setOf(Section.PASSWORDS, Section.PERMISSIONS, Section.TRANSLATIONS) }.forEach { s ->
+                    Section.entries.filter { it !in hiddenFromHome }.forEach { s ->
                         item(key = s.name) { NavRow(s.icon, s.title, s.summary) { section = s } }
                     }
                 }
                 Section.PASSWORDS -> PasswordSettings(viewModel, content)
-                else -> Column(content.verticalScroll(rememberScrollState()).padding(bottom = ZenSpacing.xl)) {
+                // key(): each page gets its own scroll state, so a text page opens at its top.
+                else -> key(current) { Column(content.verticalScroll(rememberScrollState()).padding(bottom = ZenSpacing.xl)) {
                     when (current) {
                         Section.GENERAL -> GeneralSettings(viewModel, onLanguages = { section = Section.TRANSLATIONS })
                         Section.TRANSLATIONS -> TranslationSettings(viewModel)
@@ -294,9 +307,19 @@ fun SettingsScreen(
                         Section.DATA -> DataSettings(viewModel)
                         Section.ACCESSIBILITY -> AccessibilitySettings(viewModel)
                         Section.MISC -> MiscSettings(viewModel)
-                        Section.ABOUT -> AboutSettings(viewModel)
+                        Section.ABOUT -> AboutSettings(viewModel,
+                            onPrivacyNotice = { section = Section.PRIVACY_NOTICE },
+                            onLicenses = { section = Section.LICENSES })
+                        Section.PRIVACY_NOTICE -> PrivacyNoticePage(onLink = { openSettingsTab(context, it) })
+                        Section.LICENSES -> LicensesPage(onLink = { openSettingsTab(context, it) },
+                            onApache = { section = Section.LICENSE_APACHE }, onMpl = { section = Section.LICENSE_MPL })
+                        Section.LICENSE_APACHE -> LicenseTextPage(LegalAssets.APACHE,
+                            "Applies to most libraries Zen is built with, and to the reader's Readability code.")
+                        Section.LICENSE_MPL -> LicenseTextPage(LegalAssets.MPL,
+                            "Applies to Zen itself, to GeckoView and to Mozilla's reader code.")
                     }
                 }
+                } // key
             }
         }
     }
@@ -847,7 +870,7 @@ private fun AccessibilitySettings(viewModel: SettingsViewModel) {
 }
 
 @Composable
-private fun AboutSettings(viewModel: SettingsViewModel) {
+private fun AboutSettings(viewModel: SettingsViewModel, onPrivacyNotice: () -> Unit, onLicenses: () -> Unit) {
     val remote by viewModel.remoteDebugging.collectAsStateWithLifecycle()
     val context = LocalContext.current
     InfoRow("Zen Android (unofficial)", "Version ${app.zen.browser.BuildConfig.VERSION_NAME}")
@@ -869,6 +892,8 @@ private fun AboutSettings(viewModel: SettingsViewModel) {
         }
     }
     NavRow(null, "Website", "zen-android.j4515415.workers.dev") { openSettingsTab(context, WEBSITE_URL) }
+    NavRow(null, Section.PRIVACY_NOTICE.title, Section.PRIVACY_NOTICE.summary, onPrivacyNotice)
+    NavRow(null, Section.LICENSES.title, Section.LICENSES.summary, onLicenses)
     Note("Zen has no account and sends no usage data. Searches go to the search engine you choose.")
     Note("An unofficial community project. It is not made, endorsed or supported by the Zen Browser team or Mozilla. Open source under the Mozilla Public License 2.0.")
     Divider()
