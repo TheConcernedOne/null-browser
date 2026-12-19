@@ -54,6 +54,11 @@ class PrivatePasscodeTest {
         assertTrue(passcodeMatches("word", second))
     }
 
+    @Test fun unreadablePlaceholderKeepsTheLockOnAndNeverMatches() {
+        assertTrue(PASSCODE_UNREADABLE.isNotEmpty())
+        listOf("", "unreadable", "1234", "0000").forEach { assertFalse(it, passcodeMatches(it, PASSCODE_UNREADABLE)) }
+    }
+
     @Test fun validatesTrimmedLength() {
         listOf("", "  ", "123", " abc ").forEach { assertFalse(isValidPasscode(it)) }
         listOf("1234", " word ", "a!2?", "longer passcode").forEach { assertTrue(isValidPasscode(it)) }

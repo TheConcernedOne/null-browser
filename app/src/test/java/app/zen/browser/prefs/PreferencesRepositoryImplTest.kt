@@ -9,10 +9,13 @@ import android.os.Looper
 import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.Observer
 import java.io.FileNotFoundException
 import java.io.IOException
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -52,6 +55,26 @@ class PreferencesRepositoryImplTest {
         }
     }
 
+    @Test fun getOrNullIsNullOnReadIoFailure() = runTest {
+        val repository = PreferencesRepositoryImpl(FailingDataStore(IOException("read failed")))
+        assertEquals(null, repository.getOrNull("homepage", "about:blank"))
+        assertEquals(PASSCODE_UNREADABLE, repository.readPasscodeFailClosed())
+    }
+
+    @Test fun getOrNullPropagatesNonIoFailure() {
+        val failure = IllegalStateException("read failed")
+        val repository = PreferencesRepositoryImpl(FailingDataStore(failure))
+
+        val thrown = assertThrows(IllegalStateException::class.java) { runTest { repository.getOrNull("k", "") } }
+        assertSame(failure, thrown)
+    }
+
+    @Test fun getOrNullReturnsStoredValueOrDefaultWhenReadable() = runTest {
+        val repository = PreferencesRepositoryImpl(ReadableDataStore(mapOf("homepage" to "https://example.com")))
+        assertEquals("https://example.com", repository.getOrNull("homepage", "about:blank"))
+        assertEquals("", repository.readPasscodeFailClosed())
+    }
+
     @Test fun getPropagatesNonIoFailure() {
         val failure = IllegalStateException("read failed")
         val repository = PreferencesRepositoryImpl(FailingDataStore(failure))
@@ -78,6 +101,13 @@ class PreferencesRepositoryImplTest {
             runTest { repository.update("homepage", "https://example.com") }
         }
         assertSame(failure, thrown)
+    }
+
+    private class ReadableDataStore(values: Map<String, String>) : DataStore<Preferences> {
+        private val prefs = mutablePreferencesOf().apply { values.forEach { (k, v) -> this[stringPreferencesKey(k)] = v } }
+        override val data = flowOf<Preferences>(prefs)
+
+        override suspend fun updateData(transform: suspend (Preferences) -> Preferences) = transform(prefs)
     }
 
     private class FailingDataStore(private val failure: Exception) : DataStore<Preferences> {
