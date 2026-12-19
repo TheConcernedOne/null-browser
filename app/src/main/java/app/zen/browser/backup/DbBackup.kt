@@ -5,6 +5,8 @@
 package app.zen.browser.backup
 
 import android.content.Context
+import android.database.DatabaseErrorHandler
+import android.database.sqlite.SQLiteDatabase
 import android.util.Log
 import java.io.File
 
@@ -81,6 +83,28 @@ object DbBackup {
         }
         pending.delete()
         return true
+    }
+
+    /**
+     * Flushes the WAL into the main database file so that copying `zen_browser.db` alone is complete.
+     * Best effort and never throws: a busy or missing database just backs up the last checkpointed state.
+     * The no-op error handler matters: the default one deletes a database it finds corrupt.
+     */
+    fun checkpoint(databaseFile: File) {
+        if (!databaseFile.isFile) return
+        runCatching {
+            val flags = SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING or
+                SQLiteDatabase.NO_LOCALIZED_COLLATORS
+            SQLiteDatabase.openDatabase(databaseFile.path, null, flags, DatabaseErrorHandler { }).use { db ->
+                db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+            }
+        }.onFailure { Log.w(TAG, "WAL checkpoint before backup failed", it) }
+    }
+
+    /** Auto Backup restore does not clear an existing install's data: stale sidecars would replay onto the restored DB. */
+    fun deleteStaleSidecars(restoredDatabase: File) {
+        if (restoredDatabase.name != DB_NAME) return
+        databaseFiles().drop(1).forEach { File(restoredDatabase.parentFile, it).delete() }
     }
 
     fun exportDir(context: Context): File? = context.getExternalFilesDir("backup")
