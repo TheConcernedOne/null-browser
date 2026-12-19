@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 218" width="330" height="218" role="img" aria-label="Import from Firefox: Bookmarks, history, logins. Media: Background audio and PiP. Translation: On-device, per page. No account: No usage data">
+  <g transform="translate(0 0)">
+    <g transform="translate(0 14) scale(.75)" fill="none" stroke="#5A5156" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4v16M9 14l7 7 7-7M5 26h22"/></g>
+    <text x="40" y="22" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="15" font-weight="600" fill="#231E22">Import from Firefox</text>
+    <text x="40" y="39" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="13" fill="#5A5156">Bookmarks, history, logins</text>
+  </g>
+  <g transform="translate(0 56)">
+    <g transform="translate(0 14) scale(.75)" fill="none" stroke="#5A5156" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="26" height="20" rx="4"/><path d="M13 12l6 4-6 4z"/></g>
+    <text x="40" y="22" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="15" font-weight="600" fill="#231E22">Media</text>
+    <text x="40" y="39" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="13" fill="#5A5156">Background audio and PiP</text>
+  </g>
+  <g transform="translate(0 112)">
+    <g transform="translate(0 14) scale(.75)" fill="none" stroke="#5A5156" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="16" r="12"/><path d="M4 16h24M16 4c4 3.5 4 20.5 0 24M16 4c-4 3.5-4 20.5 0 24"/></g>
+    <text x="40" y="22" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="15" font-weight="600" fill="#231E22">Translation</text>
+    <text x="40" y="39" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="13" fill="#5A5156">On-device, per page</text>
+  </g>
+  <g transform="translate(0 168)">
+    <g transform="translate(0 14) scale(.75)" fill="none" stroke="#5A5156" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3l11 4v8c0 7-5 11-11 14C10 26 5 22 5 15V7z"/><path d="M11 16l4 4 7-8"/></g>
+    <text x="40" y="22" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="15" font-weight="600" fill="#231E22">No account</text>
+    <text x="40" y="39" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="13" fill="#5A5156">No usage data</text>
+  </g>
+</svg>
