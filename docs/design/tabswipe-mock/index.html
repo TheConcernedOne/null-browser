@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tab swipe mock: overview</title>
+<link rel="stylesheet" href="page.css"></head>
+<body><div class="wrap">
+<nav class="top"><a href="index.html" class="cur">Overview</a><a href="a.html">Direction A</a><a href="b.html">Direction B</a></nav>
+<span class="badge">Mock only, nothing is built</span>
+<h1>Swipe the address bar to switch tabs</h1>
+<p class="sub">QoL idea 2 from <code>docs/qol-research-2026-12-19.md</code>. Two directions, both interactive. Open them in a desktop browser and drag the address bar with the mouse (or touch).</p>
+
+<div class="dcards">
+  <a href="a.html"><h3>A. Slide the pill</h3>
+  <p>Only the address pill moves. The next tab's pill slides in beside it, the page waits, then crossfades. A small "4 of 7" chip says where you landed.</p>
+  <p class="tip">Toolbar-local. No page snapshots. Recommended.</p></a>
+  <a href="b.html"><h3>B. Page carries</h3>
+  <p>The page card travels with the swipe at twice the finger distance, with the next tab's thumbnail sliding in. The pill stays still and its host swaps.</p>
+  <p class="tip">Richer, but it moves the GeckoView surface and needs thumbnails.</p></a>
+</div>
+
+<h2>Side by side</h2>
+<table>
+<tr><th></th><th>A. Slide the pill</th><th>B. Page carries</th></tr>
+<tr><td>What moves</td><td>Address pill (1.5x the finger)</td><td>Page card (2x) and neighbour thumbnail; pill text swaps</td></tr>
+<tr><td>Commit</td><td>48 dp of finger (pill moves 1.5x) or fling</td><td>64 dp of finger (page moves 2x) or fling</td></tr>
+<tr><td>Position cue</td><td>"4 of 7 &middot; Reading" chip, 1.5 s</td><td>None; the page motion is the cue</td></tr>
+<tr><td>End of list</td><td>Pill resists 28 dp, eases back 120 ms</td><td>Page resists 28 dp, eases back 120 ms</td></tr>
+<tr><td>Needs thumbnails</td><td>Optional (crossfade only)</td><td>Required, both tabs</td></tr>
+<tr><td>GeckoView surface</td><td>Untouched</td><td>Replaced by a bitmap during drag</td></tr>
+<tr><td>Files</td><td>ZenChrome.kt, MainActivity.kt call site, new TabSwipe.kt</td><td>Same, plus ZenGeckoView.kt, ThumbnailStore.kt (memory-wave locks)</td></tr>
+<tr><td>Fits DESIGN.md</td><td>Chrome reacts, page stays the hero</td><td>Page card is the only solid thing, and it flies around; GeckoView corner mask must follow</td></tr>
+</table>
+
+<h2>Files</h2>
+<table>
+<tr><td><code>a.html</code>, <code>b.html</code></td><td>Interactive phone, frame sheets (light, dark, contexts), settings row, first-use hint, spec, build risk</td></tr>
+<tr><td><code>SPEC.md</code></td><td>Motion and gesture spec for both, sources, audit notes</td></tr>
+<tr><td><code>shots/</code></td><td>PNGs: <code>A-strip.png</code> / <code>B-strip.png</code> (frame strips from the live mock), sheets (<code>-dark</code>, <code>-light</code>, <code>-ctx1</code>, <code>-ctx2</code>, <code>-set</code>), live frames</td></tr>
+<tr><td><code>capture.cjs</code></td><td>Re-renders the PNGs (Playwright, headless Chromium)</td></tr>
+</table>
+<p class="tip">Page contents in the phones are made-up skeleton sites. Dimensions are dp (1 CSS px = 1 dp inside the phone). Nothing here has been run on a device.</p>
+</div></body></html>

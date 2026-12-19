@@ -1,0 +1,147 @@
+/* Tab-swipe mock: tokens come from DESIGN.md. 1 CSS px = 1 dp inside .phone. */
+:root { --font: Roboto, "Segoe UI", system-ui, sans-serif; }
+
+.theme-dark {
+  --g1:#221E25; --g2:#1B191D; --g3:#251F24; --card:#211E24; --tile:#2B282D; --tile2:#38353A;
+  --ink:#EDE7EC; --muted:#B8AFB6; --accent:#F4B48A; --accent-ink:#4A2612;
+  --layer:rgba(255,255,255,.08); --layer2:rgba(255,255,255,.15); --hair:rgba(255,255,255,.08);
+  --sheet:#2B282D;
+}
+.theme-light {
+  --g1:#F2ECE8; --g2:#EDE6E2; --g3:#E6DDD9; --card:#FCFAF8; --tile:#E3DCD8; --tile2:#D8D0CC;
+  --ink:#231E22; --muted:#5A5156; --accent:#9A4F28; --accent-ink:#FFFFFF;
+  --layer:rgba(35,30,34,.06); --layer2:rgba(35,30,34,.12); --hair:rgba(35,30,34,.09);
+  --sheet:#EFE8E4;
+}
+.theme-private {
+  --g1:#34204A; --g2:#261636; --g3:#2E1B40; --card:#21132F; --tile:#3A2B49; --tile2:#4A3A5A;
+  --ink:#F5EDFF; --muted:#C9B6DC; --accent:#DDB8FF; --accent-ink:#2A1240;
+  --layer:rgba(221,184,255,.10); --layer2:rgba(221,184,255,.19); --hair:rgba(221,184,255,.14);
+  --sheet:#3A2B49;
+}
+
+.pw { position: relative; flex: none; }
+.phone {
+  position: absolute; left: 0; top: 0; width: 360px; height: 720px; transform-origin: 0 0;
+  border-radius: 28px; overflow: hidden; font-family: var(--font); color: var(--ink);
+  background: linear-gradient(180deg, var(--g1), var(--g2) 55%, var(--g3));
+  box-shadow: 0 0 0 1px rgba(128,120,128,.45);
+  display: flex; flex-direction: column; user-select: none; -webkit-user-select: none;
+}
+.status { height: 28px; flex: none; display: flex; justify-content: space-between; align-items: center; padding: 0 20px; font-size: 12px; font-weight: 500; color: var(--ink); }
+.status i { display:inline-block; width: 14px; height: 8px; border-radius: 2px; background: var(--ink); opacity:.7; margin-left:4px; }
+.navbar { height: 24px; flex: none; display: flex; justify-content: center; align-items: center; }
+.navbar b { width: 108px; height: 4px; border-radius: 2px; background: var(--ink); opacity: .35; }
+
+.zone { position: relative; flex: 1; min-height: 0; padding: 0 6px; overflow: hidden; }
+.zone.t-bottom { padding-bottom: 4px; padding-top: 6px; }
+.zone.t-top { padding-top: 4px; padding-bottom: 6px; }
+.cards { position: relative; width: 100%; height: 100%; }
+.card {
+  position: absolute; inset: 0; border-radius: 16px; overflow: hidden; background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--hair); will-change: transform, opacity;
+}
+.card .pg { position:absolute; inset: 0; }
+
+/* fake page content (skeleton, not a real site) */
+.pg { background: var(--pbg); color: var(--pink); font-size: 13px; }
+.pg .hd { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: var(--pc); color: #fff; font-weight: 600; font-size: 14px; }
+.pg .hd i { width: 16px; height: 16px; border-radius: 4px; background: rgba(255,255,255,.85); }
+.pg h2 { margin: 18px 14px 8px; font-size: 21px; line-height: 26px; font-weight: 700; }
+.pg .meta { margin: 0 14px 12px; font-size: 12px; opacity: .6; }
+.pg .img { margin: 0 14px 14px; height: 132px; border-radius: 10px; background: linear-gradient(135deg, var(--pc), color-mix(in srgb, var(--pc) 45%, var(--pbg))); opacity: .9; }
+.pg .ln { margin: 0 14px 9px; height: 8px; border-radius: 4px; background: currentColor; opacity: .13; }
+.pg .ln.s { width: 62%; }
+.pg.pd { --pbg:#17171B; --pink:#E8E6EA; }
+.pg:not(.pd) { --pbg:#FFFFFF; --pink:#1F1D20; }
+
+/* toolbar */
+.tb { flex: none; height: 56px; padding: 0 2px; display: flex; align-items: center; position: relative; z-index: 2; }
+.tbbtn { width: 48px; height: 48px; flex: none; display: grid; place-items: center; color: var(--ink); }
+.tbbtn svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tbbtn.dim { opacity: .38; }
+.pillzone { position: relative; width: 212px; height: 56px; flex: none; touch-action: pan-y; cursor: grab; }
+.pillzone.clip { -webkit-mask-image: linear-gradient(90deg, transparent, #000 10px, #000 calc(100% - 10px), transparent); mask-image: linear-gradient(90deg, transparent, #000 10px, #000 calc(100% - 10px), transparent); }
+.pillzone.dragging { cursor: grabbing; }
+.pill {
+  position: absolute; left: 4px; right: 4px; top: 6px; height: 44px; border-radius: 14px;
+  background: var(--layer); display: flex; align-items: center; will-change: transform, opacity; transition: background-color 120ms cubic-bezier(.2,0,0,1);
+}
+.pill.armed { background: var(--layer2); }
+.pill .ico { width: 44px; height: 44px; flex: none; display: grid; place-items: center; }
+.pill .ico:last-child { margin-inline-start: auto; }
+.pill .ico svg { width: 18px; height: 18px; stroke: var(--ink); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pill .host { flex: 1; min-width: 0; font-size: 16px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill .fav { width: 18px; height: 18px; border-radius: 5px; margin-left: 12px; flex: none; display:grid; place-items:center; font-size: 11px; font-weight: 700; color: #fff; }
+.pill .gdot { width: 8px; height: 8px; border-radius: 50%; margin-left: 8px; flex: none; }
+.pill .lbl { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; align-items: center; }
+.pill .lbl .host { flex: none; max-width: 100%; }
+.pill .mid { position: absolute; left: 44px; right: 44px; top: 0; bottom: 0; overflow: hidden; }
+.pill .caret { display:none; }
+.pill .priv { width: 18px; height: 18px; margin-left: 12px; stroke: var(--accent); fill: none; stroke-width: 1.8; flex:none; }
+
+.ring { width: 40px; height: 40px; position: relative; }
+.ring svg { position:absolute; inset:0; width:40px; height:40px; fill:none; }
+.ring b { position:absolute; inset:0; display:grid; place-items:center; font-size: 13px; font-weight: 600; }
+.tb .prog { position:absolute; left:0; right:0; height:2px; background: var(--accent); width:0; }
+
+/* focused address field: buttons leave, pill takes the row (as in ZenChrome) */
+.focused .tbbtn { display: none; }
+.focused .pillzone { width: 356px; }
+.focused .pillzone .pill { background: var(--layer2); }
+.focused .pill .host { display:none; }
+.focused .pill .caret { display:flex; align-items:center; position:absolute; left:0; top:0; bottom:0; font-size:16px; }
+.focused .pill .ico:last-child { visibility:hidden; }
+
+/* transient bits */
+.chip { position:absolute; left:50%; transform:translateX(-50%); height:28px; padding:0 12px; border-radius:14px; background: var(--tile2); color: var(--ink); font-size: 14px; font-weight: 600; display:flex; align-items:center; opacity:0; pointer-events:none; z-index:4; transition: opacity 120ms cubic-bezier(.2,0,0,1); }
+.chip.on { opacity: 1; }
+.t-bottom .chip { bottom: 12px; } .t-top .chip { top: 12px; }
+.hint { position:absolute; left: 8px; right: 8px; border-radius: 16px; background: var(--tile2); color: var(--ink); padding: 12px 14px; z-index:5; display:none; }
+.hint.on { display:block; }
+.t-bottom .hint { bottom: 10px; } .t-top .hint { top: 10px; }
+.hint p { margin: 0 0 6px; font-size: 14px; line-height: 20px; }
+.hint .row { display:flex; justify-content:flex-end; gap: 4px; }
+.hint button { font: 600 14px var(--font); background: none; border: 0; color: var(--accent); height: 40px; padding: 0 12px; border-radius: 12px; }
+.hint .tail { position:absolute; width: 12px; height: 12px; background: var(--tile2); transform: rotate(45deg); left: 50%; margin-left: -6px; }
+.t-bottom .hint .tail { bottom: -4px; } .t-top .hint .tail { top: -4px; }
+.edgehint { position:absolute; top:0; bottom:0; width: 3px; background: var(--accent); opacity: 0; z-index:3; border-radius: 2px; }
+
+/* settings screen */
+.set { padding: 0 6px; display:flex; flex-direction:column; flex:1; min-height:0; }
+.set .bar { height: 64px; display:flex; align-items:center; padding: 0 8px; font-size: 22px; line-height: 28px; font-weight: 600; gap: 4px; }
+.set .bar svg { width:24px; height:24px; stroke: var(--ink); fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; margin: 12px; }
+.set .sc { flex:1; border-radius: 16px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hair); overflow:hidden; padding: 8px 0; }
+.set .sec { padding: 12px 16px 6px; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--muted); }
+.set .row { min-height: 64px; display:flex; align-items:center; padding: 8px 16px; gap: 16px; }
+.set .row .tx { flex:1; min-width:0; }
+.set .row .t { font-size: 16px; line-height: 24px; }
+.set .row .s { font-size: 14px; line-height: 20px; color: var(--muted); }
+.sw { width: 52px; height: 32px; border-radius: 16px; background: var(--tile2); position:relative; flex:none; box-shadow: inset 0 0 0 2px var(--muted); }
+.sw::after { content:""; position:absolute; left: 8px; top: 8px; width: 16px; height: 16px; border-radius:50%; background: var(--muted); }
+.sw.on { background: var(--accent); box-shadow:none; }
+.sw.on::after { left: 24px; top: 4px; width: 24px; height: 24px; background: var(--accent-ink); }
+.row.new { box-shadow: inset 3px 0 0 transparent; }
+.radio { display:flex; gap: 8px; padding: 4px 16px 10px; }
+.radio span { height: 40px; padding: 0 16px; border-radius: 12px; display:grid; place-items:center; font-size:14px; font-weight:600; background: var(--tile); }
+.radio span.on { background: var(--accent); color: var(--accent-ink); }
+
+/* TalkBack actions mock */
+.tbk { position:absolute; left: 10px; right: 10px; border-radius: 16px; background: var(--sheet); z-index: 6; padding: 8px 0; box-shadow: 0 0 0 1px var(--hair); }
+.tbk div { height: 48px; display:flex; align-items:center; padding: 0 16px; font-size: 16px; }
+.tbk div + div { box-shadow: inset 0 1px 0 var(--hair); }
+.tbk .cap { height: 32px; font-size: 14px; color: var(--muted); }
+.t-bottom .tbk { bottom: 66px; } .t-top .tbk { top: 66px; }
+.hiddenbar .tb { display:none; }
+
+/* audit fixes: drag state, RTL arrow, hint card */
+.pillzone.moving .pill .ico:last-child { opacity: 0; }
+.pillzone.moving .pill.pn .ico:first-child { display: none; }
+.pillzone.moving .pill.pn .mid { left: 14px; }
+.pill.pn.armed { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
+[dir=rtl] .tbbtn.bk svg { transform: scaleX(-1); }
+.hint { background: var(--sheet); box-shadow: 0 0 0 1px var(--hair); }
+.hint .tail { background: var(--sheet); }
+.hint button { height: 48px; padding: 0 14px; color: var(--accent); }
+.hint button:first-child { color: var(--muted); }
+.chip { max-width: 330px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
