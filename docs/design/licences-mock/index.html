@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Licenses mock: overview</title>
+<link rel="stylesheet" href="page.css"></head>
+<body><div class="wrap">
+<nav class="top"><a href="index.html" class="cur">Overview</a><a href="a.html">Direction A</a><a href="b.html">Direction B</a></nav>
+<span class="badge">Mock only, nothing is built</span>
+<h1>Open-source licenses and Privacy rows</h1>
+<p class="sub">Item B8 of <code>docs/hygiene-audit-2026-12-20.md</code>. Settings &gt; About gets two rows after Website: <b>Privacy notice</b> (opens PRIVACY.md in a browser tab, doc comes later) and <b>Open-source licenses</b> (a new screen). Two directions for that screen, both interactive.</p>
+<div class="dcards">
+  <a href="a.html"><h3>A. One page from NOTICE.md</h3>
+  <p>One scrolling page that renders the bundled NOTICE.md. Libraries in a two-column list; the two full license texts are rows that open a text page.</p>
+  <p class="tip">Smallest build, one source of truth. Recommended.</p></a>
+  <a href="b.html"><h3>B. List, tap to expand</h3>
+  <p>Alphabetical list. A row opens to show copyright, project page and a link to the license text, which is a page of its own.</p>
+  <p class="tip">Easier to scan per library, but a second data file to keep in step.</p></a>
+</div>
+<h2>Side by side</h2>
+<table>
+<tr><th></th><th>A. One page</th><th>B. List, expand</th></tr>
+<tr><td>About rows</td><td colspan="2">Same: Privacy, Open-source licenses, as NavRows after Website</td></tr>
+<tr><td>Data</td><td>NOTICE.md copied to an asset</td><td>licenses.json plus two license texts, and NOTICE.md edited as well</td></tr>
+<tr><td>Long text</td><td>Row opens a shared text page</td><td>Own page per license, shared</td></tr>
+<tr><td>Taps to read Apache text</td><td>2 after About (Licenses, license row)</td><td>3 after About (Licenses, library, license link)</td></tr>
+<tr><td>Code</td><td>~80 lines markdown subset renderer</td><td>~120 lines, Gson parse, list state, text page</td></tr>
+<tr><td>Drift risk</td><td>Low: unit test keeps asset equal to NOTICE.md</td><td>Medium: JSON and NOTICE.md can disagree</td></tr>
+</table>
+<h2>Files</h2>
+<table>
+<tr><td><code>a.html</code>, <code>b.html</code></td><td>Live phone plus frame sheets (flow, TalkBack and edge states), dark and light</td></tr>
+<tr><td><code>SPEC.md</code></td><td>Copy, behaviour, data source, sync, build risk, research, audit notes</td></tr>
+<tr><td><code>shots/</code></td><td><code>{A,B}-{flow,ctx}-{dark,light}.png</code>, <code>{A,B}-live-*.png</code></td></tr>
+<tr><td><code>capture.cjs</code></td><td>Re-renders the PNGs (Playwright, headless Chromium)</td></tr>
+</table>
+<p class="tip">Version, engine number and copyright holders in the mock are placeholders. 1 CSS px = 1 dp, phone 390 dp wide. Chrome is drawn from <code>SettingsActivity.kt</code>, not from a device screenshot.</p>
+</div></body></html>
