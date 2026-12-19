@@ -1,0 +1,90 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package app.zen.browser.prefs
+
+import android.app.Application
+import android.os.Looper
+import android.util.Log
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.lifecycle.Observer
+import java.io.FileNotFoundException
+import java.io.IOException
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
+import org.robolectric.shadows.ShadowLog
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
+@LooperMode(LooperMode.Mode.PAUSED)
+class PreferencesRepositoryImplTest {
+    @Test fun getUsesDefaultWhenPreferencesFileDisappears() = runTest {
+        val repository = PreferencesRepositoryImpl(FailingDataStore(FileNotFoundException("missing file")))
+
+        assertEquals("about:blank", repository.get("homepage", "about:blank"))
+        assertEquals(Log.WARN, ShadowLog.getLogsForTag("ZenPrefs").single().type)
+    }
+
+    @Test fun observeEmitsDefaultOnReadIoFailure() {
+        val repository = PreferencesRepositoryImpl(FailingDataStore(IOException("read failed")))
+        val liveData = repository.observe("homepage", "about:blank")
+        val observed = mutableListOf<String?>()
+        val observer = Observer<String> { observed.add(it) }
+
+        liveData.observeForever(observer)
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf("about:blank"), observed)
+            assertEquals(Log.WARN, ShadowLog.getLogsForTag("ZenPrefs").single().type)
+        } finally {
+            liveData.removeObserver(observer)
+        }
+    }
+
+    @Test fun getPropagatesNonIoFailure() {
+        val failure = IllegalStateException("read failed")
+        val repository = PreferencesRepositoryImpl(FailingDataStore(failure))
+
+        val thrown = assertThrows(IllegalStateException::class.java) {
+            runTest { repository.get("homepage", "about:blank") }
+        }
+        assertSame(failure, thrown)
+    }
+
+    @Test fun updateLogsAndReturnsOnWriteIoFailure() = runTest {
+        val repository = PreferencesRepositoryImpl(FailingDataStore(IOException("write failed")))
+
+        repository.update("homepage", "https://example.com")
+
+        assertEquals(Log.WARN, ShadowLog.getLogsForTag("ZenPrefs").single().type)
+    }
+
+    @Test fun updatePropagatesNonIoFailure() {
+        val failure = IllegalStateException("write failed")
+        val repository = PreferencesRepositoryImpl(FailingDataStore(failure))
+
+        val thrown = assertThrows(IllegalStateException::class.java) {
+            runTest { repository.update("homepage", "https://example.com") }
+        }
+        assertSame(failure, thrown)
+    }
+
+    private class FailingDataStore(private val failure: Exception) : DataStore<Preferences> {
+        override val data = flow<Preferences> { throw failure }
+
+        override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+            throw failure
+        }
+    }
+}

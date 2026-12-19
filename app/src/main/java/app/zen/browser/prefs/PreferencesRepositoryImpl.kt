@@ -5,9 +5,12 @@
 package app.zen.browser.prefs
 
 import android.content.Context
+import android.util.Log
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -15,29 +18,45 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.asLiveData
+import java.io.IOException
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.zenPreferences by preferencesDataStore(name = "zen_preferences")
+private const val TAG = "ZenPrefs"
 
-class PreferencesRepositoryImpl(context: Context) : PreferencesRepository {
-    private val dataStore = context.applicationContext.zenPreferences
+class PreferencesRepositoryImpl internal constructor(
+    private val dataStore: DataStore<Preferences>,
+) : PreferencesRepository {
+    constructor(context: Context) : this(context.applicationContext.zenPreferences)
+
+    private val readablePreferences
+        get() = dataStore.data.catch { exception ->
+            if (exception !is IOException) throw exception
+            Log.w(TAG, "Could not read preferences, using defaults", exception)
+            emit(emptyPreferences())
+        }
 
     override fun <T> observe(key: String, defaultValue: T): LiveData<T> {
         val preference = typedKey(key, defaultValue)
-        return dataStore.data.map { it[preference] ?: defaultValue }
+        return readablePreferences.map { it[preference] ?: defaultValue }
             .distinctUntilChanged()
             .asLiveData()
     }
 
     override suspend fun <T> update(key: String, value: T) {
         val preference = typedKey(key, value)
-        dataStore.edit { it[preference] = value }
+        try {
+            dataStore.edit { it[preference] = value }
+        } catch (exception: IOException) {
+            Log.w(TAG, "Could not write preferences", exception)
+        }
     }
 
     override suspend fun <T> get(key: String, defaultValue: T): T =
-        dataStore.data.first()[typedKey(key, defaultValue)] ?: defaultValue
+        readablePreferences.first()[typedKey(key, defaultValue)] ?: defaultValue
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> typedKey(name: String, value: T): Preferences.Key<T> {
