@@ -87,6 +87,7 @@ import org.mozilla.geckoview.GeckoSession.PermissionDelegate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -290,7 +291,8 @@ fun SettingsScreen(
                     }
                 }
                 Section.PASSWORDS -> PasswordSettings(viewModel, content)
-                else -> Column(content.verticalScroll(rememberScrollState()).padding(bottom = ZenSpacing.xl)) {
+                // key(): each page gets its own scroll state, so a text page opens at its top.
+                else -> key(current) { Column(content.verticalScroll(rememberScrollState()).padding(bottom = ZenSpacing.xl)) {
                     when (current) {
                         Section.GENERAL -> GeneralSettings(viewModel, onLanguages = { section = Section.TRANSLATIONS })
                         Section.TRANSLATIONS -> TranslationSettings(viewModel)
@@ -317,6 +319,7 @@ fun SettingsScreen(
                             "Applies to Zen itself, to GeckoView and to Mozilla's reader code.")
                     }
                 }
+                } // key
             }
         }
     }

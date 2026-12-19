@@ -38,7 +38,7 @@ class LegalAssetsTest {
             "io.coil-kt" to "Coil", "org.mozilla.geckoview" to "GeckoView", "com.google.android.material" to "Material Components",
         )
         val special = mapOf("runtime-rxjava3" to "RxJava", "kotlinx-coroutines-play-services" to "Play services")
-        val coords = Regex("""^\s*implementation\("([^":]+):([^":]+)""").findAll(text("build.gradle.kts")).map { it.groupValues }.toList()
+        val coords = Regex("""^\s*implementation\("([^":]+):([^":]+)""", RegexOption.MULTILINE).findAll(text("build.gradle.kts")).map { it.groupValues }.toList()
         assertTrue("no dependencies found: the pattern needs updating", coords.size > 20)
         for ((_, group, artifact) in coords) {
             val needed = special[artifact] ?: keyword.entries.filter { group == it.key || group.startsWith(it.key + ".") }

@@ -150,6 +150,7 @@ internal fun MarkdownBlocks(blocks: List<MdBlock>, onLink: (String) -> Unit) {
                         Text(renderInline(block.cells[0], linkColor, onLink), style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold)
                         rest.forEachIndexed { i, cell ->
+                            if (cell.isBlank()) return@forEachIndexed
                             val name = block.header.getOrNull(i + 1).orEmpty()
                             Text(
                                 renderInline(if (block.cells.size == 2 || name.isEmpty()) cell else "**$name:** $cell", linkColor, onLink),
