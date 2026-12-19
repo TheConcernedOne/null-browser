@@ -19,7 +19,7 @@
   <a href="../../releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-release-dark.svg"><img src="docs/readme/chip-release-light.svg" alt="Latest release: v0.6.1" width="105" height="22"></picture></a>
 </p>
 
-<p align="center">Unofficial community project, not endorsed by Zen Browser or Mozilla</p>
+<p align="center">Unofficial community project, not made, endorsed or supported by Zen Browser or Mozilla</p>
 
 ## Features
 
@@ -28,7 +28,7 @@
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/features-2-dark.svg"><img src="docs/readme/features-2-light.svg" alt="Import from Firefox: bookmarks, history, logins. Media: background audio and picture-in-picture. Translation: on-device, per page. No account, no usage data." width="330"></picture>
 </p>
 
-Network calls: only a daily update check (can be turned off), add-on downloads and translation models.
+Besides the pages you visit and the search engine you choose, the app only calls out for a daily update check (can be turned off), add-on downloads and translation models.
 
 ## Screenshots
 
@@ -43,7 +43,7 @@ Network calls: only a daily update check (can be turned off), add-on downloads a
 1. Download `zen-browser-v0.6.1.apk` (101 MB) from [Releases](../../releases/latest).
 2. Open it and allow installs from that source.
 
-Needs Android 8.0+ and an arm64 phone. Debug-signed, so Android will warn you. SHA-256 is in the release notes.
+Needs Android 8.0+ and an arm64 phone. Debug-signed, so Android will warn you and updates only install over builds signed with the same key. SHA-256 is in the release notes.
 
 <details>
 <summary><b>Build from source</b></summary>
@@ -57,7 +57,7 @@ You need JDK 21 and the Android SDK with platform 37.2. The first build download
 
 On Windows use `.\gradlew.bat`. Copy `local.properties.example` to `local.properties` if the SDK is not found.
 
-Code lives in `app/src/main/java/app/zen/browser/`:
+Main folders in `app/src/main/java/app/zen/browser/`:
 
 ```text
 ui/                          Compose screens
@@ -80,4 +80,4 @@ importer/ service/ updates/  Firefox import, downloads, update check
 
 ## Credits
 
-Design ideas from [Zen Browser](https://github.com/zen-browser/desktop), engine by [Mozilla GeckoView](https://mozilla.github.io/geckoview/), ad blocking by [uBlock Origin](https://github.com/gorhill/uBlock). Those names belong to their owners. Much of the code was written with AI coding assistants.
+Design ideas from [Zen Browser](https://github.com/zen-browser/desktop), engine by [Mozilla GeckoView](https://mozilla.github.io/geckoview/), ad blocking by [uBlock Origin](https://github.com/gorhill/uBlock). "Zen Browser", "Firefox" and "Mozilla" are trademarks of their respective owners, named only to say what this project is inspired by and built on. For the real Zen Browser, see [zen-browser.app](https://zen-browser.app). Much of the code was written with AI coding assistants.
