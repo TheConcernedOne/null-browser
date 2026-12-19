@@ -72,7 +72,7 @@ _Written 2026-12-15 by the session that finished Phase 3 (master `dbb49d3`, all 
 
 ## Phone rules (learned the hard way)
 - **Device:**
-  - USB serial `JRWKZ9IZ956DO7PJ`. Often only the wireless entry `adb-JRWKZ9IZ956DO7PJ-OD5hm8._adb-tls-connect._tcp` is listed; use that as `-s`.
+  - USB serial `<device-serial>`. Often only the wireless entry `adb-<device-serial>-<id>._adb-tls-connect._tcp` is listed; use that as `-s`.
   - Git Bash: `MSYS_NO_PATHCONV=1` for device paths.
   - The phone filters `Log.d`; use `Log.i` for temporary diagnostics.
 - **Installs:**

@@ -34,7 +34,7 @@ Open questions for the user (ask with AskUserQuestion before building if they ma
 - Act, don't recommend: install and check on the phone yourself; stop only for the user's on-phone install acceptance or a decision.
 
 ## Phone check (adb)
-- Device `JRWKZ9IZ956DO7PJ`; a second wireless entry often appears, so always `adb -s JRWKZ9IZ956DO7PJ`. In Git Bash set `MSYS_NO_PATHCONV=1`; install with the Windows path `adb -s JRWKZ9IZ956DO7PJ install -r D:/Zen-android/app/build/outputs/apk/geckoview/debug/app-geckoview-debug.apk` in the background (the user must accept a prompt on the phone; `INSTALL_FAILED_USER_RESTRICTED` = not accepted).
+- Device `<device-serial>`; a second wireless entry often appears, so always `adb -s <device-serial>`. In Git Bash set `MSYS_NO_PATHCONV=1`; install with the Windows path `adb -s <device-serial> install -r D:/Zen-android/app/build/outputs/apk/geckoview/debug/app-geckoview-debug.apk` in the background (the user must accept a prompt on the phone; `INSTALL_FAILED_USER_RESTRICTED` = not accepted).
 - **Every install wipes the app's data** (MIUI does a fresh install, BUG-013); that's expected.
 - Steps: open a small PDF link (e.g. `https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf`) → permission prompt → progress then completion notification → tap opens a PDF viewer; the file is in Downloads (`adb shell ls /sdcard/Download`); a second download of the same file gets a distinct name; a download from a page that needs cookies still works; a `data:`/`blob:` download if you can find one. Screenshot with `adb exec-out screencap -p`; avoid `uiautomator dump` while a snackbar Undo is pending.
 - Don't change phone system settings (density, accessibility, etc.) without the user's OK.
