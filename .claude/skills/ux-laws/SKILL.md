@@ -1,6 +1,6 @@
 ---
 name: ux-laws
-description: Review Zen's screens against mobile UX laws (Fitts, Hick, Jakob), a strict 8dp grid, tap feedback and measured motion smoothness, with evidence and fixes. Use for a UX review of a screen or flow.
+description: Review Zen's screens against mobile UX laws (Fitts, Hick, Jakob), a strict 4dp grid, tap feedback and measured motion smoothness, with evidence and fixes. Use for a UX review of a screen or flow.
 ---
 
 # UX laws review
@@ -16,11 +16,12 @@ Count clickable nodes per screen, menu and sheet. Over about 7 at one level is a
 ## 3. Jakob's law (https://lawsofux.com/jakobs-law/)
 On the same phone, with the browser the owner already has (Chrome or Firefox, if installed), compare: back gesture, link long-press menu, tab switcher, share sheet, text selection, find in page, pull to refresh. Report only differences you saw in both apps. A missing convention is a finding; "feels different" is a question.
 
-## 4. Grid, strict (owner rule: 8dp)
-Any spacing, margin, padding or size not a multiple of 8dp fails. Exempt 0 and 1dp hairlines (assumption: owner confirms).
-- Static: `Get-ChildItem app\src\main\java -Recurse -Filter *.kt | Select-String -Pattern '\b\d+(\.\d+)?\.dp\b'`. Fail values given to `padding`, `size`, `width`, `height`, `offset`, `spacedBy`, `Spacer` where `abs(v) % 8 != 0` (file:line each). List the rest (radii, elevation, strokes, icon sizes, `toPx` drag distances, computed or named values the grep cannot see) as "check by hand".
-- Device: from the dump, left and right content margin per screen (consistent, usually 16dp) and the same left edge across screens. Round px to the nearest px first and allow 0.5dp.
-- DESIGN.md:158 says a 4dp grid and a 6dp card inset: 2, 4, 6, 12dp and the 4dp card gap fail this rule. List them and tell the owner the rule and the doc disagree. Do not edit DESIGN.md.
+## 4. Grid, strict (owner rule: 4dp, as DESIGN.md:158)
+Any spacing, margin, padding or size not a multiple of 4dp fails. Exempt 0 and 1dp hairlines (assumption: owner confirms) and the documented 6dp page-card inset below.
+- Side insets: the page card sits 6dp from the left and right screen edges (DESIGN.md:158) on every screen and state (DESIGN.md says Settings and History use the same card; check Bookmarks and Downloads too). Any other side inset, or the same screen differing between states, fails. Content padding inside the card must be the same on every screen (a multiple of 4dp).
+- Static: `Get-ChildItem app\src\main\java -Recurse -Filter *.kt | Select-String -Pattern '\b\d+(\.\d+)?\.dp\b'`. Fail values given to `padding`, `size`, `width`, `height`, `offset`, `spacedBy`, `Spacer` where `abs(v) % 4 != 0`, except a 6dp that is the card inset (file:line each). List the rest (radii, elevation, strokes, icon sizes, `toPx` drag distances, computed or named values the grep cannot see) as "check by hand".
+- Device: from the dump, left and right inset of the page card and the padding of content inside it, per screen, in dp (round px to the nearest px first, allow 0.5dp), and the same left edge across screens.
+- DESIGN.md:158 lists a 2dp step in its own scale (2, 4, 8, 12, 16, 24, 32, 48dp): under this rule 2dp fails. Report it and ask the owner whether the doc or the rule changes. Do not edit DESIGN.md.
 
 ## 5. Micro interactions (https://lawsofux.com/doherty-threshold/: respond under 400 ms)
 - Static: `Select-String` for `indication = null`, `noRipple`, `clickable` with no visible press state. `durationMillis`, `tween(`, `spring(`: owner rule 100 to 300 ms; exempt `infiniteRepeatable` and loading spinners, ask the owner about onboarding; durations in constants or Material defaults are missed by grep.
