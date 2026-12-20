@@ -1,7 +1,7 @@
 # AGENTS.md: shared engineering rules (Claude Code + Codex)
 
 ## Project
-zen-android (unofficial community project, MPL 2.0): Kotlin, Jetpack Compose, GeckoView, Hilt, Room, DataStore. Single module `:app`, flavor `geckoview`.
+Null Browser (independent community project, MPL 2.0; repo name zen-android-unofficial): Kotlin, Jetpack Compose, GeckoView, Hilt, Room, DataStore. Single module `:app`, flavor `geckoview`.
 - App source: `app/src/main/java/app/zen/browser/` (subfolders by area, e.g. `ui/`, `db/`, `gecko/`, `prefs/`, `service/`; list the folder).
 - Build config: `settings.gradle.kts` (plugin resolution pins), `build.gradle.kts`, `gradle.properties`, `app/build.gradle.kts` (version fields: see `docs/WORKFLOW.md` "Versions").
 - Archived side projects (not part of the app build; don't build or edit): `archive/KaptRescue/`, `archive/compiler-plugins/`. History: `docs/archive/kapt-investigation/` (stale).

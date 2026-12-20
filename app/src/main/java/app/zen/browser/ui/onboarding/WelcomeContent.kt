@@ -84,7 +84,7 @@ internal fun WelcomeTitle(title: String, words: List<String>, accentIndex: Int, 
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
         words.forEachIndexed { index, word ->
-            val start = welcomeWordStart(index, index == accentIndex && word == "Zen")
+            val start = welcomeWordStart(index, index == accentIndex && word == "Null")
             Text(
                 text = word,
                 style = if (index == accentIndex) style.copy(brush = accent) else style,

@@ -304,12 +304,12 @@ class Extensions(private val preferences: PreferencesRepository) {
 
     fun install(url: String) {
         if (!isAmoInstallUrl(url)) {
-            _installError.value = "Zen only installs add-ons from addons.mozilla.org"
+            _installError.value = "Null only installs add-ons from addons.mozilla.org"
             return
         }
         if (_installing.value || busyId != null) return
         if (promptHost == null) {
-            _installError.value = "Open Zen to install this add-on."
+            _installError.value = "Open Null to install this add-on."
             return
         }
         _installing.value = true

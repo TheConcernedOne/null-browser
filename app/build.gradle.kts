@@ -6,6 +6,9 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+// Bump with each release; names the release APK (null-browser-<tag>.apk) and BuildConfig.RELEASE_TAG.
+val releaseTag = "v0.6.1"
+
 android {
     namespace = "app.zen.browser"
     // GeckoView 162's AAR metadata requires compileSdk 37.2 (BUG-006)
@@ -19,7 +22,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0.0-alpha"
-        buildConfigField("String", "RELEASE_TAG", "\"v0.6.1\"")
+        buildConfigField("String", "RELEASE_TAG", "\"$releaseTag\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
@@ -89,6 +92,15 @@ android {
         // Room schema JSON for MigrationTestHelper: Robolectric only sees the tested variant's assets (debug only).
         getByName("debug") {
             assets.srcDirs(files("$projectDir/schemas"))
+        }
+    }
+}
+
+androidComponents {
+    // Release APK is named null-browser-<RELEASE_TAG>.apk; debug keeps app-geckoview-debug.apk (install-phone.ps1).
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.outputs.forEach { output ->
+            output.outputFileName.set("null-browser-$releaseTag.apk")
         }
     }
 }

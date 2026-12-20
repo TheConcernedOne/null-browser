@@ -1,6 +1,6 @@
-<h1 align="center">zen-android (unofficial)</h1>
+<h1 align="center">Null Browser</h1>
 
-<h3 align="center">A calm, Zen-style browser for your phone, built on Firefox's engine.</h3>
+<h3 align="center">A calm, private browser for your phone, built on Firefox's engine.</h3>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MPL--2.0-brightgreen" alt="License: MPL-2.0"></a>
@@ -20,14 +20,14 @@
 <br>
 
 <p align="center">
-  <img src="docs/readme/hero.png" alt="Placeholder for a screenshot of zen-android showing a web page with the quiet Zen-style toolbar" width="900">
+  <img src="docs/readme/hero.png" alt="Placeholder for a screenshot of Null Browser showing a web page with the quiet toolbar" width="900">
 </p>
 
-> **This is an unofficial community project.** It is not made, endorsed or supported by the Zen Browser team or by Mozilla. "Zen Browser", "Firefox" and "Mozilla" are trademarks of their respective owners; they are named here only to say what this project is inspired by and built on. If you want the real Zen Browser, go to [zen-browser.app](https://zen-browser.app).
+> Null Browser is an independent community project. Its design is inspired by Zen Browser. It is not made, endorsed or supported by the Zen Browser team or by Mozilla. "Zen Browser", "Firefox" and "Mozilla" are trademarks of their respective owners; they are named here only to say what this project is inspired by and built on. If you want the real Zen Browser, go to [zen-browser.app](https://zen-browser.app).
 
-**What it is:** an Android browser that brings the look and feel of [Zen Browser](https://github.com/zen-browser/desktop) to a phone, running on GeckoView (the engine inside Firefox) instead of Chrome's.
+**What it is:** an Android browser whose design is inspired by [Zen Browser](https://github.com/zen-browser/desktop), running on GeckoView (the engine inside Firefox) instead of Chrome's.
 
-**Who it is for:** people who like Firefox's engine and Zen's quiet, content-first design, and don't mind trying an early build. It is the author's daily driver, but it has mostly been tested on one phone (a Xiaomi). Expect rough edges, and don't rely on it where a browser bug would hurt.
+**Who it is for:** people who like Firefox's engine and a quiet, content-first design, and don't mind trying an early build. It is the author's daily driver, but it has mostly been tested on one phone (a Xiaomi). Expect rough edges, and don't rely on it where a browser bug would hurt.
 
 **Website:** <https://zen-android.j4515415.workers.dev/>
 
@@ -54,12 +54,12 @@ Screenshots are on the way. These are placeholders until the real ones land.
 - **Media and translation:** background audio with a notification, picture-in-picture, and on-device page translation (language models are downloaded when you ask for them).
 - **Pages that ask questions:** dropdowns, `alert`/`confirm`/`prompt`, HTTP sign-in dialogs, file pickers and site permission prompts with "Allow once". Location is the most tested; camera, microphone and notifications less so.
 - **Settings:** search engine (DuckDuckGo by default, plus Google, Startpage, Brave or your own), HTTPS-only mode, toolbar at the top or bottom, hide toolbar on scroll, delete browsing data, and dark and light themes (light is the less tested one).
-- **Privacy:** no account and no usage data sent. Searches go to the engine you choose. Zen itself makes only these other network calls: a once-a-day update check against GitHub Releases (on by default, can be turned off in Settings > About), add-on downloads and translation model downloads.
+- **Privacy:** no account and no usage data sent. Searches go to the engine you choose. Null itself makes only these other network calls: a once-a-day update check against GitHub Releases (on by default, can be turned off in Settings > About), add-on downloads and translation model downloads.
 
 ## What is not here (yet)
 
 - **Sync.** There is no Firefox Sync; it needs a Mozilla-registered client ID that this project does not have.
-- **Zen desktop extras:** split view, containers, Glance, Mods, Boosts and Live Folders. Some were prototyped early on and have been removed from the UI; none are planned for the near term.
+- **Zen desktop extras (not part of Null):** split view, containers, Glance, Mods, Boosts and Live Folders. Some were prototyped early on and have been removed from the UI; none are planned for the near term.
 - **Workspaces.** Tab groups replace them.
 - **Bookmark folders.** Bookmarks are a flat list.
 - **App stores.** There are no Play Store or F-Droid builds.
@@ -74,7 +74,7 @@ Pre-built APKs are on the [Releases](../../releases) page.
 
 ## How it works
 
-Zen is one Android app (a single Gradle module, `:app`). Compose draws the toolbar, tab manager and settings around a GeckoView surface. GeckoView renders the web page. Room stores tabs, groups, history, bookmarks and logins; DataStore stores preferences; Hilt wires it together.
+Null is one Android app (a single Gradle module, `:app`). Compose draws the toolbar, tab manager and settings around a GeckoView surface. GeckoView renders the web page. Room stores tabs, groups, history, bookmarks and logins; DataStore stores preferences; Hilt wires it together.
 
 ## Built with
 
@@ -154,6 +154,6 @@ The app bundles GeckoView and other third-party libraries under their own licens
 
 ## Credits
 
-- [Zen Browser](https://github.com/zen-browser/desktop), the desktop browser whose design this project borrows ideas from.
+- [Zen Browser](https://github.com/zen-browser/desktop), the desktop browser whose design inspired this project.
 - [Mozilla GeckoView](https://mozilla.github.io/geckoview/), the engine.
 - [uBlock Origin](https://github.com/gorhill/uBlock), offered as a one-tap add-on.

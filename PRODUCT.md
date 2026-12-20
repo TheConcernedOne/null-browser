@@ -7,13 +7,13 @@
 android
 
 ## Users
-One person: the developer, using Zen-android as a personal daily-driver browser on a modern Android phone (Xiaomi, Android 13+, 360dp wide). Public GitHub releases (sideloaded APK); no store release. A tablet tab strip exists but is unverified on hardware.
+One person: the developer, using Null Browser as a personal daily-driver browser on a modern Android phone (Xiaomi, Android 13+, 360dp wide). Public GitHub releases (sideloaded APK); no store release. A tablet tab strip exists but is unverified on hardware.
 
 ## Product Purpose
-A Gecko-based (GeckoView) Android browser that carries Zen Browser's spirit to the phone. Success: the user browses with it every day without switching back to another browser.
+A Gecko-based (GeckoView) Android browser whose design is inspired by Zen Browser, made for the phone. Success: the user browses with it every day without switching back to another browser.
 
 ## Positioning
-Zen desktop's calm, content-first browsing, translated to a phone: the page sits at the centre, the chrome stays quiet and recognisably "Zen", and tab management follows Firefox-style mobile conventions rather than desktop ones.
+The calm, content-first browsing, translated to a phone: the page sits at the centre, the chrome stays quiet and recognisably its own, and tab management follows Firefox-style mobile conventions rather than desktop ones.
 
 ## Operating Context
 One-handed phone use, mostly in the dark theme; frequent tab switching (often 20-40 tabs), tab groups, private tabs, history, downloads. Address bar can be at the top or bottom (user pref).
@@ -26,9 +26,9 @@ One-handed phone use, mostly in the dark theme; frequent tab switching (often 20
 - Dependency/version changes need explicit approval.
 
 ## Brand Commitments
-- Name: "zen-android (unofficial)", an MPL 2.0 community project with a disclaimer that it is not made or endorsed by Zen Browser or Mozilla (DECISIONS 2026-12-16).
+- Name: "Null Browser" (repo `zen-android-unofficial`), an independent MPL 2.0 community project with a disclaimer that its design is inspired by Zen Browser and that it is not made or endorsed by Zen Browser or Mozilla (DECISIONS 2026-12-16; renamed from "zen-android (unofficial)" because the Zen name is a trademark risk).
 - The UI must be a noticeable nod to Zen desktop's UI (user, 2026-12-15), yet a mobile take on it, not a 1:1 clone.
-- Fixed own Zen palette; Material You wallpaper colour is off (user, 2026-12-15).
+- Fixed own palette; Material You wallpaper colour is off (user, 2026-12-15).
 - Private browsing stays visibly purple-marked.
 
 ## Evidence on Hand

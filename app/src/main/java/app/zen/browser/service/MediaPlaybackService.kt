@@ -55,7 +55,7 @@ class MediaPlaybackService : Service() {
             setShowBadge(false)
         })
         playback.serviceCreated()
-        mediaSession = MediaSession(this, "Zen media").apply {
+        mediaSession = MediaSession(this, "Null media").apply {
             setCallback(object : MediaSession.Callback() {
                 private fun send(command: MediaCommand, seconds: Double = 0.0) {
                     playback.current.value?.let { playback.command(it.tabId, command, seconds) }

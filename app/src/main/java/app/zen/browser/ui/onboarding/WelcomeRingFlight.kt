@@ -43,7 +43,7 @@ internal class WelcomeRingState {
         // Query at the tap: layer translations (including camera drift) are already in this rect.
         val bounds = canvas.boundsInRoot()
         val center = canvas.localToRoot(Offset(canvas.size.width / 2f, canvas.size.height / 2f))
-        val unit = (minOf(canvas.size.width, canvas.size.height) - 12f * density) / 54f
+        val unit = (minOf(canvas.size.width, canvas.size.height) - 12f * density) / 66f
         if (bounds.isEmpty || unit <= 0f || target.width <= 3f * density) return null
         val arrival = motion.enter(120, 850, WelcomeOutExpo)
         val scale = 1.18f - 0.18f * arrival
@@ -56,15 +56,15 @@ internal class WelcomeRingState {
             }
         }
         val flash = if (returning) motion.enter(970, 160) * (1f - motion.enter(1_130, 540)) else 0f
-        val opacity = FloatArray(3) { index ->
+        val opacity = FloatArray(2) { index ->
             val value = if (returning) 0.6f + 0.4f * motion.enter(970, 700)
-                else motion.enter(intArrayOf(160, 300, 420)[index], 360)
+                else motion.enter(intArrayOf(160, 420)[index], 360)
             if (index == 0) maxOf(value, flash) else value
         }
         return WelcomeRingFlight(
             start = center - camera, camera = camera, target = target,
-            outerRadius = 27f * unit * scale, scale = scale,
-            breath = floatArrayOf(motion.breath(0f), motion.breath(0.35f), motion.breath(0.7f)),
+            outerRadius = 21f * unit * scale, scale = scale,
+            breath = floatArrayOf(motion.breath(0f), motion.breath(0.35f)),
             opacity = opacity, flash = flash, echoes = echoes,
             orbitAngle = (motion.seconds - 2.2f).coerceAtLeast(0f) * 40f - 90f + 6f * (1f - arrival),
             orbitAlpha = motion.enter(1_500, 700),
@@ -95,19 +95,16 @@ internal fun WelcomeFlyingRings(motion: WelcomeMotion, modifier: Modifier = Modi
     Canvas(modifier.onGloballyPositioned { origin = it.boundsInRoot().topLeft }
         .clearAndSetSemantics { }
         .drawWithCache {
-            val ratios = floatArrayOf(1f, 18f / 27f, 9.5f / 27f)
-            val welcomeWidths = floatArrayOf(3.2f / 27f, 2.4f / 27f, 2f / 27f)
-            val targetWidths = floatArrayOf(2.dp.toPx(), 1.5.dp.toPx(), 1.25.dp.toPx())
-            val sourceColors = arrayOf(colors.primary, colors.onBackground.copy(alpha = 0.75f),
-                colors.onBackground.copy(alpha = 0.45f))
-            val targetColors = arrayOf(colors.primary, colors.onSurface.copy(alpha = 0.40f),
-                colors.onSurface.copy(alpha = 0.22f))
+            // Welcome stroke is 5/21 of the circle radius; the new-tab mark uses a fixed 2.5dp.
+            val welcomeWidth = 5f / 21f
+            val targetWidth = 2.5.dp.toPx()
+            val sourceColors = arrayOf(colors.primary, colors.onBackground)
+            val targetColors = arrayOf(colors.primary, colors.onSurface.copy(alpha = 0.9f))
             val bright = lerp(colors.primary, Color.White, 0.55f)
             val orbit = Brush.sweepGradient(
                 0f to bright.copy(alpha = 0f), 0.894f to bright.copy(alpha = 0f),
                 0.95f to bright.copy(alpha = 0.25f), 1f to bright, center = Offset.Zero,
             )
-            val inset = 1.5.dp.toPx()
             val echoWidth = 1.4.dp.toPx()
             onDrawBehind {
                 val flight = motion.flight ?: return@onDrawBehind
@@ -123,32 +120,30 @@ internal fun WelcomeFlyingRings(motion: WelcomeMotion, modifier: Modifier = Modi
                     lerpFloat(flight.start.y, destination.y, travelY),
                 ) + flight.camera * ornaments - origin
                 val targetRadius = flight.target.width / 2f
-                // ZenMarkLarge's inner radii use the canvas radius, before the outer 1.5dp inset.
-                val targetRadii = floatArrayOf(targetRadius - inset, targetRadius * 0.68f, targetRadius * 0.38f)
-                val radii = FloatArray(3) { index ->
-                    lerpFloat(flight.outerRadius * ratios[index], targetRadii[index], travel) *
-                        (1f + (flight.breath[index] - 1f) * ornaments)
-                }
-                val widths = FloatArray(3) { index ->
-                    lerpFloat(flight.outerRadius * welcomeWidths[index], targetWidths[index], travel)
-                }
+                // ZenMarkLarge draws the circle at 0.68 of its canvas radius; the slash corners sit on its bounding square.
+                val targetCircle = targetRadius * 0.68f
+                val circleRadius = lerpFloat(flight.outerRadius, targetCircle, travel)
+                val radius = circleRadius * (1f + (flight.breath[0] - 1f) * ornaments)
+                val reach = circleRadius * (1f + (flight.breath[1] - 1f) * ornaments)
+                val width = lerpFloat(flight.outerRadius * welcomeWidth, targetWidth, travel)
                 translate(position.x, position.y) {
-                    for (index in 0..2) {
-                        val source = if (index == 0) lerp(sourceColors[0], bright, flight.flash * ornaments)
-                            else sourceColors[index]
-                        // Full circles throughout; widths are screen pixels, independent of shrinking radii.
-                        drawCircle(lerp(source, targetColors[index], travel), radii[index], center = Offset.Zero,
-                            alpha = lerpFloat(flight.opacity[index], 1f, settle), style = Stroke(widths[index]))
-                    }
+                    val circleColor = lerp(sourceColors[0], bright, flight.flash * ornaments)
+                    // Full circle and full slash throughout; widths are screen pixels, independent of shrinking radii.
+                    drawCircle(lerp(circleColor, targetColors[0], travel), radius, center = Offset.Zero,
+                        alpha = lerpFloat(flight.opacity[0], 1f, settle), style = Stroke(width))
+                    drawLine(lerp(sourceColors[1], targetColors[1], travel),
+                        start = Offset(-reach, reach), end = Offset(reach, -reach),
+                        strokeWidth = width, cap = StrokeCap.Round,
+                        alpha = lerpFloat(flight.opacity[1], 1f, settle))
                     if (ornaments > 0f) {
                         rotate(flight.orbitAngle, pivot = Offset.Zero) {
                             drawArc(orbit, startAngle = 322f, sweepAngle = 38f, useCenter = false,
-                                topLeft = Offset(-radii[0], -radii[0]), size = Size(radii[0] * 2f, radii[0] * 2f),
-                                alpha = flight.orbitAlpha * ornaments, style = Stroke(widths[0], cap = StrokeCap.Round))
+                                topLeft = Offset(-radius, -radius), size = Size(radius * 2f, radius * 2f),
+                                alpha = flight.orbitAlpha * ornaments, style = Stroke(width, cap = StrokeCap.Round))
                         }
                         for (echo in flight.echoes) {
                             drawCircle(colors.primary,
-                                lerpFloat(flight.outerRadius, targetRadii[0], travel) * (1f + 1.2f * echo),
+                                lerpFloat(flight.outerRadius, targetCircle, travel) * (1f + 1.2f * echo),
                                 center = Offset.Zero, alpha = 0.5f * (1f - echo) * ornaments,
                                 style = Stroke(echoWidth * lerpFloat(flight.scale, 1f, travel)))
                         }

@@ -1,4 +1,4 @@
-# Zen Android: MVP (v0.1)
+# Null Browser: MVP (v0.1)
 
 _Settled 2026-12-12 in an interview with the user. Decisions are logged in `DECISIONS.md`. Roadmap progress is tracked in `STATE.md`._
 

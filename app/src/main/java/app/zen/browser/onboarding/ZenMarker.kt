@@ -12,7 +12,7 @@ import kotlinx.serialization.json.longOrNull
 import org.json.JSONObject
 
 data class ZenMarker(
-    val app: String = "zen-android",
+    val app: String = APP_ID,
     val version: Int = 1,
     val firstUsedAt: Long,
     val lastSeenAt: Long,
@@ -27,6 +27,13 @@ data class ZenMarker(
     companion object {
         internal const val MAX_CHARACTERS = 16_384
 
+        /** App id written into new marker files. */
+        const val APP_ID = "null-browser"
+
+        /** Marker files from installs made before the rename carry the old id; keep accepting it. */
+        internal const val LEGACY_APP_ID = "zen-android"
+        internal val ACCEPTED_APP_IDS = setOf(APP_ID, LEGACY_APP_ID)
+
         /** Strict JSON parsing uses the existing JVM library, independent of Android's org.json stubs. */
         fun parse(text: String): ZenMarker? {
             if (text.length > MAX_CHARACTERS) return null
@@ -36,7 +43,7 @@ data class ZenMarker(
                 val version = json["version"] as? JsonPrimitive ?: return null
                 val first = json["firstUsedAt"] as? JsonPrimitive ?: return null
                 val last = json["lastSeenAt"] as? JsonPrimitive ?: return null
-                if (!app.isString || app.content != "zen-android" || version.isString ||
+                if (!app.isString || app.content !in ACCEPTED_APP_IDS || version.isString ||
                     version.intOrNull != 1 || first.isString || last.isString
                 ) return null
                 val firstUsedAt = first.longOrNull ?: return null

@@ -40,7 +40,7 @@ class ZenMarkerTest {
 
     @Test
     fun parse_rejectsWrongAppAndVersion() {
-        assertNull(ZenMarker.parse(marker.toJson().replace("zen-android", "other-app")))
+        assertNull(ZenMarker.parse(marker.toJson().replace("null-browser", "other-app")))
         assertNull(ZenMarker.parse(marker.copy(version = 2).toJson()))
     }
 
@@ -64,5 +64,24 @@ class ZenMarkerTest {
         assertEquals(ZenMarker(firstUsedAt = 0, lastSeenAt = 1), ZenMarker.parse(
             """{"app":"zen-android","version":1,"firstUsedAt":0,"lastSeenAt":1,"extra":true}"""
         ))
+    }
+
+    @Test
+    fun newMarkers_writeTheNullBrowserId() {
+        assertEquals("null-browser", org.json.JSONObject(marker.toJson()).getString("app"))
+    }
+
+    @Test
+    fun parse_acceptsBothCurrentAndLegacyAppIds() {
+        listOf("null-browser", "zen-android").forEach { id ->
+            val parsed = ZenMarker.parse("""{"app":"$id","version":1,"firstUsedAt":5,"lastSeenAt":9}""")
+            assertEquals(id, ZenMarker(firstUsedAt = 5, lastSeenAt = 9), parsed)
+        }
+    }
+
+    @Test
+    fun parse_legacyMarkerIsRewrittenWithTheNewId() {
+        val parsed = ZenMarker.parse("""{"app":"zen-android","version":1,"firstUsedAt":5,"lastSeenAt":9}""")!!
+        assertEquals("null-browser", parsed.app)
     }
 }

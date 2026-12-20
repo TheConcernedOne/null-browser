@@ -43,6 +43,6 @@ Add one row per live session (max 3 live sessions). Remove the row when the PR m
 - Handoff files: `orchestration/tasks/HANDOFF-*.md` (older phases); new sessions write theirs with the `handoff` skill.
 
 ## Notes
-- Releases: tag a commit on master with an annotated `vX.Y.Z`, bump `RELEASE_TAG` in `app/build.gradle.kts` first, attach `zen-browser-vX.Y.Z.apk` (release build signed with the debug key), record size and sha256 in the release notes.
+- Releases: tag a commit on master with an annotated `vX.Y.Z`, bump `releaseTag` in `app/build.gradle.kts` first (it also names the APK), attach `null-browser-vX.Y.Z.apk` (release build signed with the debug key), record size and sha256 in the release notes.
 - Wave 0 research summary: `docs/WORKFLOW.md` sections 1 and 9.
 - 2026-12-12: orchestration set up (baseline `bbfecf9`); MVP direction in `MVP.md` and `DECISIONS.md`.

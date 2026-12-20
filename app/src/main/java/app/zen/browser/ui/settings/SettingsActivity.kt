@@ -272,7 +272,7 @@ fun SettingsScreen(
                     release?.let { available ->
                         item(key = "update") {
                             Card(Modifier.padding(ZenSpacing.m).fillMaxWidth()) {
-                                NavRow(null, "Zen ${available.tag} is available", "Open release page") {
+                                NavRow(null, "Null ${available.tag} is available", "Open release page") {
                                     openSettingsTab(context, available.url)
                                 }
                             }
@@ -326,12 +326,12 @@ private fun GeneralSettings(viewModel: SettingsViewModel, onLanguages: () -> Uni
         context.startActivity(Intent(context, ImportFirefoxActivity::class.java))
     }
     NavRow(null, "Search engine", engine.label) { picker = true }
-    NavRow(null, "Default browser app", "Choose Zen in Android's default apps settings") {
+    NavRow(null, "Default browser app", "Choose Null in Android's default apps settings") {
         runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
     }
     SwitchRow(
         title = "Play media in background",
-        summary = "Keep audio playing when you switch tabs or leave Zen.",
+        summary = "Keep audio playing when you switch tabs or leave Null.",
         checked = backgroundMedia,
         onChange = { viewModel.set(PrefKeys.PLAY_MEDIA_IN_BACKGROUND, it) },
     )
@@ -351,7 +351,7 @@ private fun GeneralSettings(viewModel: SettingsViewModel, onLanguages: () -> Uni
         selected = OpenLinksInApps.fromPref(appLinks).pref,
         onSelect = { viewModel.set(PrefKeys.OPEN_LINKS_IN_APPS, it) },
     )
-    Note("Applies when you tap a link to another app. With Never selected, Zen uses a web page when one is available.")
+    Note("Applies when you tap a link to another app. With Never selected, Null uses a web page when one is available.")
     Divider()
     NavRow(null, "Show welcome screen again", "Your tabs and settings stay as they are") {
         context.startActivity(
@@ -409,7 +409,7 @@ private fun TabsSettings(viewModel: SettingsViewModel) {
         selected = CloseInactiveTabs.fromPref(inactive).pref,
         onSelect = { viewModel.set(PrefKeys.CLOSE_INACTIVE_TABS, it) },
     )
-    Note("Checked when Zen starts and when you change this setting. Keeps your current tab and private tabs. A month is 30 days.")
+    Note("Checked when Null starts and when you change this setting. Keeps your current tab and private tabs. A month is 30 days.")
 }
 
 @Composable
@@ -453,7 +453,7 @@ private fun MiscSettings(viewModel: SettingsViewModel) {
         selected = ThemeMode.fromPref(theme).pref,
         onSelect = { viewModel.set(PrefKeys.THEME, it) },
     )
-    Note("Zen is dark unless you turn light colours on. Websites get the same light or dark preference.")
+    Note("Null is dark unless you turn light colours on. Websites get the same light or dark preference.")
 }
 
 @Composable
@@ -484,7 +484,7 @@ private fun PrivacySettings(viewModel: SettingsViewModel, onPasswords: () -> Uni
     Divider()
     SwitchRow(
         title = "HTTPS-Only mode",
-        summary = "Connects to every site securely. If a site doesn't support HTTPS, Zen explains that instead of loading it insecurely.",
+        summary = "Connects to every site securely. If a site doesn't support HTTPS, Null explains that instead of loading it insecurely.",
         checked = httpsOnly,
         onChange = { viewModel.set(PrefKeys.HTTPS_ONLY, it) },
     )
@@ -845,7 +845,7 @@ private fun AccessibilitySettings(viewModel: SettingsViewModel) {
     )
     SwitchRow(
         title = "Reduce motion",
-        summary = "Turns off Zen's animations. Android's \"Remove animations\" setting does this too.",
+        summary = "Turns off Null's animations. Android's \"Remove animations\" setting does this too.",
         checked = reduceMotion,
         onChange = { viewModel.set(PrefKeys.REDUCE_MOTION, it) },
     )
@@ -866,13 +866,13 @@ private fun AboutSettings(viewModel: SettingsViewModel) {
             info.versionName
         }.getOrNull() ?: "unknown"
     }
-    InfoRow("Zen Android (unofficial)", "Version $version")
+    InfoRow("Null Browser", "Version $version")
     InfoRow("Web engine", "GeckoView ${org.mozilla.geckoview.BuildConfig.MOZILLA_VERSION}")
     val updatesEnabled by viewModel.checkForUpdates.collectAsStateWithLifecycle()
     val checking by viewModel.releaseUpdates.checking.collectAsStateWithLifecycle()
     val updateResult by viewModel.releaseUpdates.result.collectAsStateWithLifecycle()
     val release by viewModel.releaseUpdates.available.collectAsStateWithLifecycle()
-    SwitchRow("Check for updates", "Check GitHub once a day when you open Zen. No usage data is sent.",
+    SwitchRow("Check for updates", "Check GitHub once a day when you open Null. No usage data is sent.",
         updatesEnabled, onChange = { viewModel.set(PrefKeys.CHECK_FOR_UPDATES, it) })
     TextButton(onClick = { viewModel.releaseUpdates.check(manual = true) }, enabled = !checking,
         modifier = Modifier.padding(horizontal = ZenSpacing.m)) {
@@ -880,18 +880,18 @@ private fun AboutSettings(viewModel: SettingsViewModel) {
     }
     updateResult?.let { Note(it) }
     release?.let { available ->
-        NavRow(null, "Zen ${available.tag} is available", "Open release page") {
+        NavRow(null, "Null ${available.tag} is available", "Open release page") {
             openSettingsTab(context, available.url)
         }
     }
     NavRow(null, "Website", "zen-android.j4515415.workers.dev") { openSettingsTab(context, WEBSITE_URL) }
-    Note("Zen has no account and sends no usage data. Searches go to the search engine you choose.")
-    Note("An unofficial community project. It is not made, endorsed or supported by the Zen Browser team or Mozilla. Open source under the Mozilla Public License 2.0.")
+    Note("Null has no account and sends no usage data. Searches go to the search engine you choose.")
+    Note("Null Browser is an independent community project. Its design is inspired by Zen Browser. It is not made, endorsed or supported by the Zen Browser team or by Mozilla. Open source under the Mozilla Public License 2.0.")
     Divider()
     GroupLabel("For developers")
     SwitchRow(
         title = "Remote debugging via USB",
-        summary = "Lets Firefox on a connected computer inspect pages open in Zen. Leave it off when you're not using it.",
+        summary = "Lets Firefox on a connected computer inspect pages open in Null. Leave it off when you're not using it.",
         checked = remote,
         onChange = { viewModel.set(PrefKeys.REMOTE_DEBUGGING, it) },
     )

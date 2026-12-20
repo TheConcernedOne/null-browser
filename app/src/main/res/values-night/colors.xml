@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Zen Brand Colors (same) -->
+    <!-- Brand Colors (same) -->
     <color name="zen_blue">#4DA6FF</color>
     <color name="zen_blue_dark">#0066CC</color>
     <color name="zen_blue_light">#80C0FF</color>

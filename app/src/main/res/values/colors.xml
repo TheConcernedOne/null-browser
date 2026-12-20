@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Zen Brand Colors -->
+    <!-- Brand Colors -->
     <color name="zen_blue">#0066CC</color>
     <color name="zen_blue_dark">#0052A3</color>
     <color name="zen_blue_light">#4DA6FF</color>
@@ -57,7 +57,7 @@
 
     <!-- Transparent -->
     <color name="transparent">#00000000</color>
-    <!-- Zen ground and accent (redesign 2026-12-15) -->
+    <!-- Ground and accent (redesign 2026-12-15) -->
     <color name="zen_ground">#EDE6E2</color>
     <color name="zen_accent">#9A4F28</color>
     <color name="zen_icon_ground">#1B191D</color>

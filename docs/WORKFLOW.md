@@ -61,7 +61,7 @@ Each finding: severity, `file:line`, concrete fix. Verify each against the code 
 - No CI workflows (removed on purpose). `verify-build.ps1` is the check.
 
 ## 8. Versions (source of truth)
-The release identity is the **annotated git tag `vX.Y.Z` on `master`**. `BuildConfig.RELEASE_TAG` in `app/build.gradle.kts` must equal the tag; the in-app update notice (`updates/ReleaseUpdates.kt`) compares it with GitHub's latest release, so bump it in the release commit, before tagging. `versionName` (`1.0.0-alpha`) and `versionCode` (`1`) are placeholders that have never tracked releases; `versionName` is only what Android reports (Settings > About reads it). Do not change them as part of workflow or feature work; changing them is a separate decision (DECISIONS.md).
+The release identity is the **annotated git tag `vX.Y.Z` on `master`**. `val releaseTag` at the top of `app/build.gradle.kts` (feeds `BuildConfig.RELEASE_TAG` and the release APK name `null-browser-<tag>.apk`) must equal the tag; the in-app update notice (`updates/ReleaseUpdates.kt`) compares it with GitHub's latest release, so bump it in the release commit, before tagging. `versionName` (`1.0.0-alpha`) and `versionCode` (`1`) are placeholders that have never tracked releases; `versionName` is only what Android reports (Settings > About reads it). Do not change them as part of workflow or feature work; changing them is a separate decision (DECISIONS.md).
 
 ## 9. What was not adopted, and why
 - **OpenWolf `.wolf/` bookkeeping** (per-file anatomy, memory ledger, buglog JSON, validator): two extra writes per file edit and a large directory contract. For one Gradle module, `git log`, `STATE.md`, `BUGLOG.md` and a short handoff cover continuity at far lower cost.

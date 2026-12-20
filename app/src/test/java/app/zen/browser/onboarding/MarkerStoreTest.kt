@@ -57,11 +57,11 @@ class MarkerStoreTest {
     }
 
     @Test
-    fun sharedCopy_usesDocumentsZenAndPublishesCompletedJson() = runTest {
+    fun sharedCopy_usesDocumentsNullAndPublishesCompletedJson() = runTest {
         assertTrue(store.write(marker))
-        assertEquals("Documents/Zen/", provider.insertedValues!!.getAsString(MediaStore.MediaColumns.RELATIVE_PATH))
+        assertEquals("Documents/Null/", provider.insertedValues!!.getAsString(MediaStore.MediaColumns.RELATIVE_PATH))
         assertEquals("application/json", provider.insertedValues!!.getAsString(MediaStore.MediaColumns.MIME_TYPE))
-        assertEquals("zen-identity.json", provider.insertedValues!!.getAsString(MediaStore.MediaColumns.DISPLAY_NAME))
+        assertEquals("null-identity.json", provider.insertedValues!!.getAsString(MediaStore.MediaColumns.DISPLAY_NAME))
         assertEquals(0, provider.publishedValues!!.getAsInteger(MediaStore.MediaColumns.IS_PENDING).toInt())
         assertEquals(marker, store.readPicked(provider.shared))
         assertEquals(marker, store.readInternal())
@@ -124,14 +124,14 @@ class MarkerStoreTest {
 
     @Test
     fun renamedDuplicate_remainsAUsableMarker() = runTest {
-        provider.displayName = "zen-identity (1).json"
+        provider.displayName = "null-identity (1).json"
         assertTrue(store.write(marker))
         assertEquals(marker, store.readPicked(provider.shared))
     }
 
     @Test
     fun pickedGarbageOversizedAndUnreadableDocuments_returnNull() = runTest {
-        provider.pickedFile.writeText("not a Zen file")
+        provider.pickedFile.writeText("not a Null file")
         assertNull(store.readPicked(provider.picked))
         provider.pickedFile.writeText(" ".repeat(ZenMarker.MAX_CHARACTERS + 1))
         assertNull(store.readPicked(provider.picked))
@@ -152,7 +152,7 @@ class MarkerStoreTest {
         var insertedValues: ContentValues? = null
         var publishedValues: ContentValues? = null
         var lastWriteMode: String? = null
-        var displayName = "zen-identity.json"
+        var displayName = "null-identity.json"
 
         override fun onCreate() = true
         override fun getType(uri: Uri) = "application/json"
@@ -185,10 +185,10 @@ class MarkerStoreTest {
             if (uri == collection) {
                 if (failLookup) throw SecurityException("Shared storage lookup unavailable")
                 assertEquals("${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?", selection)
-                assertEquals(listOf("zen-identity.json", "Documents/Zen/"), selectionArgs?.toList())
+                assertEquals(listOf("null-identity.json", "Documents/Null/"), selectionArgs?.toList())
                 assertEquals("${MediaStore.MediaColumns.DATE_MODIFIED} DESC, ${MediaStore.MediaColumns._ID} DESC", sortOrder)
                 return MatrixCursor(arrayOf(MediaStore.MediaColumns._ID)).apply {
-                    if (inserts > 0 && displayName == "zen-identity.json") addRow(arrayOf(1L))
+                    if (inserts > 0 && displayName == "null-identity.json") addRow(arrayOf(1L))
                 }
             }
             return MatrixCursor(arrayOf(MediaStore.MediaColumns.DISPLAY_NAME)).apply {

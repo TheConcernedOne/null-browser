@@ -1,6 +1,6 @@
 # Security policy
 
-zen-android (unofficial) is an alpha-quality community project. It has not had a professional security review.
+Null Browser is an alpha-quality community project. It has not had a professional security review.
 
 ## Reporting a vulnerability
 
