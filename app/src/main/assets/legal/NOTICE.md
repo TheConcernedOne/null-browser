@@ -2,7 +2,7 @@
 
 **Null Browser** is licensed under the Mozilla Public License 2.0 (see [LICENSE](LICENSE)).
 
-It is an independent community project. Its design is inspired by Zen Browser. It is not made, endorsed or supported by the Zen Browser team or by Mozilla. "Zen Browser", "Firefox" and "Mozilla" are trademarks of their respective owners and are used here only to describe what this project is inspired by and built on.
+Null Browser is an independent community project. Its design is inspired by Zen Browser. It is not made, endorsed or supported by the Zen Browser team or by Mozilla. "Zen Browser", "Firefox" and "Mozilla" are trademarks of their respective owners and are used here only to describe what this project is inspired by and built on.
 
 ## GeckoView (the web engine)
 
@@ -39,3 +39,7 @@ Used for tests only (not shipped in the app): JUnit (EPL-1.0), Robolectric (MIT)
 ## Design
 
 The visual design takes ideas from Zen Browser's desktop interface. It does not contain Zen Browser's source code or its logo.
+
+## Website
+
+The project website in `website/` uses the **Figtree** typeface (files in `website/fonts/`), licensed under the SIL Open Font License 1.1 (<https://openfontlicense.org>).
