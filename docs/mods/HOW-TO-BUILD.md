@@ -35,9 +35,9 @@ Rules live in `docs/WORKFLOW.md` section 1 (cost = calls x context), section 3 (
 The skill `.claude/skills/lessons-loop` and `orchestration/LESSONS.md` are on `master` (PR #23, checked 2026-12-20 with `git ls-remote origin` and `git log origin/master`). The skill is authoritative for formats, status values, caps and metrics; read it instead of this summary. If your checkout lacks it, the same steps work with a plain notes file:
 1. **Capture** at the end of every session, inside `handoff`: only after a review or QA finding that forced a fix, a check that took more than one attempt (CI red after a local "green" counts), an owner correction, or the lead's answer to "what cost the most tokens and why". At most 2 lessons per session. Each is one imperative rule plus a check and evidence (a PR, `file:line` or command output). No evidence, no lesson: list it in the handoff as "unverified". The lead writes it; a worker never approves a lesson about its own mistake. No secrets, emails or personal paths.
 2. **Use**: when briefing a worker, grep `LESSONS.md` for the tags of the task's files and paste at most 5 rules. Never load it at session start.
-3. **Promote after two sightings**: move the rule into `AGENTS.md`, `CLAUDE.md` or a skill through a normal PR with `review-gate`.
-4. **Prune** stale lessons (no sighting across 3 consolidations, or contradicted by code, CI or an owner rule); keep the file under its cap.
-5. **Consolidate** once per release or week and add one metrics row.
+3. **Promote at 2 hits**: move the rule into `AGENTS.md`, `CLAUDE.md` or a skill (or a script or test) through a normal PR with `review-gate`, then mark it promoted. A hit counts only when the same kind of incident recurs or a reviewer cites the rule, not when it was merely loaded.
+4. **Prune**: no hit across 3 consolidations, or contradicted by code, tests, CI, `AGENTS.md` or an owner rule (priority: code and CI, then owner rules, then lessons). A `candidate` with no confirmation by someone other than its author (Opus review, CI or the owner) is deleted after 14 days. Cap: 25 active lessons, about 6 KB; merge or delete before adding.
+5. **Consolidate** once per release or week: add one metrics row with these columns: budget actual/plan, review findings per PR (high/med/low), CI first-pass, lead interventions, merge overlaps (`n/a` rather than an estimate). Each handoff also carries one `metrics:` line under its `Lessons` heading.
 
 ## What not to do
 - Do not start before the hold is lifted; this folder is a plan, not an approval.
