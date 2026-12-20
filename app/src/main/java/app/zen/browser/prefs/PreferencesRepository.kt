@@ -30,4 +30,10 @@ interface PreferencesRepository {
 
     /** Reads the current value once (for start-up configuration that must not wait for an observer). */
     suspend fun <T> get(key: String, defaultValue: T): T
+
+    /**
+     * Like [get], but null when the store could not be read, so a caller guarding something (the private-tab
+     * passcode) can fail closed instead of treating a read error as "not set".
+     */
+    suspend fun <T> getOrNull(key: String, defaultValue: T): T? = get(key, defaultValue)
 }

@@ -27,6 +27,10 @@ object PrefKeys {
     const val TOOLBAR_POSITION = "zen.appearance.toolbar_position"
     const val HIDE_TOOLBAR_WHILE_SCROLLING = "zen.appearance.hide_toolbar_while_scrolling"
     const val FULLSCREEN_BROWSING = "zen.appearance.fullscreen_browsing"
+    /** Swipe the address bar sideways to switch tabs. Default on. */
+    const val TAB_SWIPE = "zen.appearance.tab_swipe"
+    /** The one-time "Swipe the address bar to switch tabs." card has been shown (or dismissed). */
+    const val TAB_SWIPE_HINT_SEEN = "zen.appearance.tab_swipe_hint_seen"
 
     // Tabs and workspaces
     /** "select_previous" | "select_next" */

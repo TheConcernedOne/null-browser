@@ -63,7 +63,7 @@ public final class PreferenceKeys {
     public static final Preferences.Key<Boolean> MODS_ENABLED = PreferencesKeys.booleanKey("zen.mods.enabled");
     public static final Preferences.Key<Boolean> MODS_AUTO_UPDATE = PreferencesKeys.booleanKey("zen.mods.auto_update");
     public static final Preferences.Key<java.util.Set<String>> INSTALLED_MODS = PreferencesKeys.stringSetKey("zen.mods.installed");
-    public static final Preferences.Key<java.util.Set<String>> ENABLED_MODS = PreferencesKeys.stringSetKey("zen.mods.enabled");
+    public static final Preferences.Key<java.util.Set<String>> ENABLED_MODS = PreferencesKeys.stringSetKey("zen.mods.enabled_ids");
 
     // Boosts (Per-domain CSS)
     public static final Preferences.Key<Boolean> BOOSTS_ENABLED = PreferencesKeys.booleanKey("zen.boosts.enabled");

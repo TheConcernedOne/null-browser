@@ -113,8 +113,19 @@
 ## 2026-12-19: Workflow tuned for Claude Pro limits (Wave 0)
 - Owner goal: use the 5-hour window fully, cheaply, with the same quality. Rules in `CLAUDE.md` / `AGENTS.md`, playbook in `docs/WORKFLOW.md`, skills `handoff`, `review-gate`, `token-budget`, PR template in `.github/`.
 - Lanes: Sonnet 5.5 implements, Haiku explores (digests), an Opus subagent reviews the full diff before every PR, Codex only for small pieces in its own worktree reviewed by a different agent. NIM off. Max 3 live sessions. Lean gates (research, implement, Opus review, PR); the full four-gate flow only for real releases. Each session runs its area's tests; the lead runs one serialized assemble per wave. Replaces "Codex handles implementation" as the default.
-- `STATE.md` trimmed from 54 KB to about 10 KB; full copy in `orchestration/archive/STATE-history-2026-12-19.md`. Version source of truth written down (`docs/WORKFLOW.md` section 8): git tag = `RELEASE_TAG`; `versionName`/`versionCode` stay placeholders.
+- `STATE.md` trimmed from 54 KB to about 10 KB; full copy in `orchestration/archive/STATE-history-2026-12-19.md`. Version source of truth written down (`docs/WORKFLOW.md` section 8): git tag = `RELEASE_TAG`; `versionName`/`versionCode` stay placeholders (superseded 2026-12-20: one version source).
 - Not adopted: `.wolf/` (bookkeeping cost exceeds benefit for one module), CI (removed 2026-12-16), an RSI proposal (none exists in a private repo of the owner's; searched all branches).
 
 ## 2026-12-19: Release signing dropped, debug key stays
 User: "let's ditch the signing just use the debug key now". A real release key (brief 029) worked locally, but the GitHub release workflow kept failing with "keystore password was incorrect" from the secrets, and the user's first two keys were replaced (forgotten password; real name in the public cert DN). Releases go back to the local debug key (`~/.android/debug.keystore` on the user's PC), built and uploaded from this PC as before v0.6. Side effect: v0.6 updates v0.5.x installs in place. `release.yml`, `docs/RELEASING.md` and `keystore.properties.example` removed; `ci.yml` (unit tests) and the compressed native libs stay. The debug key must not be lost or regenerated, or every user must uninstall to update. Revisit before any store listing.
+
+## 2026-12-20: Toolbar tab swipe (mock direction A)
+Built as approved (`docs/design/tabswipe-mock`, not merged). Deviations: the first-use hint flag is a DataStore boolean (`MarkerStore` is the identity file, not a key-value store); no page crossfade (instant swap) so `ThumbnailStore` stays untouched; commit and cap distances count from where the drag engages (after touch slop). The gesture reads in the Initial pass so a long URL's own text scroll cannot take the drag.
+
+## 2026-12-20: One version source, v1.0.0 (supersedes "versionName/versionCode stay placeholders", 2026-12-19)
+- Owner: the first public release is `v1.0.0`. `app/build.gradle.kts` holds one `releaseTag = "v1.0.0"`; `versionName` (`1.0.0`), `versionCode` (`major*10000 + minor*100 + patch` = 10000) and `BuildConfig.RELEASE_TAG` are derived from it. Settings > About shows `BuildConfig.VERSION_NAME`; the update check compares `RELEASE_TAG`.
+- Why: three hand-edited sources had drifted (About "1.0.0-alpha", update check "v0.6.1", `versionCode` never above 1; audit B3). The new `versionCode` is above the old 1, so installs update in place, and it rises with every release as long as minor and patch stay below 100 (the build fails otherwise).
+- Release step: bump `releaseTag`, README chip and install filename together in the release commit, then tag (`docs/WORKFLOW.md` section 8). This change is not that commit, so the README still says v0.6.1 until the lead releases v1.0.0.
+
+## 2026-12-20: Pin tabs, direction B
+Built as approved (`origin/qol-pin-mock`, not merged). Owner: Delete browsing data closes pinned tabs and its dialog says so; no pin cap. Deviations: no snackbar outline, no TalkBack focus move after unpin, filled pin = Unpin and outlined = Pin (no crossed-pin icon), "Pinned tabs stay put" Unpin unpins all pinned tabs of the attempt.

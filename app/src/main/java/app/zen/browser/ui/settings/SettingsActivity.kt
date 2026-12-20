@@ -22,8 +22,6 @@ import androidx.compose.ui.graphics.Color
 import android.app.Activity
 import android.content.Intent
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -89,9 +87,14 @@ import org.mozilla.geckoview.GeckoSession.PermissionDelegate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -184,6 +187,25 @@ private enum class Section(val title: String, val summary: String, val icon: Ima
     ACCESSIBILITY("Accessibility", "Text size, zoom, motion", Icons.Outlined.Accessibility),
     MISC("Miscellaneous", "Light colours", Icons.Outlined.MoreHoriz),
     ABOUT("About", "Version, engine and license", Icons.Outlined.Info),
+    // Pages below About: not listed on the Settings home (see [hiddenFromHome]); Back goes to [parent].
+    LICENSES("Open-source licenses", "Libraries Zen is built with", Icons.Outlined.Info),
+    PRIVACY_NOTICE("Privacy notice", "What Zen stores and what it sends", Icons.Outlined.Info),
+    LICENSE_APACHE("Apache License 2.0", "", Icons.Outlined.Info),
+    LICENSE_MPL("Mozilla Public License 2.0", "", Icons.Outlined.Info),
+}
+
+private val hiddenFromHome = setOf(
+    Section.PASSWORDS, Section.PERMISSIONS, Section.TRANSLATIONS,
+    Section.LICENSES, Section.PRIVACY_NOTICE, Section.LICENSE_APACHE, Section.LICENSE_MPL,
+)
+
+/** Where Back goes from [this]; null leaves for the Settings home. */
+private fun Section?.parent(): Section? = when (this) {
+    Section.PASSWORDS, Section.PERMISSIONS -> Section.PRIVACY
+    Section.TRANSLATIONS -> Section.GENERAL
+    Section.LICENSES, Section.PRIVACY_NOTICE -> Section.ABOUT
+    Section.LICENSE_APACHE, Section.LICENSE_MPL -> Section.LICENSES
+    else -> null
 }
 
 @Composable
@@ -204,11 +226,7 @@ fun SettingsScreen(
     val release by viewModel.releaseUpdates.available.collectAsStateWithLifecycle()
     val context = LocalContext.current
     BackHandler(enabled = deleting || (section != null && deepLinked == null)) {
-        if (!deleting) section = when (section) {
-            Section.PASSWORDS, Section.PERMISSIONS -> Section.PRIVACY
-            Section.TRANSLATIONS -> Section.GENERAL
-            else -> null
-        }
+        if (!deleting) section = section.parent()
     }
     LaunchedEffect(clearResult) {
         clearResult?.let { result ->
@@ -235,11 +253,7 @@ fun SettingsScreen(
                     IconButton(
                         onClick = {
                             if (deepLinked != null || section == null) onClose()
-                            else section = when (section) {
-                                Section.PASSWORDS, Section.PERMISSIONS -> Section.PRIVACY
-                                Section.TRANSLATIONS -> Section.GENERAL
-                                else -> null
-                            }
+                            else section = section.parent()
                         },
                         enabled = !deleting,
                     ) {
@@ -278,12 +292,13 @@ fun SettingsScreen(
                             }
                         }
                     }
-                    Section.entries.filter { it !in setOf(Section.PASSWORDS, Section.PERMISSIONS, Section.TRANSLATIONS) }.forEach { s ->
+                    Section.entries.filter { it !in hiddenFromHome }.forEach { s ->
                         item(key = s.name) { NavRow(s.icon, s.title, s.summary) { section = s } }
                     }
                 }
                 Section.PASSWORDS -> PasswordSettings(viewModel, content)
-                else -> Column(content.verticalScroll(rememberScrollState()).padding(bottom = ZenSpacing.xl)) {
+                // key(): each page gets its own scroll state, so a text page opens at its top.
+                else -> key(current) { Column(content.verticalScroll(rememberScrollState()).padding(bottom = ZenSpacing.xl)) {
                     when (current) {
                         Section.GENERAL -> GeneralSettings(viewModel, onLanguages = { section = Section.TRANSLATIONS })
                         Section.TRANSLATIONS -> TranslationSettings(viewModel)
@@ -298,9 +313,19 @@ fun SettingsScreen(
                         Section.DATA -> DataSettings(viewModel)
                         Section.ACCESSIBILITY -> AccessibilitySettings(viewModel)
                         Section.MISC -> MiscSettings(viewModel)
-                        Section.ABOUT -> AboutSettings(viewModel)
+                        Section.ABOUT -> AboutSettings(viewModel,
+                            onPrivacyNotice = { section = Section.PRIVACY_NOTICE },
+                            onLicenses = { section = Section.LICENSES })
+                        Section.PRIVACY_NOTICE -> PrivacyNoticePage(onLink = { openSettingsTab(context, it) })
+                        Section.LICENSES -> LicensesPage(onLink = { openSettingsTab(context, it) },
+                            onApache = { section = Section.LICENSE_APACHE }, onMpl = { section = Section.LICENSE_MPL })
+                        Section.LICENSE_APACHE -> LicenseTextPage(LegalAssets.APACHE,
+                            "Applies to most libraries Zen is built with, and to the reader's Readability code.")
+                        Section.LICENSE_MPL -> LicenseTextPage(LegalAssets.MPL,
+                            "Applies to Zen itself, to GeckoView and to Mozilla's reader code.")
                     }
                 }
+                } // key
             }
         }
     }
@@ -416,6 +441,7 @@ private fun TabsSettings(viewModel: SettingsViewModel) {
 private fun AppearanceSettings(viewModel: SettingsViewModel, hideToolbarWhileScrolling: Boolean) {
     val toolbar by viewModel.toolbarPosition.collectAsStateWithLifecycle()
     val fullscreenBrowsing by viewModel.fullscreenBrowsing.collectAsStateWithLifecycle()
+    val tabSwipe by viewModel.tabSwipe.collectAsStateWithLifecycle()
     val accent by viewModel.accent.collectAsStateWithLifecycle()
     GroupLabel(stringResource(R.string.onboarding_accent_label))
     AccentSwatches(
@@ -435,6 +461,12 @@ private fun AppearanceSettings(viewModel: SettingsViewModel, hideToolbarWhileScr
         summary = "Scroll down to see more of the page. Scroll up to show the toolbar.",
         checked = hideToolbarWhileScrolling,
         onChange = { viewModel.set(PrefKeys.HIDE_TOOLBAR_WHILE_SCROLLING, it) },
+    )
+    SwitchRow(
+        title = "Swipe address bar to switch tabs",
+        summary = "Swipe left or right on the address bar to move between tabs.",
+        checked = tabSwipe,
+        onChange = { viewModel.set(PrefKeys.TAB_SWIPE, it) },
     )
     SwitchRow(
         title = stringResource(R.string.fullscreen_browsing),
@@ -620,6 +652,14 @@ private fun PrivatePasscodeDialog(stored: String, onDismiss: () -> Unit, onSave:
     var passcode by remember(stored) { mutableStateOf("") }
     var confirm by remember(stored) { mutableStateOf("") }
     var wrong by remember(stored) { mutableStateOf(false) }
+    // PBKDF2 runs off the main thread; the scope dies with the dialog, so dismissing mid-hash drops the result.
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    fun hashing(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        scope.launch { try { block() } finally { busy = false } }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -627,12 +667,12 @@ private fun PrivatePasscodeDialog(stored: String, onDismiss: () -> Unit, onSave:
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {
                 if (changing) {
-                    PasscodeField("Passcode", passcode, { passcode = it })
-                    PasscodeField("Confirm", confirm, { confirm = it })
+                    PasscodeField("Passcode", passcode, { passcode = it }, enabled = !busy)
+                    PasscodeField("Confirm", confirm, { confirm = it }, enabled = !busy)
                     Text("Use at least 4 characters. Letters, digits and symbols are allowed.",
                         style = MaterialTheme.typography.bodyMedium)
                 } else {
-                    PasscodeField("Current passcode", current, { current = it; wrong = false }, isError = wrong)
+                    PasscodeField("Current passcode", current, { current = it; wrong = false }, isError = wrong, enabled = !busy)
                     if (wrong) Text("Wrong passcode", color = MaterialTheme.colorScheme.error)
                 }
             }
@@ -640,20 +680,24 @@ private fun PrivatePasscodeDialog(stored: String, onDismiss: () -> Unit, onSave:
         confirmButton = {
             if (changing) {
                 TextButton(
-                    enabled = isValidPasscode(passcode) && passcode.trim() == confirm.trim(),
-                    onClick = { onSave(hashPasscode(passcode)) },
-                ) { Text("Save") }
+                    enabled = !busy && isValidPasscode(passcode) && passcode.trim() == confirm.trim(),
+                    onClick = { hashing { onSave(withContext(Dispatchers.Default) { hashPasscode(passcode) }) } },
+                ) { Text(if (busy) "Saving…" else "Save") }
             } else {
                 Row {
-                    TextButton(onClick = {
-                        if (passcodeMatches(current, stored)) {
-                            changing = true
-                            current = ""
-                            wrong = false
-                        } else wrong = true
-                    }) { Text("Change") }
-                    TextButton(onClick = {
-                        if (passcodeMatches(current, stored)) onSave("") else wrong = true
+                    TextButton(enabled = !busy, onClick = {
+                        hashing {
+                            if (withContext(Dispatchers.Default) { passcodeMatches(current, stored) }) {
+                                changing = true
+                                current = ""
+                                wrong = false
+                            } else wrong = true
+                        }
+                    }) { Text(if (busy) "Checking…" else "Change") }
+                    TextButton(enabled = !busy, onClick = {
+                        hashing {
+                            if (withContext(Dispatchers.Default) { passcodeMatches(current, stored) }) onSave("") else wrong = true
+                        }
                     }) { Text("Turn off") }
                 }
             }
@@ -663,9 +707,10 @@ private fun PrivatePasscodeDialog(stored: String, onDismiss: () -> Unit, onSave:
 }
 
 @Composable
-private fun PasscodeField(label: String, value: String, onChange: (String) -> Unit, isError: Boolean = false) {
+private fun PasscodeField(label: String, value: String, onChange: (String) -> Unit, isError: Boolean = false, enabled: Boolean = true) {
     OutlinedTextField(
         value = value,
+        enabled = enabled,
         onValueChange = onChange,
         label = { Text(label) },
         singleLine = true,
@@ -852,21 +897,10 @@ private fun AccessibilitySettings(viewModel: SettingsViewModel) {
 }
 
 @Composable
-private fun AboutSettings(viewModel: SettingsViewModel) {
+private fun AboutSettings(viewModel: SettingsViewModel, onPrivacyNotice: () -> Unit, onLicenses: () -> Unit) {
     val remote by viewModel.remoteDebugging.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val version = remember(context) {
-        runCatching {
-            val pm = context.packageManager
-            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
-            } else {
-                @Suppress("DEPRECATION") pm.getPackageInfo(context.packageName, 0)
-            }
-            info.versionName
-        }.getOrNull() ?: "unknown"
-    }
-    InfoRow("Zen Android (unofficial)", "Version $version")
+    InfoRow("Zen Android (unofficial)", "Version ${app.zen.browser.BuildConfig.VERSION_NAME}")
     InfoRow("Web engine", "GeckoView ${org.mozilla.geckoview.BuildConfig.MOZILLA_VERSION}")
     val updatesEnabled by viewModel.checkForUpdates.collectAsStateWithLifecycle()
     val checking by viewModel.releaseUpdates.checking.collectAsStateWithLifecycle()
@@ -885,6 +919,8 @@ private fun AboutSettings(viewModel: SettingsViewModel) {
         }
     }
     NavRow(null, "Website", "zen-android.j4515415.workers.dev") { openSettingsTab(context, WEBSITE_URL) }
+    NavRow(null, Section.PRIVACY_NOTICE.title, Section.PRIVACY_NOTICE.summary, onPrivacyNotice)
+    NavRow(null, Section.LICENSES.title, Section.LICENSES.summary, onLicenses)
     Note("Zen has no account and sends no usage data. Searches go to the search engine you choose.")
     Note("An unofficial community project. It is not made, endorsed or supported by the Zen Browser team or Mozilla. Open source under the Mozilla Public License 2.0.")
     Divider()

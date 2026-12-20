@@ -68,7 +68,6 @@ rounded:
   xl: "24dp"
   pill: "100dp"
 spacing:
-  xxs: "2dp"
   xs: "4dp"
   page-inset: "6dp"
   s: "8dp"
@@ -155,7 +154,7 @@ A near-monochrome graded ground with a single ember accent per mode.
 - **Label Large** (600, 14sp/20sp): buttons and tab-row labels.
 
 ## Layout
-A single column on phones. The page card fills the space between the status bar and the toolbar, inset 6dp at left, right and the side away from the toolbar, with 4dp between the card and a bottom toolbar. The toolbar sits on the ground at the bottom by default, or at the top by preference, with the same anatomy. Settings and History put their top bar on the ground and their content in the same 16dp, 6dp-inset card. In fullscreen video the card drops its frame and fills the screen. Spacing follows a 4dp grid (2, 4, 8, 12, 16, 24, 32, 48dp); touch targets are at least 48dp.
+A single column on phones. The page card fills the space between the status bar and the toolbar, inset 6dp at left, right and the side away from the toolbar, with 4dp between the card and a bottom toolbar. The toolbar sits on the ground at the bottom by default, or at the top by preference, with the same anatomy. Settings and History put their top bar on the ground and their content in the same 16dp, 6dp-inset card. In fullscreen video the card drops its frame and fills the screen. Spacing follows a 4dp grid (4, 8, 12, 16, 24, 32, 48dp); touch targets are at least 48dp.
 
 ## Elevation & Depth
 Flat with tonal layering. The only depth cues are the graded ground, the card's lighter fill and its 1dp hairline edge (white 8% on dark, ink 9% on light, lilac 14% in private). Menus and dialogs use Material 3's tonal containers (surfaceContainerHigh) and default elevation; there are no custom drop shadows.

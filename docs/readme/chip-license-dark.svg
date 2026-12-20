@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 118 22" width="118" height="22" role="img" aria-label="License: MPL-2.0">
+  <rect x=".5" y=".5" width="117" height="21" rx="10.5" fill="#EDE7EC" fill-opacity="0.04" stroke="#B8AFB6" stroke-opacity="0.4"/>
+  <g transform="translate(8 5) scale(.375)" fill="none" stroke="#B8AFB6" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round" color="#B8AFB6"><path d="M7 3h13l5 5v21H7z"/><path d="M20 3v5h5M11 16h10M11 23h10"/></g>
+  <text x="25" y="14.5" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="11" fill="#B8AFB6"><tspan>license</tspan><tspan dx="5" font-weight="600" fill="#EDE7EC">MPL-2.0</tspan></text>
+</svg>

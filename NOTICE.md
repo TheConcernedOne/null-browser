@@ -24,6 +24,15 @@ The versions are in `app/build.gradle.kts` and `gradle.properties`. Licenses are
 | OkHttp | Apache-2.0 |
 | Gson | Apache-2.0 |
 | Coil | Apache-2.0 |
+| RxJava 3 (pulled in by Compose runtime-rxjava3) | Apache-2.0 |
+| Readability.js and Readability-readerable.js, Arc90 Inc 2010 (reader mode; Apache headers at `app/src/main/assets/extensions/reader/Readability.js:1-15` and `Readability-readerable.js:9-20`) | Apache-2.0 |
+| Google Play services Tasks and Basement (pulled in by kotlinx-coroutines-play-services; not used by the app's own code) | Android Software Development Kit License, not Apache-2.0: <https://developer.android.com/studio/terms.html> |
+
+The reader's own script `reader.js` is Mozilla code under the Mozilla Public License 2.0.
+
+GeckoView may pull in further Google Play services libraries under the same Android SDK license; check its published dependency list if it matters to you.
+
+The full Apache License 2.0 and Mozilla Public License 2.0 texts are in the app under Settings > About > Open-source licenses, and in `app/src/main/assets/legal/`.
 
 Used for tests only (not shipped in the app): JUnit (EPL-1.0), Robolectric (MIT), AndroidX Test (Apache-2.0).
 

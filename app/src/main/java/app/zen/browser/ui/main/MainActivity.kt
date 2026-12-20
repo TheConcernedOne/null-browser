@@ -38,7 +38,6 @@ import app.zen.browser.service.formatFileSize
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -245,10 +244,9 @@ class MainActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        val low = level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
-            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
-            level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
-        if (low) viewModel.onTrimMemory()
+        val response = trimResponse(level)
+        if (response.dropThumbnails) viewModel.trimThumbnails()
+        if (response.closeSessions) viewModel.onTrimMemory()
     }
 
     private fun openFromIntent(intent: Intent?) {
@@ -263,6 +261,10 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        if (intent?.action == Intent.ACTION_SEND || intent?.action == Intent.ACTION_PROCESS_TEXT) {
+            openSharedText(intent)
+            return
+        }
         if (intent?.action != Intent.ACTION_VIEW) return
         val url = intent.dataString ?: return
         if (url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)) {
@@ -270,6 +272,25 @@ class MainActivity : ComponentActivity() {
                 onboardingViewModel.awaitDecision()
                 viewModel.createNewTab(url)
             }
+        }
+    }
+
+    /** Share sheet and "Search with Zen": a link opens in a new tab, other text is searched. Never a private tab. */
+    private fun openSharedText(intent: Intent) {
+        // Reopening Zen from Recents replays the launch intent; it must not open the shared text again.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        // Another app controls the extras: a malformed one must not crash us.
+        val target = runCatching {
+            incomingIntentTarget(
+                intent.action,
+                intent.getCharSequenceExtra(Intent.EXTRA_TEXT),
+                intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT),
+            )
+        }.getOrDefault(IncomingTarget.Ignore)
+        if (target == IncomingTarget.Ignore) return
+        lifecycleScope.launch {
+            onboardingViewModel.awaitDecision()
+            viewModel.openIncoming(target)
         }
     }
 
@@ -306,6 +327,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     val position by viewModel.toolbarPosition.collectAsStateWithLifecycle()
     val hideToolbar by viewModel.hideToolbarWhileScrolling.collectAsStateWithLifecycle()
     val fullscreenBrowsing by viewModel.fullscreenBrowsing.collectAsStateWithLifecycle()
+    val tabSwipe by viewModel.tabSwipe.collectAsStateWithLifecycle()
+    val tabSwipeHint by viewModel.tabSwipeHint.collectAsStateWithLifecycle()
     val tabView by viewModel.tabView.collectAsStateWithLifecycle()
     val thumbnailVersions by viewModel.thumbnailVersions.collectAsStateWithLifecycle()
     val protection by viewModel.trackingProtection.collectAsStateWithLifecycle()
@@ -515,10 +538,35 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                 }
                 is BrowserEvent.TabsClosed -> scope.launch {
                     snackbar.currentSnackbarData?.dismiss()
-                    val result = snackbar.showSnackbar(
-                        "Tabs closed: ${event.count}", actionLabel = "Undo", duration = SnackbarDuration.Long,
-                    )
+                    val message = if (event.pinnedKept == 0) "Tabs closed: ${event.count}" else {
+                        val res = context.resources
+                        res.getQuantityString(R.plurals.tabs_closed_count, event.count, event.count) + ", " +
+                            res.getQuantityString(R.plurals.pinned_stays_count, event.pinnedKept, event.pinnedKept)
+                    }
+                    val result = snackbar.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Long)
                     if (result == SnackbarResult.ActionPerformed) viewModel.restoreClosedTab()
+                }
+                is BrowserEvent.PinChanged -> scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val message = when {
+                        event.pinned && event.groupTitle != null -> context.getString(R.string.tab_pinned_from_group, event.groupTitle)
+                        event.pinned -> context.getString(R.string.tab_pinned)
+                        event.undoable -> context.getString(R.string.tab_unpinned_named, event.title)
+                        else -> context.getString(R.string.tab_unpinned)
+                    }
+                    val result = snackbar.showSnackbar(
+                        message, actionLabel = if (event.undoable) context.getString(R.string.pin_undo) else null,
+                        duration = if (event.undoable) SnackbarDuration.Long else SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.undoPin(event)
+                }
+                is BrowserEvent.PinnedStayPut -> scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val result = snackbar.showSnackbar(
+                        context.getString(R.string.pinned_stay_put), actionLabel = context.getString(R.string.pin_unpin),
+                        duration = SnackbarDuration.Long,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.unpinTabs(event.tabIds)
                 }
                 is BrowserEvent.InactiveTabsClosed -> scope.launch {
                     snackbar.currentSnackbarData?.dismiss()
@@ -560,12 +608,18 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     }
 
     val trayActions = TabTrayActions(
-        onSelectTab = { id -> viewModel.selectTab(id); closeTray() },
+        onSelectTab = { id ->
+            if (id != currentTabId) viewModel.onTrayPick(modeTabs.size)
+            viewModel.selectTab(id)
+            closeTray()
+        },
         onCloseTab = viewModel::closeTab,
         onCloseTabs = viewModel::closeTabs,
         onCloseAll = { privateMode -> viewModel.closeAllTabs(privateMode) },
         onNewTab = { privateMode -> viewModel.createNewTab(isPrivate = privateMode, onCreated = ::closeTray) },
         onMoveTab = viewModel::moveTab,
+        onSetPinned = { id, pinned -> viewModel.setPinned(id, pinned, undoable = true) },
+        onUnpinTabs = viewModel::unpinTabs,
         onTabSettings = { openSettings(SettingsActivity.SECTION_TABS) },
         onDismiss = ::closeTray,
         onCreateGroup = viewModel::createGroup,
@@ -606,6 +660,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         onSettings = { openSettings() },
         onFind = { focusManager.clearFocus(); viewModel.openFind() },
         onToggleBookmark = viewModel::toggleBookmark,
+        onTogglePin = { currentTab?.let { viewModel.setPinned(it.id, !it.isPinned) } },
         onBookmarks = { historyLauncher.launch(Intent(context, BookmarksActivity::class.java)) },
         onAddToHomeScreen = ::addToHomeScreen,
         onDownloads = { context.startActivity(Intent(context, DownloadsActivity::class.java)) },
@@ -637,6 +692,13 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
             }
         }
 
+        val tablet = showsTabStrip(LocalConfiguration.current.smallestScreenWidthDp)
+        // A derived flag, so the toolbar does not recompose on every frame of a hide-on-scroll.
+        val toolbarAtRest by remember { derivedStateOf { animatedHidden.value == 0f } }
+        // The tab manager's order, so a swipe lands where the tray would; none while private tabs are locked away.
+        val swipeTabs = remember(modeTabs, groups, isPrivate, privateHidden) {
+            if (isPrivate && privateHidden) emptyList() else swipeEntries(modeTabs, groups, isPrivate)
+        }
         val toolbar: @Composable () -> Unit = {
             BrowserModeTheme(isPrivate) {
                 if (findOpen) {
@@ -660,12 +722,14 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                         privateHidden = privateHidden,
                         ublockAction = browserActions[UBLOCK_EXTENSION_ID],
                         translationsSupported = translationsSupported,
+                        swipeTabs = swipeTabs,
+                        swipeActive = { tabSwipe && !tablet && !fullscreen && toolbarAtRest },
+                        swipeHint = tabSwipeHint,
+                        onSwipeHintDismiss = viewModel::dismissTabSwipeHint,
                     )
                 }
             }
         }
-
-        val tablet = showsTabStrip(LocalConfiguration.current.smallestScreenWidthDp)
         val tabStrip: @Composable () -> Unit = {
             BrowserModeTheme(isPrivate) {
                 TabStrip(
@@ -674,6 +738,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                     currentTabId = currentTabId,
                     onSelectTab = viewModel::selectTab,
                     onCloseTab = viewModel::closeTab,
+                    onUnpinTab = { id -> viewModel.setPinned(id, false, undoable = true) },
                     onNewTab = { viewModel.createNewTab(isPrivate = isPrivate) },
                 )
             }

@@ -1,6 +1,6 @@
 # QoL research for the next build wave (2026-12-19)
 
-Report only, no code changed. Repo state: v0.5.2, GeckoView `162.0.20261204170453` (`gradle.properties:29`), minSdk 26, targetSdk 37.
+Report only, no code changed. Repo state when written: v0.5.2 (v0.6.1 shipped later the same day), GeckoView `162.0.20261204170453` (`gradle.properties:29`), minSdk 26, targetSdk 37.
 Author: Sonnet 5.5 lead from four Haiku research digests plus the lead's own greps; reviewed by an Opus subagent (see the last section).
 
 ## How to read this
