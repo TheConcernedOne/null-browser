@@ -55,7 +55,7 @@ Each finding: severity, `file:line`, concrete fix. Verify each against the code 
 
 ## 7. PR rules
 - Branch from `master`, name `<area>-<slug>` (for example `wave0-workflow`). One topic per PR, small.
-- PR goes to `TheConcernedOne/zen-android-unofficial`, base `master`, using `.github/pull_request_template.md`. Never merge your own PR; the owner merges.
+- PR goes to `TheConcernedOne/null-browser`, base `master`, using `.github/pull_request_template.md`. Never merge your own PR; the owner merges.
 - Conventional commits (`feat:`, `fix:`, `docs:`, `chore:`). No attribution lines. MPL header only on new source files.
 - Quote the commands you ran and their results. Say what was skipped or not verified.
 - No CI workflows (removed on purpose). `verify-build.ps1` is the check.

@@ -8,8 +8,8 @@ import java.net.URI
 import java.math.BigInteger
 
 internal const val RELEASE_CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
-internal const val RELEASES_PAGE = "https://github.com/TheConcernedOne/zen-android-unofficial/releases"
-internal const val LATEST_RELEASE_API = "https://api.github.com/repos/TheConcernedOne/zen-android-unofficial/releases/latest"
+internal const val RELEASES_PAGE = "https://github.com/TheConcernedOne/null-browser/releases"
+internal const val LATEST_RELEASE_API = "https://api.github.com/repos/TheConcernedOne/null-browser/releases/latest"
 
 internal fun releaseCheckDue(enabled: Boolean, lastAttempt: Long, now: Long): Boolean =
     enabled && (lastAttempt <= 0L || (now >= lastAttempt && now - lastAttempt >= RELEASE_CHECK_INTERVAL_MS))
@@ -31,10 +31,16 @@ internal fun isNewerRelease(candidate: String, current: String): Boolean {
     return false
 }
 
+/** The repo was renamed from zen-android-unofficial (2026-12-20); GitHub may still hand out the old path. */
+private val RELEASE_TAG_PATHS = listOf(
+    "/TheConcernedOne/null-browser/releases/tag/",
+    "/TheConcernedOne/zen-android-unofficial/releases/tag/",
+)
+
 internal fun isReleasePage(url: String): Boolean = runCatching {
     val uri = URI(url)
     uri.scheme == "https" && uri.host == "github.com" && uri.rawUserInfo == null &&
-        uri.port == -1 && uri.path.startsWith("/TheConcernedOne/zen-android-unofficial/releases/tag/")
+        uri.port == -1 && RELEASE_TAG_PATHS.any { uri.path.startsWith(it) }
 }.getOrDefault(false)
 
 data class AvailableRelease(val tag: String, val url: String)

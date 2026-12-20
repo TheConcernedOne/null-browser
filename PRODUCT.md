@@ -26,7 +26,7 @@ One-handed phone use, mostly in the dark theme; frequent tab switching (often 20
 - Dependency/version changes need explicit approval.
 
 ## Brand Commitments
-- Name: "Null Browser" (repo `zen-android-unofficial`), an independent MPL 2.0 community project with a disclaimer that its design is inspired by Zen Browser and that it is not made or endorsed by Zen Browser or Mozilla (DECISIONS 2026-12-20; earlier name in DECISIONS 2026-12-16; renamed from "zen-android (unofficial)" because the Zen name is a trademark risk).
+- Name: "Null Browser" (repo `null-browser`), an independent MPL 2.0 community project with a disclaimer that its design is inspired by Zen Browser and that it is not made or endorsed by Zen Browser or Mozilla (DECISIONS 2026-12-20; earlier name in DECISIONS 2026-12-16; renamed from "zen-android (unofficial)" because the Zen name is a trademark risk).
 - The UI must be a noticeable nod to Zen desktop's UI (user, 2026-12-15), yet a mobile take on it, not a 1:1 clone.
 - Fixed own palette; Material You wallpaper colour is off (user, 2026-12-15).
 - Private browsing stays visibly purple-marked.

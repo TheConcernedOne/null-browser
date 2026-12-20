@@ -34,5 +34,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "zen-android-unofficial"
+rootProject.name = "null-browser"
 include(":app")

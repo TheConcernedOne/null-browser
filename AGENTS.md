@@ -1,7 +1,7 @@
 # AGENTS.md: shared engineering rules (Claude Code + Codex)
 
 ## Project
-Null Browser (independent community project, MPL 2.0; repo name zen-android-unofficial): Kotlin, Jetpack Compose, GeckoView, Hilt, Room, DataStore. Single module `:app`, flavor `geckoview`.
+Null Browser (independent community project, MPL 2.0; repo `TheConcernedOne/null-browser`): Kotlin, Jetpack Compose, GeckoView, Hilt, Room, DataStore. Single module `:app`, flavor `geckoview`.
 - App source: `app/src/main/java/app/zen/browser/` (subfolders by area, e.g. `ui/`, `db/`, `gecko/`, `prefs/`, `service/`; list the folder).
 - Build config: `settings.gradle.kts` (plugin resolution pins), `build.gradle.kts`, `gradle.properties`, `app/build.gradle.kts` (version fields: see `docs/WORKFLOW.md` "Versions").
 - Archived side projects (not part of the app build; don't build or edit): `archive/KaptRescue/`, `archive/compiler-plugins/`. History: `docs/archive/kapt-investigation/` (stale).
@@ -19,7 +19,7 @@ Null Browser (independent community project, MPL 2.0; repo name zen-android-unof
 3. **Scope:** change only what the task requires. No dependency, plugin, Kotlin/AGP/Gradle version or repository changes without explicit approval in the brief.
 4. **Preserve user work:** never revert, reformat or delete files you did not create. `*.bak` / `*_fixed.kt` / `*.diff` belong to the user.
 5. **Secrets and privacy:** never read, print, edit or commit `local.properties`, keystores, `auth.json` or tokens. No emails, personal paths or phone identifiers in committed files.
-6. **Git:** GitHub remote `origin` (public) = TheConcernedOne/zen-android-unofficial, default branch `master`. Branches and PRs only; never push to `master`, never merge your own PR. Push as the GitHub account with write access that the brief names (`gh auth switch --user <it>` first; if the brief does not name one, ask the owner). Conventional commit messages. MPL header only on new source files. Don't commit, push, rebase or reset unless the brief says so. No CI workflows (removed on purpose, DECISIONS 2026-12-16).
+6. **Git:** GitHub remote `origin` (public) = TheConcernedOne/null-browser, default branch `master`. Branches and PRs only; never push to `master`, never merge your own PR. Push as the GitHub account with write access that the brief names (`gh auth switch --user <it>` first; if the brief does not name one, ask the owner). Conventional commit messages. MPL header only on new source files. Don't commit, push, rebase or reset unless the brief says so. No CI workflows (removed on purpose, DECISIONS 2026-12-16).
 7. **Disagreement:** don't accept another agent's conclusion on authority. Re-check the source, or run the test.
 8. **Bug log:** before fixing a bug or build failure, search `orchestration/BUGLOG.md` for the error text or file. After fixing it (or after a failed attempt), append an entry in its format, including what did not work.
 

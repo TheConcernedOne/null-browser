@@ -40,8 +40,12 @@ class ReleasePolicyTest {
 
     @Test fun releaseLinksStayInThisRepositoryOnGitHub() {
         assertTrue(isReleasePage("$RELEASES_PAGE/tag/v0.6"))
-        assertFalse(isReleasePage("http://github.com/TheConcernedOne/zen-android-unofficial/releases/tag/v0.6"))
-        assertFalse(isReleasePage("https://github.com.evil.test/TheConcernedOne/zen-android-unofficial/releases/tag/v0.6"))
+        assertTrue(isReleasePage("https://github.com/TheConcernedOne/null-browser/releases/tag/v0.7"))
+        assertTrue(isReleasePage("https://github.com/TheConcernedOne/zen-android-unofficial/releases/tag/v0.6"))
+        assertFalse(isReleasePage("https://github.com/TheConcernedOne/null-browser/releases"))
+        assertFalse(isReleasePage("https://github.com/TheConcernedOne/null-browser-fork/releases/tag/v0.6"))
+        assertFalse(isReleasePage("http://github.com/TheConcernedOne/null-browser/releases/tag/v0.6"))
+        assertFalse(isReleasePage("https://github.com.evil.test/TheConcernedOne/null-browser/releases/tag/v0.6"))
         assertFalse(isReleasePage("https://github.com/other/repo/releases/tag/v0.6"))
         assertFalse(isReleasePage("javascript:alert(1)"))
     }
