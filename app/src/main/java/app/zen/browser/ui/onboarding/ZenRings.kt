@@ -74,18 +74,13 @@ internal fun ZenRings(motion: WelcomeMotion, returning: Boolean, enabled: Boolea
                 }
                 .clearAndSetSemantics { }
                 .drawWithCache {
-                    // Crop the adaptive icon's empty 108-unit inset; preserve all ring/stroke ratios.
-                    val unit = (size.minDimension - 12.dp.toPx()) / 54f
-                    val radii = floatArrayOf(27f * unit, 18f * unit, 9.5f * unit)
-                    val strokes = arrayOf(
-                        Stroke(3.2f * unit, cap = StrokeCap.Round),
-                        Stroke(2.4f * unit, cap = StrokeCap.Round),
-                        Stroke(2f * unit, cap = StrokeCap.Round),
-                    )
-                    val ringColors = arrayOf(colors.primary, colors.onBackground, colors.onBackground)
-                    val alphas = floatArrayOf(1f, 0.75f, 0.45f)
-                    val starts = intArrayOf(160, 300, 420)
-                    val phases = floatArrayOf(0f, 0.35f, 0.7f)
+                    // Crop the adaptive icon's empty 108-unit inset; the empty-set mark spans 66 units
+                    // (circle radius 21, slash corners on the circle's bounding square).
+                    val unit = (size.minDimension - 12.dp.toPx()) / 66f
+                    val circleRadius = 21f * unit
+                    val markStroke = Stroke(5f * unit, cap = StrokeCap.Round)
+                    val starts = intArrayOf(160, 420)
+                    val phases = floatArrayOf(0f, 0.35f)
                     val bright = lerp(colors.primary, Color.White, 0.55f)
                     val orbit = Brush.sweepGradient(
                         0f to bright.copy(alpha = 0f),
@@ -100,31 +95,42 @@ internal fun ZenRings(motion: WelcomeMotion, returning: Boolean, enabled: Boolea
                         val flash = if (returning && !motion.reduced) {
                             motion.enter(970, 160) * (1f - motion.enter(1_130, 540))
                         } else 0f
-                        for (index in 0..2) {
-                            val radius = radii[index] * motion.breath(phases[index])
-                            val sweep = if (returning) 360f else
-                                360f * motion.enter(starts[index], 900, WelcomeInOutCubic)
-                            val opacity = if (returning && !motion.reduced) 0.6f + 0.4f * recognition
-                                else motion.enter(starts[index], 360)
-                            if (sweep > 0f) drawArc(
-                                color = if (index == 0) lerp(ringColors[index], bright, flash) else ringColors[index],
-                                startAngle = -90f,
-                                sweepAngle = sweep,
-                                useCenter = false,
-                                topLeft = Offset(center.x - radius, center.y - radius),
-                                size = Size(radius * 2f, radius * 2f),
-                                alpha = alphas[index] * if (index == 0) maxOf(opacity, flash) else opacity,
-                                style = strokes[index],
-                            )
-                        }
+                        fun opacityAt(index: Int) = if (returning && !motion.reduced) 0.6f + 0.4f * recognition
+                            else motion.enter(starts[index], 360)
+                        val radius = circleRadius * motion.breath(phases[0])
+                        val circleSweep = if (returning) 360f else
+                            360f * motion.enter(starts[0], 900, WelcomeInOutCubic)
+                        if (circleSweep > 0f) drawArc(
+                            color = lerp(colors.primary, bright, flash),
+                            startAngle = -90f,
+                            sweepAngle = circleSweep,
+                            useCenter = false,
+                            topLeft = Offset(center.x - radius, center.y - radius),
+                            size = Size(radius * 2f, radius * 2f),
+                            alpha = maxOf(opacityAt(0), flash),
+                            style = markStroke,
+                        )
+                        // The slash is drawn from lower left to upper right.
+                        val reach = circleRadius * motion.breath(phases[1])
+                        val slashFrom = Offset(center.x - reach, center.y + reach)
+                        val slashTo = Offset(center.x + reach, center.y - reach)
+                        val slashProgress = if (returning) 1f else motion.enter(starts[1], 700, WelcomeInOutCubic)
+                        if (slashProgress > 0f) drawLine(
+                            color = colors.onBackground,
+                            start = slashFrom,
+                            end = androidx.compose.ui.geometry.lerp(slashFrom, slashTo, slashProgress),
+                            strokeWidth = markStroke.width,
+                            cap = StrokeCap.Round,
+                            alpha = opacityAt(1),
+                        )
                         if (!motion.reduced) {
-                            val radius = radii[0] * motion.breath(0f)
+                            val radius = circleRadius * motion.breath(0f)
                             rotate((motion.seconds - 2.2f).coerceAtLeast(0f) * 40f - 90f) {
                                 drawArc(
                                     brush = orbit, startAngle = 322f, sweepAngle = 38f, useCenter = false,
                                     topLeft = Offset(center.x - radius, center.y - radius),
                                     size = Size(radius * 2f, radius * 2f),
-                                    alpha = motion.enter(1_500, 700), style = strokes[0],
+                                    alpha = motion.enter(1_500, 700), style = markStroke,
                                 )
                             }
                             // The two recognition echoes use the finite entrance clock, not extra jobs.
@@ -132,13 +138,13 @@ internal fun ZenRings(motion: WelcomeMotion, returning: Boolean, enabled: Boolea
                                 val start = 970 + index * 220
                                 if (motion.entrance.value >= start && motion.entrance.value <= start + 700) {
                                     val progress = motion.enter(start, 700)
-                                    drawCircle(colors.primary, radii[0] * (1f + 1.2f * progress),
+                                    drawCircle(colors.primary, circleRadius * (1f + 1.2f * progress),
                                         alpha = 0.5f * (1f - progress), style = rippleStroke)
                                 }
                             }
                             for (index in ripples.indices) {
                                 val progress = ripples[index].value
-                                drawCircle(colors.primary, radii[0] * (1f + 1.2f * progress),
+                                drawCircle(colors.primary, circleRadius * (1f + 1.2f * progress),
                                     alpha = 0.5f * (1f - progress), style = rippleStroke)
                             }
                         }

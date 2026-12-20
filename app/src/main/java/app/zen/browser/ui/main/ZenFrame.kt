@@ -234,13 +234,21 @@ private fun DrawScope.drawRingArc(color: Color, radius: Float, startDeg: Float, 
     )
 }
 
-/** The large ring mark on the new-tab page: three quiet concentric rings, the outer one in the accent. */
+/** The large empty-set mark on the new-tab page: a circle in the accent crossed by a diagonal slash. */
 @Composable
 fun ZenMarkLarge(accent: Color, ink: Color, modifier: Modifier = Modifier, size: Dp = 72.dp) {
     Canvas(modifier.size(size).clearAndSetSemantics { }) {
         val r = this.size.minDimension / 2f
-        drawCircle(accent, r - 1.5.dp.toPx(), style = Stroke(2.dp.toPx()))
-        drawCircle(ink.copy(alpha = 0.40f), r * 0.68f, style = Stroke(1.5.dp.toPx()))
-        drawCircle(ink.copy(alpha = 0.22f), r * 0.38f, style = Stroke(1.25.dp.toPx()))
+        // The slash corners sit on the circle's bounding square, so the whole mark stays inside the canvas.
+        val circle = r * 0.68f
+        val stroke = 2.5.dp.toPx()
+        drawCircle(accent, circle, style = Stroke(stroke))
+        drawLine(
+            ink.copy(alpha = 0.9f),
+            start = Offset(center.x - circle, center.y + circle),
+            end = Offset(center.x + circle, center.y - circle),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
     }
 }

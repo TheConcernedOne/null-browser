@@ -129,3 +129,12 @@ Built as approved (`docs/design/tabswipe-mock`, not merged). Deviations: the fir
 
 ## 2026-12-20: Pin tabs, direction B
 Built as approved (`origin/qol-pin-mock`, not merged). Owner: Delete browsing data closes pinned tabs and its dialog says so; no pin cap. Deviations: no snackbar outline, no TalkBack focus move after unpin, filled pin = Unpin and outlined = Pin (no crossed-pin icon), "Pinned tabs stay put" Unpin unpins all pinned tabs of the attempt.
+
+## 2026-12-20: Rebrand to "Null Browser" (trademark risk)
+- User flagged that the Zen name, launcher icon and APK filename risk Zen Browser's trademark. User chose the name "Null" (offered Ebb / Stillpoint / Drift / Lull; "Tarn" and "Hush" already exist).
+- Launcher label "Null"; full name "Null Browser". Zen Browser is mentioned only descriptively ("design inspired by Zen Browser") plus the disclaimer in README, NOTICE and Settings > About.
+- New launcher icon: an original empty-set mark (circle + slash), also used by the welcome tour and new-tab page. Theme option shown as "Calm" (stored value unchanged).
+- Release APK: `null-browser-<RELEASE_TAG>.apk`, set in `app/build.gradle.kts` (androidComponents onVariants). Debug APK name unchanged.
+- Identity marker: new shared file `Documents/Null/null-identity.json`, app id `null-browser`; old `zen-android` markers still validate. Internal ids unchanged on purpose (package `app.zen.browser`, class names, `zen.*` pref keys, DB and `zen_identity.json`) so installs update in place.
+- Not done: GitHub repo rename and the `zen-android.*.workers.dev` site address (owner's call).
+- 2026-12-20 later: user asked to rename the GitHub repo too; now `TheConcernedOne/null-browser` (old URLs redirect). Release-page check accepts both repo paths. Builds up to v0.6.1 only accept the old path, so they will not show the update notice for the next release.

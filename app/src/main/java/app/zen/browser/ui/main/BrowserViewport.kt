@@ -220,7 +220,7 @@ fun NewTabPage(
             Spacer(Modifier.height(ZenSpacing.xl))
             if (isPrivate) {
                 Text(
-                    "Private tab: Zen won't save history or this tab.",
+                    "Private tab: Null won't save history or this tab.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
                     textAlign = TextAlign.Center,

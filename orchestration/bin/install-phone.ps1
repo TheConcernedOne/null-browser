@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Install a Zen APK on the phone with `adb install -r`, then precompile it.
+  Install a Null Browser APK on the phone with `adb install -r`, then precompile it.
 
   Debuggable (debug) builds are not compiled at install; they run from the APK and every process,
   including each Gecko content process, then spends ~2 s in createAppContext. A new-tab search starts
@@ -9,7 +9,7 @@
 
 .EXAMPLE
   .\orchestration\bin\install-phone.ps1                       # debug APK of this checkout
-  .\orchestration\bin\install-phone.ps1 -Apk app\build\outputs\apk\geckoview\release\app-geckoview-release.apk
+  .\orchestration\bin\install-phone.ps1 -Apk app\build\outputs\apk\geckoview\release\null-browser-vX.Y.Z.apk
   .\orchestration\bin\install-phone.ps1 -Serial <ip>:<port>
 #>
 [CmdletBinding()]

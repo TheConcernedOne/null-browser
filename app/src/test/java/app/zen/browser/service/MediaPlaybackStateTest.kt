@@ -39,7 +39,7 @@ class MediaPlaybackStateTest {
 
     @Test fun unknownOrMalformedSitesHaveAGenericFallback() {
         listOf(null, "", "not a URL", "about:blank").forEach { url ->
-            assertEquals(MediaNotificationContent("Zen media", null, null), mediaNotificationContent(MediaPlaybackState("tab", url = url)))
+            assertEquals(MediaNotificationContent("Null media", null, null), mediaNotificationContent(MediaPlaybackState("tab", url = url)))
         }
     }
 

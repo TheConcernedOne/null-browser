@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en" data-ground="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Null Browser: a quiet Android browser on Firefox's engine</title>
+  <meta name="description" content="Null Browser is an open-source, independent Android browser built on GeckoView, with a calm look inspired by Zen Browser. Private tabs, uBlock Origin, reader view and on-device translation.">
+  <meta name="theme-color" content="#1B191D">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/figtree-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    if (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches) document.documentElement.dataset.ground = 'light';
+  </script>
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
+    <a class="brand" href="#home" aria-label="Null Browser, back to top">
+      <svg viewBox="0 0 108 108" aria-hidden="true"><circle cx="54" cy="54" r="21" class="ra" stroke-width="5"/><path d="M33 75L75 33" class="ri" stroke-width="5"/></svg>
+      Null
+    </a>
+    <span class="chip">Unofficial community project</span>
+    <a class="toplink" href="https://github.com/TheConcernedOne/null-browser">GitHub</a>
+  </header>
+
+  <main class="page" id="main">
+
+    <!-- ================= Hero ================= -->
+    <section class="hero" id="home" data-path="">
+      <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <h1 aria-label="A quiet Android browser on Firefox's engine.">
+            <span class="w" style="--i:0">A</span> <span class="w" style="--i:1">quiet</span> <span class="w" style="--i:2">Android</span> <span class="w" style="--i:3">browser</span> <span class="w" style="--i:4">on</span> <span class="w" style="--i:5">Firefox's</span> <span class="w" style="--i:6">engine.</span>
+          </h1>
+          <p class="lede rise" style="--d:.9s">Null Browser's design is inspired by Zen Browser on desktop: the page floats on a soft background and the controls stay out of the way. It is open source, and it is not made by the Zen Browser team.</p>
+          <div class="cta-row rise" style="--d:1.05s">
+            <a class="btn" href="https://github.com/TheConcernedOne/null-browser/releases/latest">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>
+              Download v0.5.1
+            </a>
+            <a class="btn btn--quiet" href="https://github.com/TheConcernedOne/null-browser">Read the source</a>
+          </div>
+          <dl class="facts rise" style="--d:1.2s">
+            <div><dt>Needs</dt><dd>Android 8+</dd></div>
+            <div><dt>Size</dt><dd>200 MB</dd></div>
+            <div><dt>Licence</dt><dd>MPL 2.0</dd></div>
+          </dl>
+        </div>
+
+        <div class="hero-stage">
+          <svg class="halo" viewBox="0 0 600 600" aria-hidden="true">
+            <circle cx="300" cy="300" r="286" class="ri orbit-track" stroke-width="1.5" stroke-opacity=".12"/>
+            <circle cx="300" cy="300" r="286" class="ra orbit" stroke-width="3" pathLength="100"/>
+            <circle cx="300" cy="300" r="240" class="ra draw" stroke-width="5" pathLength="100"/>
+            <circle cx="300" cy="300" r="190" class="ri fade" stroke-width="3" stroke-opacity=".5"/>
+          </svg>
+
+          <div class="phone" role="img" aria-label="Illustration of Null Browser's new tab page: the empty-set mark above a search field, with the address bar and tab button at the bottom.">
+            <div class="screen" aria-hidden="true"><div class="screen-in">
+              <div class="status"><span>9:41</span><span class="cam"></span><span class="sig"></span></div>
+              <div class="pagecard">
+                <svg class="mark" viewBox="0 0 108 108"><circle cx="54" cy="54" r="21" class="ra" stroke-width="3.2"/><path d="M33 75L75 33" class="ri" stroke-width="3.2"/></svg>
+                <div class="sfield"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><span class="n-only">Search DuckDuckGo or enter address</span><span class="p-only">Search privately</span></div>
+                <p class="hint"><span class="n-only">Nothing open here yet. Search or type an address to start.</span><span class="p-only">Private tab. Nothing you do here is saved.</span></p>
+              </div>
+              <div class="ptool">
+                <span class="pico"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></span>
+                <div class="sfield"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><span>Search DuckDuckGo</span></div>
+                <svg class="ptab" viewBox="0 0 44 44"><circle cx="22" cy="22" r="19" class="ri" stroke-width="2.5" stroke-opacity=".16"/><circle cx="22" cy="22" r="19" class="ra loadarc" stroke-width="2.5" pathLength="100"/><circle cx="22" cy="22" r="13.5" class="ri" stroke-width="2" stroke-opacity=".45"/><circle cx="22" cy="22" r="10" class="ra p-ring" stroke-width="2"/><text x="22" y="26.5" text-anchor="middle">3</text></svg>
+                <span class="pico"><svg viewBox="0 0 24 24" class="fill"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></span>
+              </div>
+              <div class="gesture"></div>
+            </div></div>
+          </div>
+
+          <fieldset class="ground rise" style="--d:1.35s">
+            <legend>Preview the app in</legend>
+            <label><input type="radio" name="ground" value="dark" checked><span><i></i>Dark</span></label>
+            <label><input type="radio" name="ground" value="light"><span><i></i>Light</span></label>
+            <label><input type="radio" name="ground" value="private"><span><i></i>Private</span></label>
+          </fieldset>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= The page floats (scroll-scrubbed) ================= -->
+    <section class="float" id="floats" data-path="/floats" aria-labelledby="float-h">
+      <div class="float-stage">
+        <div class="caps">
+          <h2 id="float-h" class="vh">The page floats</h2>
+          <p class="cap cap1">Most browsers bolt their bars to the edges of the screen.</p>
+          <p class="cap cap2">Null lets the page float.</p>
+          <p class="cap cap3">The controls sit on the ground beside it, quiet until you need them.</p>
+        </div>
+        <div class="fphone" aria-hidden="true">
+          <div class="fscreen">
+            <div class="fground"></div>
+            <article class="fpage">
+              <div class="fp-hero"></div>
+              <div class="fp-body">
+                <b class="fp-h">A walk along the river</b>
+                <i></i><i class="w90"></i><i class="w80"></i><i></i><i class="w60"></i><i class="w90"></i><i class="w80"></i>
+              </div>
+            </article>
+            <div class="fbar fbar-top"><span class="fdot"></span><span class="furl">example.com/river</span><span class="fdot"></span></div>
+            <div class="fbar fbar-bot"><span></span><span></span><span></span><span></span><span></span></div>
+            <div class="ftool">
+              <span class="ficon"></span>
+              <span class="fpill">example.com</span>
+              <svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19" class="ri" stroke-width="2.5" stroke-opacity=".16"/><circle cx="22" cy="22" r="13.5" class="ri" stroke-width="2" stroke-opacity=".45"/><text x="22" y="26.5" text-anchor="middle">4</text></svg>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= Features as tabs ================= -->
+    <section class="sec" id="features" data-path="/features">
+      <div class="wrap">
+        <div class="sec-head">
+          <h2>Every feature, a tab</h2>
+          <p>Everything listed here is in the current release.</p>
+        </div>
+
+        <ul class="tiles">
+          <li class="tile s4">
+            <div class="thead"><b>T</b><em>Tab manager</em><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></div>
+            <div class="thumb demo-tabs" aria-hidden="true">
+              <div class="mt"><i class="h"></i><i></i><i class="w60"></i></div>
+              <div class="mt gone"><i class="h"></i><i class="w80"></i><i></i></div>
+              <div class="mt cur"><i class="h"></i><i></i><i class="w80"></i></div>
+              <div class="mt"><i class="h"></i><i class="w60"></i><i></i></div>
+              <div class="mt grp"><span></span><span></span><span></span><span></span></div>
+              <div class="mt"><i class="h"></i><i></i><i class="w90"></i></div>
+              <span class="undo">Closed "River walk" <u>Undo</u></span>
+            </div>
+            <h3>A tab manager you can actually see</h3>
+            <p>Every tab is a picture of its page. Swipe one away and tap Undo if you didn't mean it, drag tabs into order, sort them into coloured groups, or search across all of them.</p>
+          </li>
+
+          <li class="tile s2 tile--private">
+            <div class="thead"><b>P</b><em>New private tab</em><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></div>
+            <div class="thumb demo-private" aria-hidden="true">
+              <svg viewBox="0 0 108 108"><circle cx="54" cy="54" r="34" class="pr-out" stroke-width="2.5"/><circle cx="54" cy="54" r="24" class="pr-in" stroke-width="2.5"/><circle cx="54" cy="54" r="17" class="pr-in2" stroke-width="2.5"/></svg>
+            </div>
+            <h3>Private tabs that never touch the disk</h3>
+            <p>Memory only: no history, no thumbnails. Set a passcode and they vanish from the app until you type it into the address bar.</p>
+          </li>
+
+          <li class="tile s2">
+            <div class="thead"><b>U</b><em>uBlock Origin</em><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></div>
+            <div class="thumb demo-block" aria-hidden="true">
+              <i class="h"></i><span class="ad">Ad</span><i></i><i class="w80"></i><span class="ad">Ad</span><i class="w90"></i><i class="w60"></i>
+            </div>
+            <h3>uBlock Origin, and any add-on from addons.mozilla.org</h3>
+            <p>One tap installs uBlock Origin. The menu shows what it blocked and turns it off per site. Other add-ons install from the Firefox add-ons site, with a permission prompt first.</p>
+          </li>
+
+          <li class="tile s2">
+            <div class="thead"><b>R</b><em>Reader view</em><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></div>
+            <div class="thumb demo-reader" aria-hidden="true">
+              <b>A walk along the river</b><i></i><i class="w90"></i><i class="w80"></i><i></i><i class="w60"></i>
+            </div>
+            <h3>Reader view</h3>
+            <p>Articles become clean text with your choice of size and a light, sepia or dark page.</p>
+          </li>
+
+          <li class="tile s2">
+            <div class="thead"><b>T</b><em>Translate page</em><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></div>
+            <div class="thumb demo-translate" aria-hidden="true">
+              <span class="tx">
+                <span lang="fr">Une promenade le long de la rivière</span>
+                <span>A walk along the river</span>
+              </span>
+              <span class="ondev">On this phone</span>
+            </div>
+            <h3>Translation on the device</h3>
+            <p>No cloud service. The first use of a language downloads its model, which you can delete later.</p>
+          </li>
+
+          <li class="tile s2">
+            <div class="thead"><b>K</b><em>Passwords</em><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></div>
+            <div class="thumb demo-pass" aria-hidden="true">
+              <span class="field">you@example.com</span>
+              <span class="field dots"><span>••••••••••</span></span>
+              <span class="saved">Saved, encrypted on this phone</span>
+            </div>
+            <h3>Passwords stay on the phone</h3>
+            <p>Null saves and fills logins, encrypted, and asks for your fingerprint or PIN before it shows one.</p>
+          </li>
+
+          <li class="tile s2">
+            <div class="thead"><b>F</b><em>Import from Firefox</em><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></div>
+            <div class="thumb demo-import" aria-hidden="true">
+              <span class="row" style="--k:0">Passwords<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+              <span class="row" style="--k:1">Bookmarks<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+              <span class="row" style="--k:2">History<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+            </div>
+            <h3>Moving in from Firefox</h3>
+            <p>Import saved passwords, bookmarks and history from Settings.</p>
+          </li>
+
+          <li class="tile s2">
+            <div class="thead"><b>N</b><em>No account</em><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></div>
+            <div class="thumb demo-local" aria-hidden="true">
+              <svg viewBox="0 0 60 100"><rect x="4" y="4" width="52" height="92" rx="10" class="ri" stroke-width="3"/><circle cx="30" cy="50" r="12" class="ra" stroke-width="3"/></svg>
+            </div>
+            <h3>No account, no sync</h3>
+            <p>Your data stays on your phone. Searches go to the engine you pick, DuckDuckGo by default.</p>
+          </li>
+
+          <li class="tile s6">
+            <div class="thead"><b>E</b><em>Everything else</em><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></div>
+            <ul class="chips">
+              <li>Address suggestions from tabs, bookmarks and history</li><li>Bookmarks</li><li>Find in page</li><li>Pull to refresh</li><li>Downloads screen</li><li>Video with the screen off</li><li>Picture-in-picture</li><li>HTTPS-only mode</li><li>Your choice of search engine</li><li>Site settings</li><li>A daily check for new releases</li>
+            </ul>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ================= Status ================= -->
+    <section class="sec" id="status" data-path="/status">
+      <div class="wrap split">
+        <div class="prose">
+          <h2>Where it stands</h2>
+          <p>Null Browser is in alpha. It is one person's daily browser, and it works, but it has mostly been tested on a single Xiaomi phone. Expect rough edges, and don't rely on it where a browser bug would hurt.</p>
+          <p>On that phone, a release build opens in about 0.7 seconds after the first start.</p>
+        </div>
+        <div>
+          <h3 class="gaps-title">Not here yet</h3>
+          <ul class="gaps">
+            <li><strong>Sync</strong><span>Needs Mozilla's sign-in service, which this project can't use yet. Import from Firefox covers moving in.</span></li>
+            <li><strong>Split view, workspaces and containers</strong><span>Left out of the app for now.</span></li>
+            <li><strong>Zen desktop extras (not included)</strong><span>Glance, Mods, Boosts and Live Folders.</span></li>
+            <li><strong>Tablet tab strip</strong><span>Built, but never checked on a real tablet.</span></li>
+            <li><strong>Light theme</strong><span>Works, but less tested than dark.</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= Install ================= -->
+    <section class="sec" id="install" data-path="/install">
+      <div class="wrap install">
+        <div>
+          <h2>Install it</h2>
+          <ol class="steps">
+            <li><div><h3>Download the APK</h3><p>Open the latest release on GitHub and download <code>null-browser-v0.6.1.apk</code>.</p></div></li>
+            <li><div><h3>Open it and allow the install</h3><p>Android asks to allow installs from your browser or file manager. Allow it for this install; you can turn it off again afterwards.</p></div></li>
+            <li><div><h3>Open Null</h3><p>The first start takes a couple of seconds while Android sets the app up. After that it opens quickly.</p></div></li>
+          </ol>
+          <div class="cta-row">
+            <a class="btn" href="https://github.com/TheConcernedOne/null-browser/releases/latest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Download v0.6.1</a>
+            <a class="btn btn--quiet" href="https://github.com/TheConcernedOne/null-browser/releases">All releases</a>
+          </div>
+        </div>
+        <div>
+          <dl class="reqs">
+            <div><dt>Android</dt><dd>8.0 or newer</dd></div>
+            <div><dt>Processor</dt><dd>64-bit ARM (arm64)</dd></div>
+            <div><dt>Download</dt><dd>About 100 MB</dd></div>
+            <div><dt>Package</dt><dd>app.zen.browser</dd></div>
+          </dl>
+          <p class="fine">The APK is large because it contains the whole Gecko engine. It is signed with a debug key, not a store key, so Android warns that it comes from outside a store, and an update only installs over a build signed with the same key. Each release lists a SHA-256 checksum to compare against.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= FAQ ================= -->
+    <section class="sec" id="faq" data-path="/questions">
+      <div class="wrap split">
+        <h2>Questions</h2>
+        <div class="faq">
+          <details><summary>Is this Zen Browser?</summary><div class="ans">No. Null Browser is an independent community project. Its design is inspired by Zen Browser. It is not made, endorsed or supported by the Zen Browser team or by Mozilla. For the real Zen Browser, go to <a href="https://zen-browser.app">zen-browser.app</a>.</div></details>
+          <details><summary>Why Firefox's engine?</summary><div class="ans">Null Browser is built on GeckoView, the engine Firefox uses on Android. That brings Firefox's add-on support, and it doesn't depend on the system WebView.</div></details>
+          <details><summary>Is it on Google Play?</summary><div class="ans">No. For now you install the APK from GitHub.</div></details>
+          <details><summary>Can I bring my Firefox data over?</summary><div class="ans">Yes. Settings > General > Import from Firefox takes saved passwords (Firefox's CSV export), bookmarks (HTML or JSON export), and history plus bookmarks from a desktop Firefox profile.</div></details>
+          <details><summary>Who makes it, and how?</summary><div class="ans">One developer, working with AI coding assistants (Claude Code and Codex). Changes are built, unit-tested and checked on a real phone before each release. Bug reports and pull requests are welcome on <a href="https://github.com/TheConcernedOne/null-browser">GitHub</a>.</div></details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <nav aria-label="Project">
+      <a href="https://github.com/TheConcernedOne/null-browser">Source on GitHub</a>
+      <a href="https://github.com/TheConcernedOne/null-browser/releases">Releases</a>
+      <a href="https://github.com/TheConcernedOne/null-browser/issues">Report a bug</a>
+      <a href="https://github.com/TheConcernedOne/null-browser/security">Security</a>
+    </nav>
+    <p>Null Browser is an independent community project, its design inspired by Zen Browser, released under the Mozilla Public License 2.0. "Zen Browser", "Firefox" and "Mozilla" are trademarks of their respective owners, named here only to say what this project is inspired by and built on. Thanks to <a href="https://github.com/zen-browser/desktop">Zen Browser</a> for the design and to <a href="https://mozilla.github.io/geckoview/">Mozilla's GeckoView</a> for the engine.</p>
+    <p>This site sets no cookies, runs no trackers and loads nothing from other sites.</p>
+  </footer>
+
+  <!-- ================= Browser chrome as site navigation ================= -->
+  <nav class="chrome" aria-label="Page">
+    <a class="cbtn" href="#home" aria-label="Back to top"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></a>
+    <a class="addr" href="#home" aria-label="Current section">
+      <svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
+      <span class="host">Null</span><span class="path" aria-live="polite"></span>
+    </a>
+    <button class="ringbtn" type="button" aria-haspopup="dialog" aria-controls="tabs" aria-label="All sections, 6">
+      <svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19" class="ri" stroke-width="2.5" stroke-opacity=".16"/><circle cx="22" cy="22" r="19" class="ra prog" stroke-width="2.5" pathLength="100"/><circle cx="22" cy="22" r="13.5" class="ri" stroke-width="2" stroke-opacity=".45"/><text x="22" y="26.5" text-anchor="middle">6</text></svg>
+    </button>
+    <a class="btn btn--chrome" href="https://github.com/TheConcernedOne/null-browser/releases/latest">Download</a>
+  </nav>
+
+  <dialog id="tabs" class="tm" aria-labelledby="tm-h">
+    <div class="tm-head">
+      <h2 id="tm-h">6 sections</h2>
+      <button class="cbtn" type="button" data-close aria-label="Close sections"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <ul class="tm-grid">
+      <li><a href="#home" data-sec="home"><em>Home</em><span class="tm-thumb"><i class="h"></i><i></i><i class="w60"></i></span></a></li>
+      <li><a href="#floats" data-sec="floats"><em>The page floats</em><span class="tm-thumb"><i class="b"></i><i></i><i class="w80"></i></span></a></li>
+      <li><a href="#features" data-sec="features"><em>Features</em><span class="tm-thumb grid4"><i></i><i></i><i></i><i></i></span></a></li>
+      <li><a href="#status" data-sec="status"><em>Where it stands</em><span class="tm-thumb"><i class="h"></i><i class="w90"></i><i class="w80"></i></span></a></li>
+      <li><a href="#install" data-sec="install"><em>Install</em><span class="tm-thumb"><i class="h"></i><i class="b"></i></span></a></li>
+      <li><a href="#faq" data-sec="faq"><em>Questions</em><span class="tm-thumb"><i class="w80"></i><i class="w90"></i><i class="w60"></i></span></a></li>
+    </ul>
+  </dialog>
+</body>
+</html>

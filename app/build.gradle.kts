@@ -6,7 +6,7 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-// Single version source: bump only this, then the README chip and install filename (docs/WORKFLOW.md "Versions").
+// Single version source (also names the release APK, null-browser-<tag>.apk): bump only this, then the README chip and install filename (docs/WORKFLOW.md "Versions").
 val releaseTag = "v1.0.0"
 val releaseParts = releaseTag.removePrefix("v").split(".").map { it.toIntOrNull() ?: -1 }
 require(releaseParts.size == 3 && releaseParts.all { it >= 0 } && releaseParts.drop(1).all { it < 100 }) { "releaseTag must be vMAJOR.MINOR.PATCH (digits only) with minor and patch below 100" }
@@ -94,6 +94,15 @@ android {
         // Room schema JSON for MigrationTestHelper: Robolectric only sees the tested variant's assets (debug only).
         getByName("debug") {
             assets.srcDirs(files("$projectDir/schemas"))
+        }
+    }
+}
+
+androidComponents {
+    // Release APK is named null-browser-<RELEASE_TAG>.apk; debug keeps app-geckoview-debug.apk (install-phone.ps1).
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.outputs.forEach { output ->
+            output.outputFileName.set("null-browser-$releaseTag.apk")
         }
     }
 }

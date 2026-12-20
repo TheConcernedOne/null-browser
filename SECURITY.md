@@ -1,6 +1,6 @@
 # Security policy
 
-zen-android (unofficial) is a one-person community project. It has not had a professional security review.
+Null Browser is a one-person community project. It has not had a professional security review.
 
 ## Reporting a vulnerability
 

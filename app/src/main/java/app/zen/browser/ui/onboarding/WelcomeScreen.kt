@@ -148,9 +148,9 @@ private fun WelcomeScene(
     var lastError by remember { mutableStateOf(ui.error) }
     val enabled = !ui.busy && !exiting && !submitted
     val words = remember(title) { title.split(' ').filter { it.isNotEmpty() } }
-    val accentIndex = if (returning != null) words.lastIndex else words.indexOfFirst { it == "Zen" }
+    val accentIndex = if (returning != null) words.lastIndex else words.indexOfFirst { it == "Null" }
     val lastWordStart = words.indices.maxOfOrNull {
-        welcomeWordStart(it, it == accentIndex && words[it] == "Zen")
+        welcomeWordStart(it, it == accentIndex && words[it] == "Null")
     } ?: 700
     val descriptionStart = lastWordStart + 140
     val actionsStart = descriptionStart + 290
@@ -383,7 +383,7 @@ private class ZenMarkerOpenDocument : ActivityResultContracts.OpenDocument() {
         super.createIntent(context, input).apply {
             putExtra(
                 DocumentsContract.EXTRA_INITIAL_URI,
-                DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents/Zen"),
+                DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents"),
             )
         }
 }

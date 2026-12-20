@@ -33,7 +33,7 @@ class MarkerStore @Inject constructor(@ApplicationContext private val context: C
         } catch (_: FileNotFoundException) {
             null
         } catch (error: Exception) {
-            Log.w(TAG, "Could not read the internal Zen marker", error)
+            Log.w(TAG, "Could not read the internal Null marker", error)
             null
         }
     }
@@ -42,7 +42,7 @@ class MarkerStore @Inject constructor(@ApplicationContext private val context: C
         try {
             resolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use(::readMarker)
         } catch (error: Exception) {
-            Log.w(TAG, "Could not read the picked Zen marker", error)
+            Log.w(TAG, "Could not read the picked Null marker", error)
             null
         }
     }
@@ -83,13 +83,13 @@ class MarkerStore @Inject constructor(@ApplicationContext private val context: C
                 throw error
             }
         } catch (error: Exception) {
-            Log.w(TAG, "Could not write the internal Zen marker", error)
+            Log.w(TAG, "Could not write the internal Null marker", error)
             return false
         }
         try {
             BackupManager(context).dataChanged()
         } catch (error: Exception) {
-            Log.w(TAG, "Could not request a Zen marker backup", error)
+            Log.w(TAG, "Could not request a Null marker backup", error)
         }
         return true
     }
@@ -99,7 +99,7 @@ class MarkerStore @Inject constructor(@ApplicationContext private val context: C
         stream.bufferedWriter(Charsets.UTF_8).use { it.write(text) }
         true
     } catch (error: Exception) {
-        Log.w(TAG, "Could not update the shared Zen marker; trying a new copy", error)
+        Log.w(TAG, "Could not update the shared Null marker; trying a new copy", error)
         false
     }
 
@@ -109,13 +109,13 @@ class MarkerStore @Inject constructor(@ApplicationContext private val context: C
             collection,
             arrayOf(MediaStore.MediaColumns._ID),
             "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
-            arrayOf("zen-identity.json", "${Environment.DIRECTORY_DOCUMENTS}/Zen/"),
+            arrayOf(SHARED_NAME, "${Environment.DIRECTORY_DOCUMENTS}/Null/"),
             "${MediaStore.MediaColumns.DATE_MODIFIED} DESC, ${MediaStore.MediaColumns._ID} DESC",
         )?.use { cursor ->
             if (cursor.moveToFirst()) ContentUris.withAppendedId(collection, cursor.getLong(0)) else null
         }
     } catch (error: Exception) {
-        Log.w(TAG, "Could not find the shared Zen marker; trying a new copy", error)
+        Log.w(TAG, "Could not find the shared Null marker; trying a new copy", error)
         null
     }
 
@@ -123,33 +123,33 @@ class MarkerStore @Inject constructor(@ApplicationContext private val context: C
         var inserted: Uri? = null
         try {
             val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, "zen-identity.json")
+                put(MediaStore.MediaColumns.DISPLAY_NAME, SHARED_NAME)
                 put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOCUMENTS}/Zen/")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOCUMENTS}/Null/")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val uri = resolver.insert(MediaStore.Files.getContentUri("external_primary"), values)
-                ?: error("MediaStore did not create a Zen marker")
+                ?: error("MediaStore did not create a Null marker")
             inserted = uri
-            check(overwrite(uri, text)) { "Could not write the new shared Zen marker" }
+            check(overwrite(uri, text)) { "Could not write the new shared Null marker" }
             check(resolver.update(uri, ContentValues().apply {
                 put(MediaStore.MediaColumns.IS_PENDING, 0)
-            }, null, null) > 0) { "Could not publish the shared Zen marker" }
+            }, null, null) > 0) { "Could not publish the shared Null marker" }
             sharedUri = uri
             inserted = null
             resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst() && cursor.getString(0) != "zen-identity.json") {
-                    Log.w(TAG, "MediaStore created the Zen marker with a duplicate name")
+                if (cursor.moveToFirst() && cursor.getString(0) != SHARED_NAME) {
+                    Log.w(TAG, "MediaStore created the Null marker with a duplicate name")
                 }
             }
         } catch (error: Exception) {
-            Log.w(TAG, "Could not create the shared Zen marker", error)
+            Log.w(TAG, "Could not create the shared Null marker", error)
         } finally {
             inserted?.let { uri ->
                 try {
                     resolver.delete(uri, null, null)
                 } catch (error: Exception) {
-                    Log.w(TAG, "Could not remove an incomplete Zen marker", error)
+                    Log.w(TAG, "Could not remove an incomplete Null marker", error)
                 }
             }
         }
@@ -157,5 +157,6 @@ class MarkerStore @Inject constructor(@ApplicationContext private val context: C
 
     private companion object {
         const val TAG = "ZenMarker"
+        const val SHARED_NAME = "null-identity.json"
     }
 }

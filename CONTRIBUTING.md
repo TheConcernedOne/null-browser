@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest. This is a small, one-maintainer project, so replies may be slow. It is an **unofficial community project**; it is not affiliated with the Zen Browser team or Mozilla.
+Thanks for your interest. This is a small, one-maintainer project, so replies may be slow. Null Browser is an **independent community project**; it is not affiliated with the Zen Browser team or Mozilla.
 
 ## Before you start
 
