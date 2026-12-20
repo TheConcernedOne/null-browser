@@ -5,25 +5,21 @@ _Owner: the lead session. Update at the end of every task. Keep this file under 
 ## Current goal
 Personal daily driver on a public community repo. **Latest release: v0.6.1** (2026-12-19, BUG-025 fix: settings reads fall back to defaults; tag `v0.6.1` at 166224d, `BuildConfig.RELEASE_TAG = "v0.6.1"`, APK 101,062,671 B, SHA-256 `11f6fa12…20a3d12f`, debug-key signed). Roadmap: `orchestration/MVP.md`. Workflow rules: `AGENTS.md`, `docs/WORKFLOW.md`.
 Repo: https://github.com/TheConcernedOne/null-browser (public, MPL 2.0, branch `master`). Renamed 2026-12-20; the older names `zen-android-unofficial` and `Zen-android` redirect here; ignore any older URL.
-Version source of truth: `docs/WORKFLOW.md` > "Versions".
+Version source of truth: `docs/WORKFLOW.md` > "Versions". Master is at `releaseTag = "v1.0.0"` (not released yet).
 
 ## In flight
 | Task | Lane | Files locked | Status |
 |------|------|--------------|--------|
-| Wave 0: workflow upgrade (`wave0-workflow`) | Sonnet 5.5 lead + Opus review subagent | `CLAUDE.md`, `AGENTS.md`, `docs/WORKFLOW.md`, `.claude/skills/`, `.github/pull_request_template.md`, `orchestration/{STATE,DECISIONS,RUNS}.md`, `orchestration/archive/` | PR pending review (see DECISIONS 2026-12-19). Later waves (README, hygiene audit, QoL research, search speed, memory, QoL build) start after it merges. |
-| Welcome tour + accent colour (`feat/welcome-tour`, 2026-12-19) | Opus lead + Sonnet implementer subagent, Opus review | `ui/onboarding/`, `onboarding/OnboardingViewModel.kt`, `ui/theme/ZenTheme.kt` (+ new accent files), `ui/settings/Settings{Activity,ViewModel}.kt`, `res/values/strings.xml` | PR open, Opus-reviewed (1 medium + 8 low fixed). Debug build installed on the Xiaomi 2026-12-19 20:04 (update, data kept); tour not yet checked by eye. 4 steps: welcome, theme/accent/search, how it works, start. Wires the unused `zen.appearance.palette` pref. |
-| Rebrand to Null Browser (`chore/rebrand-null`, stacked on `feat/welcome-tour`, 2026-12-20) | Opus lead + Sonnet implementer, Opus review | user-visible strings, launcher icon, `ui/onboarding/`, `onboarding/{ZenMarker,MarkerStore}.kt`, `app/build.gradle.kts`, README/NOTICE/docs | PR open, Opus-reviewed. Release APK name and the new empty-set mark not yet checked by eye or by a release build. Merge after the welcome tour. GitHub repo renamed to null-browser 2026-12-20; builds up to v0.6.1 query the old API path (redirects) but reject the new release-page URL, so they will not show an update notice: update those by hand once. |
-
-| v0.6 foundations (brief 029, merged to master 4671713) | Claude lead + Codex | none | Merged 2026-12-19, phone-checked by the user. Kept: native libs compressed (APK 101 MB, was 207), GeckoView 162.0.20261214154921, `.github/workflows/ci.yml` (unit tests on push/PR; the first run hit a Maven Central 429, the rerun passed). Release signing DROPPED the same day (DECISIONS 2026-12-19): release builds use the local debug key again; `release.yml`, `docs/RELEASING.md`, `keystore.properties.example` removed. RELEASED 2026-12-19 as **v0.6** (user: "Publish it"): tag v0.6 force-moved 6826818 -> cba1546 (6826818 had the release-key code; no release was attached; the Release workflow had failed 3 times on the password secret). Release build 39m 48s (R8 slow: 0.4 GB free of 7.9 GB RAM, daemon swapping), signer CN=Android Debug SHA-256 a36d8565…5c205ad0, asset `zen-browser-v0.6.apk` 101062059 bytes, sha256 67edce8c…e29c0b (GitHub digest matches). Installed on the Xiaomi 2026-12-19 17:46 after the user uninstalled the release-key build (fresh install; tls-connect port changed to <port>), dexopt speed, cold start 1399 / 862 / 804 ms; one crash on the 2nd launch (BUG-025, DataStore prefs file ENOENT), app fine after. Leftovers for the user: four `ZEN_*` Actions secrets and four Actions **variables** holding the key and password in plain text (the variables were printed into the session transcript), `<user folder>\zen-release.jks`, root `keystore.properties` (now unused). The phone has a build signed with that key: uninstall once before installing a debug-signed build. Gotcha: a failed signing run leaves the Gradle daemon holding the .jks; `gradlew --stop`. |
-| Wave 2: memory (`wave2-memory`, draft PR) | Sonnet 5.5 + Opus review subagent | `ui/main/ThumbnailStore.kt`, `ui/main/TrimMemory.kt`, `db/HistoryDao.kt` | Draft PR, tests not run (Gradle blocked in Claude shells); lead runs them. Handoff `orchestration/tasks/HANDOFF-wave2-memory-2026-12-20.md`. |
-
-| Tab swipe (`qol-tabswipe`, draft PR) | Sonnet 5.5 + Opus review subagent | `ui/main/{TabSwipe,TabSwipeUi,ZenChrome}.kt`, `MainActivity.kt`, `MainViewModel.kt`, Settings rows, `prefs/PrefKeys.kt` | Draft PR; CI is the test run; phone check pending. Handoff `orchestration/tasks/HANDOFF-qol-tabswipe-2026-12-20.md`. |
-| Pin tabs (`qol-pin`, PR #19) | Sonnet 5.5 + Opus review subagent | `ui/main/{PinnedTabs,TabTray,TabStrip,ZenChrome,InactiveTabs,TabGroups}.kt`, `MainViewModel.kt`, `MainActivity.kt`, `strings.xml` | CI green; phone check pending. Handoff `orchestration/tasks/HANDOFF-qol-pin-2026-12-20.md`. |
-| Passcode KDF off main thread (`v1-pbkdf2-thread`, PR #22) | Sonnet 5.5 + Opus review subagent | `prefs/PasscodeChecker.kt`, `ui/main/{MainViewModel,ZenChrome}.kt`, `ui/settings/SettingsActivity.kt` | CI green; phone check pending. Handoff `orchestration/tasks/HANDOFF-v1-pbkdf2-thread-2026-12-20.md`. |
+| (none) | | | |
 
 Add one row per live session (max 3 live sessions). Remove the row when the PR merges; put one line in "Recently released/merged".
 
 ## Recently released / merged (one line each)
+- **Rebrand to Null Browser** (#38, a0fa579) 2026-12-20: name, empty-set launcher mark, release APK `null-browser-<tag>.apk`, marker `Documents/Null/null-identity.json` (old `zen-android` markers still accepted). Merged on top of master's README redesign, v1.0.0 version source and legal screens; the conflict fixes were checked by CI only, not by an Opus review. Not checked yet: a release build, the launcher icon by eye. Builds up to v0.6.1 will not show the update notice for the next release (old release-page path only).
+- **Welcome tour + accent colour** (#4, merge 40703a2) 2026-12-20: 4-step tour, accent swatches in Settings > Appearance. Tour not checked by eye on the phone.
+- **ENABLED_MODS pref key** (#39, b6d66b3) 2026-12-20: BUG-026, key renamed to `zen.mods.enabled_ids`, new duplicate-key test.
+- **Passcode PBKDF2 off the main thread** (#22, dbd7a56), **pin tabs** (305e5ba), **toolbar tab swipe** (ad47b34), **memory trim** (d4a5660), **wave 0 workflow** (4a492ff): merged 2026-12-19/20; phone checks for pin tabs, tab swipe and the passcode change still pending.
+- **v0.6 foundations** (merge 4671713) 2026-12-19: compressed native libs (APK 101 MB), GeckoView 162, CI unit tests; release signing dropped again. Details: `archive/STATE-history-2026-12-19.md`, DECISIONS 2026-12-19.
 - **v0.6.1** 2026-12-19: BUG-025 fix, settings reads fall back to defaults instead of crashing on launch (fix 9267396, tag at 166224d). On the Xiaomi (fresh install, speed-compiled): cold starts 1424/840/693 ms, no FATAL/ANR.
 - **v0.5.2** 2026-12-18: full-screen browsing, swipe up to show the address bar (394cc5a, merge aae1558).
 - **v0.5.1** 2026-12-18: Import from Firefox (brief 025), built-in reader view (`assets/extensions/reader/`; about:reader is not registered in GeckoView 162), AMO extensions, Site settings, update notice. Firefox Sync dropped for now: it needs a Mozilla-registered FxA client ID with Sync scope; the draft request was never merged and its branch no longer exists.
@@ -31,7 +27,7 @@ Add one row per live session (max 3 live sessions). Remove the row when the PR m
 - **Search speed** 2026-12-17 (BUG-023): slow searches came from an uncompiled debug install, not app code. Use `orchestration/bin/install-phone.ps1`. Fission off (DECISIONS 2026-12-17).
 - **uBlock Origin / WebExtensions** (brief 021) merged 2026-12-17.
 - **v0.4.2** welcome-flash fix; **v0.4.1** private-tabs passcode; **v0.4** UX batches 2-4; **v0.3** high UX fixes; **v0.2** page prompts; **v0.1** 2026-12-15: all in the archive file with phone evidence.
-- Public release prep 2026-12-16: MPL 2.0, rename to zen-android (unofficial), history rewritten (old commit hashes in older notes are stale), CI workflow removed on purpose (no CI); re-added for v0.6 on 2026-12-19, see In flight.
+- Public release prep 2026-12-16: MPL 2.0, rename to zen-android (unofficial), history rewritten (old commit hashes in older notes are stale), CI workflow removed on purpose (no CI); re-added for v0.6 on 2026-12-19.
 
 ## Phone and build procedure (release build, Xiaomi)
 - Build: `.\orchestration\bin\verify-build.ps1` (debug assemble); release: `-Tasks ':app:assembleGeckoviewRelease' -Fast` (10-25 min, R8). Logs in `orchestration/runs/` (gitignored).
@@ -40,6 +36,7 @@ Add one row per live session (max 3 live sessions). Remove the row when the PR m
 - Cold start reference (release, compiled): 585-780 ms; first launch after install ~1-2 s.
 
 ## Open items
+- Leftovers from the dropped release key (owner to clean up): four `ZEN_*` Actions secrets and four Actions variables holding the key and password in plain text, `<user folder>\zen-release.jks`, root `keystore.properties` (unused). A failed signing run leaves the Gradle daemon holding the .jks: `gradlew --stop`.
 - DB backup/restore does not include preferences (DataStore): a reinstall loses the private-tabs passcode and settings (note 2026-12-16).
 - Not device-checked: tablet tab strip (`ui/main/TabStrip.kt`; needs `wm density 190`, user OK each time), TalkBack custom actions on tab groups/tabs, light theme in places, Welcome-back flight, Always/Never app links, inactive-tab closing on real old tabs.
 - L4 "default view for new tabs" from the UX audit (`docs/ux-audit-2026-12-15/REPORT.md`) is not done; containers (F4) deferred.
