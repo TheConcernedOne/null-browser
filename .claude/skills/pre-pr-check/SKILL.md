@@ -27,7 +27,7 @@ In the Terminal panel, stopping at the first failure; quote each result:
 No Gradle access in your session: push once and say in the PR that CI is the test run (docs/WORKFLOW.md).
 
 ## 5. Gate
-All required steps pass: `gh auth switch --user <account>`, push once, open the PR with the checklist (command, result, date), switch gh back. Any step fails: no push and no PR; report the failing step with its output, fix, rerun from that step. If CI later fails after a local pass, that is a `lessons-loop` trigger (CI red after local green).
+All required steps pass: `gh auth switch --user <account>`, push once, open the PR with the checklist (command, result, date), switch gh back. Any step fails: no push and no PR; report the failing step with its output, fix, rerun from that step. A failure that shows a big issue (not a local slip) is not patched around: stop, and come back with 2 or 3 options with their tradeoffs and a recommendation; the owner chooses. After every run, capture what it taught with `lessons-loop` so the same slip is not repeated. If CI later fails after a local pass, that is a `lessons-loop` trigger (CI red after local green).
 
 ## Report
 `step | command or skill | result | evidence`, doc-only or code, and what was not run.
