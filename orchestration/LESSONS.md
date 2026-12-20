@@ -12,6 +12,10 @@ L-005 | tokens, review | candidate | hits 0 | last 2026-12-20 | supersedes -
 Haiku Explore digests (under 60 lines) replace wide reads by the lead; record lead tool calls and digest count in the budget line to prove the saving.
 Check: handoff `Budget:` lines of 3 sessions show tool calls with and without digests | ev: `docs/WORKFLOW.md:8`, `docs/WORKFLOW.md:23` (budgets are starting values, not measurements). Delete if unconfirmed by 2027-01-03.
 
+L-007 | device, ui | candidate | hits 0 | last 2026-12-20 | supersedes -
+On the phone, fullscreen browsing (default on) hides Zen's toolbar and the status bar after any page loads, and reveals them only briefly on a swipe up. A scripted tap on the toolbar must follow the swipe within about 0.7 s, in one `adb shell` call; a tap sent later lands on the web page. "Close all tabs" (tray menu) cleans up test tabs.
+Check: next device run opens the tab tray by swipe-up then tap without a stray page tap | ev: `app/src/main/java/app/zen/browser/ui/main/FullscreenBrowsing.kt:11` (swipe UP reveals), `MainViewModel.kt:360` (default true); the baseline run on 2026-12-20 sent a tap that hit the page. Delete if unconfirmed by 2027-01-03.
+
 ## Already promoted (pointer only; delete at the next consolidation)
 - L-001 build, tests: never run Gradle from a Claude shell on the owner's PC (JVM loopback blocked); use the Terminal panel and a no-space `user.home` junction for Robolectric. In `AGENTS.md:14`; seen again at `orchestration/STATE.md:16`. Not in `BUGLOG.md`.
 - L-002 git, gh: `.git/config` and the active `gh` account are shared across parallel sessions; re-check email before commit and account before push. In `AGENTS.md:23` (rule 6) and `docs/WORKFLOW.md:57`; PR #17 (git identity for sessions).
