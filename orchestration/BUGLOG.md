@@ -263,7 +263,7 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - first seen / last seen: 2026-12-20 / 2026-12-20   (found in a code audit; never seen at runtime)
 - symptom: none yet. `PreferenceKeys.MODS_ENABLED` (Boolean) and `PreferenceKeys.ENABLED_MODS` (Set<String>) both used `"zen.mods.enabled"`. If one were written and the other read, DataStore would throw a ClassCastException.
 - where: `prefs/PreferenceKeys.java:63,66`, exposed as `ZenPrefs.Mods.ENABLED` / `ENABLED_MODS` (`prefs/ZenPrefs.kt:108,114`).
-- root cause: copy-paste in the old desktop-mirroring key list. Neither key is read or written anywhere (git grep), so no stored value exists and no migration is needed.
+- root cause (inference): copy-paste in the old desktop-mirroring key list. Neither key is read or written anywhere (`git grep -i "zen\.mods"` finds only `PreferenceKeys.java:63-66`; settings backup copies the prefs file as bytes, `backup/DbBackup.kt:80-81`), so no stored value exists and no migration is needed.
 - fix: 2026-12-20 (branch `fix/mods-pref-key`): `ENABLED_MODS` is now `"zen.mods.enabled_ids"`. New `PreferenceKeysTest.everyKeyHasItsOwnName` fails on any duplicate name (failed before the fix: build-20261220-135953.log; passes after: build-20261220-140558.log).
 - tried and failed: none.
 - tags: datastore, prefs
