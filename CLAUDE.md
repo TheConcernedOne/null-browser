@@ -17,7 +17,10 @@
 - **At most 3 live sessions.** One writer per file set; record file locks in `STATE.md`.
 
 ## Gates
+**UI/UX work (screens, gestures, README, anything the user sees) always starts with a mock**: mock, review of the mock (Gemini via `agy`, filtered), owner OK, then build. "Inspired by X" means adapt the ideas, never copy the layout.
 Lean (default): research, implement, Opus review, PR. Full four-gate flow (design, code review, QA by eye, ship audit) only for a real release. Cap automatic fix loops at 2, then report to the owner.
+
+**Do not ask obvious questions (owner, 2026-12-20).** When the next step is the plain follow-through of what the owner already asked or approved (check CI then merge the green PRs they said to merge, run the next planned check, open the PR for finished work, tidy up your own test data), do it and report. Ask only for a real decision between options, something destructive or hard to undo, or an action outside what was asked. A question whose answer is always "yes" is noise.
 
 ## Tests
 Each session runs only its area's unit tests (the one Gradle use sessions have; if `Get-Process java` shows another session's Gradle running, wait for it). The lead runs one serialized debug assemble per wave (`orchestration/bin/verify-build.ps1`); no assemble or full suite in parallel with anything.

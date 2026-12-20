@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. An <include> means nothing else is saved. The staged copies are sanitised (no passcode hash, no saved
+     logins) and written by ZenBackupAgent just before each backup; the live database and settings are deliberately not listed. -->
 <full-backup-content>
-    <include domain="database" path="zen_browser.db" />
-    <include domain="sharedpref" path="zen_preferences.preferences_pb" />
-    <exclude domain="database" path="zen_browser.db-wal" />
-    <exclude domain="database" path="zen_browser.db-shm" />
+    <include domain="file" path="backup-staging/zen_browser.db" />
+        <include domain="file" path="backup-staging/zen_preferences.preferences_pb" />
+        <include domain="file" path="zen_identity.json" />
 </full-backup-content>

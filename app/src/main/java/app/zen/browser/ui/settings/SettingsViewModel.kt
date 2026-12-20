@@ -20,6 +20,8 @@ import org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.CloseInactiveTabs
 import app.zen.browser.prefs.OpenLinksInApps
+import app.zen.browser.prefs.PASSCODE_UNREADABLE
+import app.zen.browser.prefs.readPasscodeFailClosed
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.ui.main.DEFAULT_WORKSPACE_ID
 import app.zen.browser.ui.main.SearchEngine
@@ -33,6 +35,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -153,15 +156,18 @@ class SettingsViewModel @Inject constructor(
     val accent = state(PrefKeys.PALETTE, ZenAccent.DEFAULT.pref)
     val toolbarPosition = state(PrefKeys.TOOLBAR_POSITION, ToolbarPosition.BOTTOM.pref)
     val fullscreenBrowsing = state(PrefKeys.FULLSCREEN_BROWSING, true)
+    val tabSwipe = state(PrefKeys.TAB_SWIPE, true)
 
     // Privacy and security
     val trackingProtection = state(PrefKeys.TRACKING_PROTECTION, TrackingProtection.DEFAULT.pref)
     val cookiePolicy = state(PrefKeys.COOKIE_POLICY, CookiePolicy.DEFAULT.pref)
     val httpsOnly = state(PrefKeys.HTTPS_ONLY, false)
     val globalPrivacyControl = state(PrefKeys.GLOBAL_PRIVACY_CONTROL, false)
+    private val initialPasscode = runBlocking { prefs.readPasscodeFailClosed() }
+    // An unreadable settings file must not look like "no passcode" (it would let Settings replace the hash unasked).
     val privateTabsPasscode = prefs.observe(PrefKeys.PRIVATE_TABS_PASSCODE, "").asFlow()
-        .stateIn(viewModelScope, SharingStarted.Eagerly,
-            runBlocking { prefs.get(PrefKeys.PRIVATE_TABS_PASSCODE, "") })
+        .filter { it.isNotEmpty() || initialPasscode != PASSCODE_UNREADABLE }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, initialPasscode)
     val savePasswords = state(PrefKeys.SAVE_PASSWORDS, true)
     val autofillLogins = state(PrefKeys.AUTOFILL_LOGINS, true)
     val androidAutofill = state(PrefKeys.ANDROID_AUTOFILL, false)
@@ -180,7 +186,7 @@ class SettingsViewModel @Inject constructor(
     val normalTabCount = database.tabDao().getTabsByWorkspace(DEFAULT_WORKSPACE_ID)
         .map { tabs -> tabs.count { !it.isIncognito } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
-    val historyCount = database.historyDao().observeAll().map { it.size }
+    val historyCount = database.historyDao().observeCount()
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     private val _deleting = MutableStateFlow(false)
     val deleting = _deleting.asStateFlow()
@@ -259,7 +265,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     enum class ClearTarget(val title: String, val flags: Long = 0L) {
-        OPEN_TABS("Open tabs"),
+        OPEN_TABS("Open tabs (pinned tabs close too)"),
         HISTORY("Browsing history"),
         PASSWORDS("Saved passwords"),
         /** Cookies, local storage, IndexedDB, service workers and other per-site storage. */

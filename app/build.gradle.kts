@@ -6,8 +6,10 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-// Bump with each release; names the release APK (null-browser-<tag>.apk) and BuildConfig.RELEASE_TAG.
-val releaseTag = "v0.6.1"
+// Single version source (also names the release APK, null-browser-<tag>.apk): bump only this, then the README chip and install filename (docs/WORKFLOW.md "Versions").
+val releaseTag = "v1.0.0"
+val releaseParts = releaseTag.removePrefix("v").split(".").map { it.toIntOrNull() ?: -1 }
+require(releaseParts.size == 3 && releaseParts.all { it >= 0 } && releaseParts.drop(1).all { it < 100 }) { "releaseTag must be vMAJOR.MINOR.PATCH (digits only) with minor and patch below 100" }
 
 android {
     namespace = "app.zen.browser"
@@ -20,8 +22,8 @@ android {
         applicationId = "app.zen.browser"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0-alpha"
+        versionCode = releaseParts[0] * 10000 + releaseParts[1] * 100 + releaseParts[2]
+        versionName = releaseTag.removePrefix("v")
         buildConfigField("String", "RELEASE_TAG", "\"$releaseTag\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

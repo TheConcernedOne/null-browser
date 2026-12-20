@@ -46,7 +46,7 @@ class FirefoxImporter @Inject constructor(
                 val copy = File.createTempFile("firefox-places-", ".sqlite", context.cacheDir)
                 val parsed = try {
                     context.contentResolver.openInputStream(uri)?.use { input ->
-                        copy.outputStream().use { input.copyTo(it) }
+                        copy.outputStream().use { copyCapped(input, it, MAX_PLACES_BYTES) }
                     } ?: throw ImportFileException("Couldn't read this file. Choose a local copy of places.sqlite.")
                     PlacesSqlite.read(copy)
                 } finally {
@@ -109,4 +109,22 @@ class FirefoxImporter @Inject constructor(
     }
 
     private companion object { const val MAX_TEXT_BYTES = 32 * 1024 * 1024 }
+}
+
+/** A real places.sqlite is tens of MB; this only stops an accidentally chosen huge file from filling the storage. */
+internal const val MAX_PLACES_BYTES = 512L * 1024 * 1024
+
+/** Copies at most [maxBytes]; throws before writing more, so the caller's `finally` deletes a partial copy (audit S3). */
+internal fun copyCapped(input: java.io.InputStream, output: java.io.OutputStream, maxBytes: Long) {
+    val buffer = ByteArray(64 * 1024)
+    var total = 0L
+    while (true) {
+        val count = input.read(buffer)
+        if (count < 0) return
+        total += count
+        if (total > maxBytes) {
+            throw ImportFileException("This file is too large. Choose a places.sqlite smaller than ${maxBytes / (1024 * 1024)} MB.")
+        }
+        output.write(buffer, 0, count)
+    }
 }

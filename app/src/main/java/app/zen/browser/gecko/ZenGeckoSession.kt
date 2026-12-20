@@ -190,7 +190,7 @@ class ZenGeckoSession(
                 pageScrollY = 0
                 scrollListener?.invoke(0)
                 sitePermissions.pageStarted()
-                Log.d(tag, "onPageStart url=${url.take(80)}")
+                Log.d(tag, "onPageStart")
                 // Showing our own error page is not a new navigation; keep the failed state.
                 if (!url.startsWith(ERROR_PAGE_PREFIX)) {
                     loadAttemptFailed = false
@@ -234,7 +234,7 @@ class ZenGeckoSession(
                 perms: List<ContentPermission>,
                 hasUserGesture: Boolean,
             ) {
-                Log.d(tag, "onLocationChange url=${url?.take(80)}")
+                Log.d(tag, "onLocationChange")
                 // A reopened session passes through about:blank before its restored page; keep showing the old URL.
                 if (isRestorePlaceholder(restoring, url)) return
                 restoring = false
@@ -261,7 +261,7 @@ class ZenGeckoSession(
                     WebRequestError.ERROR_CATEGORY_URI -> LoadFailure.ADDRESS
                     else -> LoadFailure.GENERIC
                 }
-                Log.w(tag, "onLoadError uri=$uri category=${error.category} code=${error.code} -> $failure")
+                Log.w(tag, "onLoadError category=${error.category} code=${error.code} -> $failure") // no page address in logs
                 failedUrl = uri
                 loadAttemptFailed = true
                 navigationListener?.onLoadFailed(true)

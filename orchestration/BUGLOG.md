@@ -217,10 +217,10 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 ## BUG-021: Android backup saves neither the tabs DB nor the preferences
 - first seen / last seen: 2026-12-17 / 2026-12-17   (found while reading the code for brief 018; not seen on a device)
 - symptom: none reported yet. Related to BUG-020 "passcode lost on reinstall".
-- where: `backup/ZenBackupAgent.kt`; `AndroidManifest.xml` (`android:backupAgent` without `android:fullBackupOnly`, so key/value backup is used and `backup_rules.xml` / `data_extraction_rules.xml` are ignored).
-- root cause (inference from source, unverified on device): `FileBackupHelper(this, "databases/zen_browser.db")` resolves under `filesDir`, not the databases dir. `SharedPreferencesBackupHelper(this, "zen_preferences")` targets SharedPreferences, but the preferences are a DataStore file (`files/datastore/zen_preferences.preferences_pb`). The XML rules also name the DataStore as `sharedpref` domain.
-- fix: not fixed (out of scope for brief 018). Brief 018 added a correct helper for `files/zen_identity.json` only.
-- tried and failed: n/a
+- where: `backup/ZenBackupAgent.kt`; `AndroidManifest.xml` (`android:backupAgent` without `android:fullBackupOnly`, so key/value backup is used and `backup_rules.xml` / `data_extraction_rules.xml` are ignored; the docs say an app uses Auto Backup or key/value, not both: developer.android.com/identity/data/autobackup#ImplementingBackupAgent).
+- root cause (code facts + docs, still not seen on a device): `FileBackupHelper(this, "databases/zen_browser.db")` resolves under `filesDir`, so the DB was never saved. The XML rules named the DataStore file under domain `sharedpref`, but it lives in `files/datastore/` (domain `file`); `zen_identity.json` was in neither rules file. The DB is WAL and nothing checkpointed it before a copy.
+- fix: 2026-12-20 (branch `qol-backup-fix`): `android:fullBackupOnly="true"` so the XML rules apply; both rules files list `database/zen_browser.db`, `file/datastore/zen_preferences.preferences_pb`, `file/zen_identity.json` (an include means nothing else is saved); `ZenBackupAgent.onFullBackup` runs `PRAGMA wal_checkpoint(TRUNCATE)` (`DbBackup.checkpoint`, no-op error handler so a corrupt DB is never deleted) before `super.onFullBackup`; `onRestoreFile` deletes stale `-wal`/`-shm` when the DB is restored; the old prefs/identity key/value helpers stay for restoring sets made by older versions. Tests: `BackupRulesTest`, `DbCheckpointTest` (written, not run in Claude shells; lead runs them). Saved passwords do not survive a restore (AndroidKeyStore key is not backed up): rows stay listed as "Can't decrypt", never fill, are deletable (`LoginRepositoryTest.restoredAndCorruptRowsRemainListedAndDeletableButNeverFill`).
+- tried and failed: n/a (no device test yet; owner: `bmgr backupnow app.zen.browser`, reinstall, `bmgr restore`).
 - tags: backup, datastore, reinstall
 
 ## BUG-022: Welcome marker duplicated in Documents/Zen; picker opened on Recent
@@ -258,3 +258,12 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-19 (branch `fix/bug025-datastore`, brief 030, Codex): `PreferencesRepositoryImpl` reads fall back to defaults on IOException (logs `ZenPrefs` warning), writes catch IOException; other exceptions still throw. 5 new tests (`PreferencesRepositoryImplTest`), 365 tests 0 failures (build-20261219-175407.log). Mitigation only: the root cause (who removes the file) is still unconfirmed; Codex found no Hilt-injected class opening the DataStore at child-process startup (`ZenBrowserApp.kt:38,41,65`, `LoginStorage.kt:25`).
 - tried and failed: none yet.
 - tags: datastore, prefs, multiprocess, crash
+
+## BUG-026: Two preference keys share the name `zen.mods.enabled` with different types
+- first seen / last seen: 2026-12-20 / 2026-12-20   (found in a code audit; never seen at runtime)
+- symptom: none yet. `PreferenceKeys.MODS_ENABLED` (Boolean) and `PreferenceKeys.ENABLED_MODS` (Set<String>) both used `"zen.mods.enabled"`. If one were written and the other read, DataStore would throw a ClassCastException.
+- where: `prefs/PreferenceKeys.java:63,66`, exposed as `ZenPrefs.Mods.ENABLED` / `ENABLED_MODS` (`prefs/ZenPrefs.kt:108,114`).
+- root cause (inference): copy-paste in the old desktop-mirroring key list. Neither key is read or written anywhere (`git grep -i "zen\.mods"` finds only `PreferenceKeys.java:63-66`; settings backup copies the prefs file as bytes, `backup/DbBackup.kt:80-81`), so no stored value exists and no migration is needed.
+- fix: 2026-12-20 (branch `fix/mods-pref-key`): `ENABLED_MODS` is now `"zen.mods.enabled_ids"`. New `PreferenceKeysTest.everyKeyHasItsOwnName` fails on any duplicate name (failed before the fix: build-20261220-135953.log; passes after: build-20261220-140558.log).
+- tried and failed: none.
+- tags: datastore, prefs

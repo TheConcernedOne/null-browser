@@ -12,6 +12,7 @@ import androidx.lifecycle.asFlow
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import androidx.work.WorkManager
+import app.zen.browser.R
 import app.zen.browser.ZenBrowserApp
 import app.zen.browser.db.ZenDatabase
 import app.zen.browser.gecko.ExternalLink
@@ -32,10 +33,14 @@ import app.zen.browser.model.Bookmark
 import app.zen.browser.model.TabFolder
 import app.zen.browser.model.Workspace
 import app.zen.browser.prefs.PrefKeys
+import app.zen.browser.prefs.hashPasscode
+import app.zen.browser.prefs.passcodeNeedsUpgrade
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.prefs.CloseInactiveTabs
 import app.zen.browser.prefs.OpenLinksInApps
-import app.zen.browser.prefs.passcodeMatches
+import app.zen.browser.prefs.PASSCODE_UNREADABLE
+import app.zen.browser.prefs.readPasscodeFailClosed
+import app.zen.browser.prefs.PasscodeChecker
 import app.zen.browser.service.DownloadOffer
 import app.zen.browser.service.Downloads
 import app.zen.browser.service.resolveDownloadName
@@ -101,7 +106,16 @@ sealed interface BrowserEvent {
     data class OpenExternal(val link: ExternalLink, val host: String, val ask: Boolean = true) : BrowserEvent
     data class Message(val text: String) : BrowserEvent
     data class TabClosed(val title: String) : BrowserEvent
-    data class TabsClosed(val count: Int) : BrowserEvent
+    data class TabsClosed(val count: Int, val pinnedKept: Int = 0) : BrowserEvent
+    /** [groupId]/[groupTitle]: the group a pinned tab was taken out of. [undoable] shows an Undo action. */
+    data class PinChanged(
+        val tabId: String, val title: String, val pinned: Boolean,
+        val groupId: String?, val groupTitle: String?, val undoable: Boolean,
+        /** Tab ids in order before the change, so Undo puts the tab (and its group) back where it was. */
+        val previousOrder: List<String> = emptyList(),
+    ) : BrowserEvent
+    /** A swipe or close hit a pinned tab; the snackbar offers Unpin. */
+    data class PinnedStayPut(val tabIds: Set<String>) : BrowserEvent
     data class InactiveTabsClosed(val count: Int) : BrowserEvent
     data class TabOpened(val tabId: String, val isPrivate: Boolean) : BrowserEvent
     data class PermissionBlocked(val notice: PermissionNotice) : BrowserEvent
@@ -152,6 +166,7 @@ class MainViewModel @Inject constructor(
 
     /** Normal tabs, in tab manager order. Room remains their source of truth. */
     val tabs: StateFlow<List<Tab>> = tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID)
+        .map { pinnedFirst(it) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Private tabs and their metadata live only in this ViewModel, never in a DAO or saved instance state. */
@@ -159,7 +174,9 @@ class MainViewModel @Inject constructor(
     val privateTabs: StateFlow<List<Tab>> = _privateTabs.asStateFlow()
 
     // Read the small local preference before chrome can expose any private-tab controls on startup.
-    private var privatePasscode = runBlocking { prefs.get(PrefKeys.PRIVATE_TABS_PASSCODE, "") }
+    // An unreadable settings file keeps the lock on (PASSCODE_UNREADABLE never matches) until the next start.
+    private var privatePasscode = runBlocking { prefs.readPasscodeFailClosed() }
+    private val passcodeUnreadable = privatePasscode == PASSCODE_UNREADABLE
     private val _privateLockEnabled = MutableStateFlow(privatePasscode.isNotEmpty())
     val privateLockEnabled: StateFlow<Boolean> = _privateLockEnabled.asStateFlow()
     private val _privateUnlocked = MutableStateFlow(false)
@@ -172,10 +189,25 @@ class MainViewModel @Inject constructor(
         _privateHidden.value = _privateLockEnabled.value && !unlocked
     }
 
-    fun tryUnlockPrivate(input: String): Boolean {
-        if (!passcodeMatches(input, privatePasscode)) return false
+    private val passcodes = PasscodeChecker()
+
+    /** Suspends while the passcode hash is checked off the main thread; the caller must not search the text until it returns. */
+    suspend fun tryUnlockPrivate(input: String): Boolean {
+        val stored = privatePasscode // the hash the answer is about, even if Settings changes it while we wait
+        if (!passcodes.matches(input, stored)) return false
         setPrivateUnlocked(true)
+        upgradePasscodeHash(input, stored)
         return true
+    }
+
+    /** A legacy (single SHA-256) or weaker hash is re-hashed with the current KDF right after a successful unlock. */
+    private fun upgradePasscodeHash(input: String, stored: String) {
+        if (!passcodeNeedsUpgrade(stored)) return
+        viewModelScope.launch(Dispatchers.Default) {
+            // Skip if the passcode was changed in Settings meanwhile.
+            val upgraded = hashPasscode(input) // slow: hash first, then check nothing changed
+            if (privatePasscode == stored) prefs.update(PrefKeys.PRIVATE_TABS_PASSCODE, upgraded)
+        }
     }
 
     fun lockPrivate() {
@@ -297,9 +329,11 @@ class MainViewModel @Inject constructor(
     }
 
     suspend fun suggestAddress(query: String): AddressSuggestionResult {
-        if (passcodeMatches(query, privatePasscode)) return AddressSuggestionResult()
         val open = tabs.value + if (privateHidden.value) emptyList() else _privateTabs.value
         val private = currentTab()?.isIncognito == true
+        val passcode = privatePasscode // plain var: read it on the caller's thread
+        // One PBKDF2 per pause in typing (the caller debounces 100 ms and cancels); matches() runs it off the main thread.
+        if (passcodes.matches(query, passcode)) return AddressSuggestionResult()
         return withContext(Dispatchers.IO) {
             val bookmarks = bookmarkDao.search(query.trim()).first()
             addressSuggestions(query, open, historyDao.suggest(query.trim(), 6 + open.size + bookmarks.size), private,
@@ -324,6 +358,25 @@ class MainViewModel @Inject constructor(
     val androidAutofill: StateFlow<Boolean> = prefState(PrefKeys.ANDROID_AUTOFILL, false)
     val hideToolbarWhileScrolling: StateFlow<Boolean> = prefState(PrefKeys.HIDE_TOOLBAR_WHILE_SCROLLING, true)
     val fullscreenBrowsing: StateFlow<Boolean> = prefState(PrefKeys.FULLSCREEN_BROWSING, true)
+    val tabSwipe: StateFlow<Boolean> = prefState(PrefKeys.TAB_SWIPE, true)
+    private val tabSwipeHintSeen: StateFlow<Boolean> = prefState(PrefKeys.TAB_SWIPE_HINT_SEEN, false)
+    private var trayPicks = 0
+    private val _tabSwipeHint = MutableStateFlow(false)
+    /** The one-time "swipe the address bar" card: shown from the third tab picked in the tab manager, with 3+ tabs. */
+    val tabSwipeHint: StateFlow<Boolean> = _tabSwipeHint
+
+    fun onTrayPick(openTabs: Int) {
+        if (++trayPicks >= 3 && openTabs >= 3 && tabSwipe.value && !tabSwipeHintSeen.value) _tabSwipeHint.value = true
+    }
+
+    /** [turnOff] is the card's "Turn off" button. Either way the card never shows again. */
+    fun dismissTabSwipeHint(turnOff: Boolean) {
+        _tabSwipeHint.value = false
+        viewModelScope.launch {
+            prefs.update(PrefKeys.TAB_SWIPE_HINT_SEEN, true)
+            if (turnOff) prefs.update(PrefKeys.TAB_SWIPE, false)
+        }
+    }
     val toolbarPosition: StateFlow<ToolbarPosition> = prefs.observe(PrefKeys.TOOLBAR_POSITION, ToolbarPosition.BOTTOM.pref)
         .asFlow().map { ToolbarPosition.fromPref(it) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, ToolbarPosition.BOTTOM)
@@ -363,6 +416,8 @@ class MainViewModel @Inject constructor(
         getApplication<ZenBrowserApp>().geckoRuntime
         viewModelScope.launch {
             prefs.observe(PrefKeys.PRIVATE_TABS_PASSCODE, "").asFlow().collect { stored ->
+                // After a failed read the observer only reports the default "": that must not switch the lock off.
+                if (passcodeUnreadable && stored.isEmpty()) return@collect
                 val wasEnabled = _privateLockEnabled.value
                 privatePasscode = stored
                 _privateLockEnabled.value = stored.isNotEmpty()
@@ -433,8 +488,9 @@ class MainViewModel @Inject constructor(
 
     private fun normalTab(tabId: String): Tab? = tabs.value.firstOrNull { it.id == tabId && !it.isIncognito }
 
+    /** Tabs that may join a group: normal and not pinned (a pinned tab belongs to the pinned section). */
     private fun normalIds(ids: Set<String>): Set<String> =
-        tabs.value.filter { it.id in ids && !it.isIncognito }.mapTo(HashSet()) { it.id }
+        tabs.value.filter { it.id in ids && !it.isIncognito && !it.isPinned }.mapTo(HashSet()) { it.id }
 
     private fun updatePrivateTab(tabId: String, change: (Tab) -> Tab) {
         _privateTabs.update { list -> list.map { if (it.id == tabId) change(it) else it } }
@@ -459,6 +515,22 @@ class MainViewModel @Inject constructor(
                 _currentSession.value = session
             }
             session.loadUrl(url)
+        }
+    }
+
+    /** A link or text from another app. Reads the engine setting directly: the StateFlows hold defaults until DataStore loads on a cold start. */
+    fun openIncoming(target: IncomingTarget) {
+        when (target) {
+            is IncomingTarget.Open -> createNewTab(target.url)
+            is IncomingTarget.Search -> viewModelScope.launch {
+                // The passcode is never searched (the address bar treats it the same way).
+                val passcode = privatePasscode
+                if (passcodes.matches(target.text, passcode)) return@launch
+                val engine = SearchEngine.fromPref(prefs.get(PrefKeys.SEARCH_ENGINE, "duckduckgo"))
+                val template = prefs.get(PrefKeys.SEARCH_CUSTOM_TEMPLATE, "")
+                createNewTab(searchUrl(target.text, engine, template))
+            }
+            IncomingTarget.Ignore -> Unit
         }
     }
 
@@ -544,7 +616,7 @@ class MainViewModel @Inject constructor(
 
     /** Closes the shown mode; the tray can show a different mode from the current page. */
     fun closeAllTabs(isPrivate: Boolean = currentTab()?.isIncognito == true) =
-        closeTabs((if (isPrivate) _privateTabs.value else tabs.value).mapTo(HashSet()) { it.id })
+        closeTabs(closeAllIds(if (isPrivate) _privateTabs.value else tabs.value, isPrivate))
 
     /** Browsing-data deletion: no Undo, no close event, and private tabs remain in memory. */
     fun deleteAllNormalTabs(onDone: (Boolean) -> Unit) {
@@ -587,7 +659,14 @@ class MainViewModel @Inject constructor(
     }
 
     /** Closes [ids]; one Undo restores all of them with their history. */
-    fun closeTabs(ids: Set<String>) { closeTabsInternal(ids) }
+    fun closeTabs(ids: Set<String>) {
+        // Pinned tabs never close from here: unpin first. Deleting browsing data is the one path that closes them.
+        val pinned = tabs.value.filter { it.id in ids && it.isPinned }
+        if (pinned.isEmpty()) { closeTabsInternal(ids); return }
+        val allowed = closableIds(tabs.value, ids)
+        if (allowed.isEmpty()) _events.tryEmit(BrowserEvent.PinnedStayPut(pinned.mapTo(HashSet()) { it.id }))
+        else closeTabsInternal(allowed, pinnedKept = pinned.size)
+    }
 
     private fun closeTabsInternal(
         ids: Set<String>,
@@ -596,6 +675,7 @@ class MainViewModel @Inject constructor(
         justOpened: Tab? = null,
         normalTabs: List<Tab>? = null,
         inactive: Boolean = false,
+        pinnedKept: Int = 0,
     ): Job? {
         // A cached download can finish before Room's tab-list flow observes the new insert.
         val normal = (normalTabs ?: tabs.value).let { list ->
@@ -650,7 +730,8 @@ class MainViewModel @Inject constructor(
         } else null
         if (rememberClosed && !(privateHidden.value && closing.any { it.isIncognito })) _events.tryEmit(
             if (inactive) BrowserEvent.InactiveTabsClosed(closing.size)
-            else if (closing.size == 1) BrowserEvent.TabClosed(closing.single().title) else BrowserEvent.TabsClosed(closing.size)
+            else if (closing.size == 1 && pinnedKept == 0) BrowserEvent.TabClosed(closing.single().title)
+            else BrowserEvent.TabsClosed(closing.size, pinnedKept)
         )
         return deletion
     }
@@ -708,10 +789,70 @@ class MainViewModel @Inject constructor(
         createNewTab(sessions[tabId]?.getUrl() ?: tab.url)
     }
 
-    fun setPinned(tabId: String, pinned: Boolean) {
-        if (normalTab(tabId) == null) return
-        viewModelScope.launch { tabDao.setTabPinned(tabId, pinned) }
+    /**
+     * Pins or unpins a normal tab. Pinned tabs sit first and leave their group ([withPinned]). [announce] shows the
+     * snackbar; [undoable] adds Undo. [regroupId] puts an unpinned tab back in the group it was taken from.
+     */
+    fun setPinned(
+        tabId: String, pinned: Boolean, announce: Boolean = true, undoable: Boolean = false,
+        regroupId: String? = null, restoreOrder: List<String> = emptyList(),
+    ) {
+        if (tabs.value.none { it.id == tabId && !it.isIncognito }) return
+        viewModelScope.launch {
+            // Under the write lock, from the database: two quick taps each see the other's result, not a stale list.
+            val event = tabWrites.withLock {
+                db.withTransaction {
+                    val list = freshNormalTabs()
+                    val tab = list.firstOrNull { it.id == tabId } ?: return@withTransaction null
+                    if (tab.isPinned == pinned) return@withTransaction null
+                    val ordered = if (restoreOrder.isEmpty()) withPinned(list, tabId, pinned)
+                    else list.sortedBy { t -> restoreOrder.indexOf(t.id).let { if (it < 0) Int.MAX_VALUE else it } }
+                    val group = if (pinned) groups.value.firstOrNull { it.id == tab.parentId } else null
+                    tabDao.setTabPinned(tabId, pinned)
+                    if (pinned) tabDao.setTabParent(tabId, null)
+                    else if (regroupId != null && groups.value.any { it.id == regroupId }) tabDao.setTabParent(tabId, regroupId)
+                    ordered.forEachIndexed { i, t -> tabDao.updateTabOrder(t.id, i) }
+                    BrowserEvent.PinChanged(
+                        tabId, tab.title.ifBlank { displayHost(tab.url) }, pinned, group?.id, group?.title,
+                        undoable || group != null, list.map { it.id },
+                    )
+                }
+            }
+            if (announce && event != null) _events.tryEmit(event)
+        }
     }
+
+    /** Normal tabs as stored, in tab manager order (pinned first). Call inside the write lock. */
+    private suspend fun freshNormalTabs(): List<Tab> = pinnedFirst(
+        tabDao.allTabs().filter { !it.isIncognito && it.workspaceId == DEFAULT_WORKSPACE_ID }
+            .sortedWith(compareBy<Tab> { it.sortOrder }.thenByDescending { it.lastAccessed }),
+    )
+
+    /** Unpins every pinned tab in [ids] in one write (selection mode); the first selected stays the first unpinned. */
+    fun unpinTabs(ids: Set<String>) {
+        if (tabs.value.none { it.id in ids && it.isPinned }) return
+        viewModelScope.launch {
+            val count = tabWrites.withLock {
+                db.withTransaction {
+                    var list = freshNormalTabs()
+                    val targets = list.filter { it.id in ids && it.isPinned }.map { it.id }
+                    targets.reversed().forEach { list = withPinned(list, it, false) }
+                    targets.forEach { tabDao.setTabPinned(it, false) }
+                    if (targets.isNotEmpty()) list.forEachIndexed { i, t -> tabDao.updateTabOrder(t.id, i) }
+                    targets.size
+                }
+            }
+            if (count > 0) _events.tryEmit(BrowserEvent.Message(
+                getApplication<Application>().resources.getQuantityString(R.plurals.tabs_unpinned_count, count, count)))
+        }
+    }
+
+    /** Undo for the pin snackbar: the opposite change, quietly, back in the group it left. */
+    fun undoPin(event: BrowserEvent.PinChanged) =
+        setPinned(
+            event.tabId, !event.pinned, announce = false,
+            regroupId = if (event.pinned) event.groupId else null, restoreOrder = event.previousOrder,
+        )
 
     /** Moves [tabId] to [targetId]'s position within the same section (pinned or not). */
     fun moveTab(tabId: String, targetId: String) {
@@ -1056,6 +1197,8 @@ class MainViewModel @Inject constructor(
                 runtime.update { map -> map[id]?.let { map + (id to it.copy(progress = null)) } ?: map }
             }
     }
+
+    fun trimThumbnails() = thumbnails.trimMemory()
 
     /** Keep playback, the visible session, and a private cookie keeper through memory pressure. */
     fun onTrimMemory() {
