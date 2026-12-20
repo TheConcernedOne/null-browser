@@ -9,7 +9,7 @@
 
 .EXAMPLE
   .\orchestration\bin\install-phone.ps1                       # debug APK of this checkout
-  .\orchestration\bin\install-phone.ps1 -Apk app\build\outputs\apk\geckoview\release\null-browser-v0.6.1.apk
+  .\orchestration\bin\install-phone.ps1 -Apk app\build\outputs\apk\geckoview\release\null-browser-vX.Y.Z.apk
   .\orchestration\bin\install-phone.ps1 -Serial <ip>:<port>
 #>
 [CmdletBinding()]

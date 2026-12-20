@@ -383,7 +383,7 @@ private class ZenMarkerOpenDocument : ActivityResultContracts.OpenDocument() {
         super.createIntent(context, input).apply {
             putExtra(
                 DocumentsContract.EXTRA_INITIAL_URI,
-                DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents/Null"),
+                DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents"),
             )
         }
 }

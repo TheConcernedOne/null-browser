@@ -118,3 +118,11 @@
 
 ## 2026-12-19: Release signing dropped, debug key stays
 User: "let's ditch the signing just use the debug key now". A real release key (brief 029) worked locally, but the GitHub release workflow kept failing with "keystore password was incorrect" from the secrets, and the user's first two keys were replaced (forgotten password; real name in the public cert DN). Releases go back to the local debug key (`~/.android/debug.keystore` on the user's PC), built and uploaded from this PC as before v0.6. Side effect: v0.6 updates v0.5.x installs in place. `release.yml`, `docs/RELEASING.md` and `keystore.properties.example` removed; `ci.yml` (unit tests) and the compressed native libs stay. The debug key must not be lost or regenerated, or every user must uninstall to update. Revisit before any store listing.
+
+## 2026-12-20: Rebrand to "Null Browser" (trademark risk)
+- User flagged that the Zen name, launcher icon and APK filename risk Zen Browser's trademark. User chose the name "Null" (offered Ebb / Stillpoint / Drift / Lull; "Tarn" and "Hush" already exist).
+- Launcher label "Null"; full name "Null Browser". Zen Browser is mentioned only descriptively ("design inspired by Zen Browser") plus the disclaimer in README, NOTICE and Settings > About.
+- New launcher icon: an original empty-set mark (circle + slash), also used by the welcome tour and new-tab page. Theme option shown as "Calm" (stored value unchanged).
+- Release APK: `null-browser-<RELEASE_TAG>.apk`, set in `app/build.gradle.kts` (androidComponents onVariants). Debug APK name unchanged.
+- Identity marker: new shared file `Documents/Null/null-identity.json`, app id `null-browser`; old `zen-android` markers still validate. Internal ids unchanged on purpose (package `app.zen.browser`, class names, `zen.*` pref keys, DB and `zen_identity.json`) so installs update in place.
+- Not done: GitHub repo rename and the `zen-android.*.workers.dev` site address (owner's call).

@@ -60,7 +60,7 @@
     <string name="onboarding_description">Null is a calm, private browser built on GeckoView, Mozilla’s web engine. It is an independent community project; its design is inspired by the Zen desktop browser.</string>
     <string name="onboarding_get_started">Get started</string>
     <string name="onboarding_used_before">I\'ve used Null before</string>
-    <string name="onboarding_marker_note">Null keeps a small file in Documents/Null so it can recognise you after a reinstall.</string>
+    <string name="onboarding_marker_note">Null keeps a small file in Documents/Null (Documents/Zen on older versions) so it can recognise you after a reinstall.</string>
     <string name="onboarding_welcome_back">Welcome back</string>
     <string name="onboarding_first_used">First used Null on %1$s</string>
     <string name="onboarding_continue">Continue</string>
