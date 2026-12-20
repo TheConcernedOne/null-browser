@@ -138,3 +138,6 @@ Built as approved (`origin/qol-pin-mock`, not merged). Owner: Delete browsing da
 - Identity marker: new shared file `Documents/Null/null-identity.json`, app id `null-browser`; old `zen-android` markers still validate. Internal ids unchanged on purpose (package `app.zen.browser`, class names, `zen.*` pref keys, DB and `zen_identity.json`) so installs update in place.
 - Not done: GitHub repo rename and the `zen-android.*.workers.dev` site address (owner's call).
 - 2026-12-20 later: user asked to rename the GitHub repo too; now `TheConcernedOne/null-browser` (old URLs redirect). Release-page check accepts both repo paths. Builds up to v0.6.1 only accept the old path, so they will not show the update notice for the next release.
+
+## 2026-12-20: Next release is v0.6.2, not v1.0.0
+Owner: "build the release APK (0.6.2)". `releaseTag` goes from `v1.0.0` to `v0.6.2` (`versionCode` 602, still above v0.6.1's 1, so installs of v0.6.1 update in place). The "first public release is v1.0.0" plan above is deferred, not dropped. A dev or debug build from master between these two entries carries `versionCode` 10000, and 0.6.2 cannot install over it without an uninstall.

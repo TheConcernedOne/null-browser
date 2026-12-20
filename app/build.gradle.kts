@@ -7,7 +7,7 @@ plugins {
 }
 
 // Single version source (also names the release APK, null-browser-<tag>.apk): bump only this, then the README chip and install filename (docs/WORKFLOW.md "Versions").
-val releaseTag = "v1.0.0"
+val releaseTag = "v0.6.2"
 val releaseParts = releaseTag.removePrefix("v").split(".").map { it.toIntOrNull() ?: -1 }
 require(releaseParts.size == 3 && releaseParts.all { it >= 0 } && releaseParts.drop(1).all { it < 100 }) { "releaseTag must be vMAJOR.MINOR.PATCH (digits only) with minor and patch below 100" }
 
