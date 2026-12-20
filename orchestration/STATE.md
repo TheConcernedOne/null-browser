@@ -17,6 +17,7 @@ Version source of truth: `docs/WORKFLOW.md` > "Versions".
 
 | Tab swipe (`qol-tabswipe`, draft PR) | Sonnet 5.5 + Opus review subagent | `ui/main/{TabSwipe,TabSwipeUi,ZenChrome}.kt`, `MainActivity.kt`, `MainViewModel.kt`, Settings rows, `prefs/PrefKeys.kt` | Draft PR; CI is the test run; phone check pending. Handoff `orchestration/tasks/HANDOFF-qol-tabswipe-2026-12-20.md`. |
 | Pin tabs (`qol-pin`, PR #19) | Sonnet 5.5 + Opus review subagent | `ui/main/{PinnedTabs,TabTray,TabStrip,ZenChrome,InactiveTabs,TabGroups}.kt`, `MainViewModel.kt`, `MainActivity.kt`, `strings.xml` | CI green; phone check pending. Handoff `orchestration/tasks/HANDOFF-qol-pin-2026-12-20.md`. |
+| Passcode KDF off main thread (`v1-pbkdf2-thread`, PR #22) | Sonnet 5.5 + Opus review subagent | `prefs/PasscodeChecker.kt`, `ui/main/{MainViewModel,ZenChrome}.kt`, `ui/settings/SettingsActivity.kt` | CI green; phone check pending. Handoff `orchestration/tasks/HANDOFF-v1-pbkdf2-thread-2026-12-20.md`. |
 
 Add one row per live session (max 3 live sessions). Remove the row when the PR merges; put one line in "Recently released/merged".
 

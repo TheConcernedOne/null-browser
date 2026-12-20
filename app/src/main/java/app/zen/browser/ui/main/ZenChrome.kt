@@ -89,6 +89,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
@@ -133,6 +134,7 @@ import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.sign
 
 /** Softly squared, like the URL bar on Zen desktop, rather than a full pill. */
@@ -174,7 +176,8 @@ class ToolbarActions(
     val onTogglePin: () -> Unit = {},
     val onBookmarks: () -> Unit,
     val onAddToHomeScreen: () -> Unit,
-    val onPrivatePasscode: (String) -> Boolean = { false },
+    /** Suspends while the passcode hash is checked off the main thread. */
+    val onPrivatePasscode: suspend (String) -> Boolean = { false },
     val onDownloads: () -> Unit = {},
     val onMenuVisibilityChange: (Boolean) -> Unit = {},
     val onUblock: () -> Unit = {},
@@ -291,19 +294,33 @@ fun BrowserToolbar(
     var lastIntent by remember { mutableStateOf<AddressIntent>(AddressIntent.Empty) }
     if (intent !is AddressIntent.Empty) lastIntent = intent
 
-    val submit = {
+    val submitScope = rememberCoroutineScope()
+    var submitting by remember { mutableStateOf(false) }
+    val submit: () -> Unit = submit@{
+        if (submitting) return@submit
         // Match what was typed even if inline host completion has selected a suggested suffix.
-        if (actions.onPrivatePasscode(typedText)) {
-            address = TextFieldValue()
-            typedText = ""
-            suggestions = AddressSuggestionResult()
-            lastIntent = AddressIntent.Empty
-            keyboard?.hide()
-            focusManager.clearFocus()
-        } else resolveAddressInput(address.text, engine, customTemplate)?.let { target ->
-            keyboard?.hide()
-            focusManager.clearFocus()
-            actions.onNavigate(target)
+        val typed = typedText
+        val submitted = address.text
+        submitting = true
+        submitScope.launch {
+            try {
+                // Fail closed: the typed text goes nowhere (no search, no navigation) until the off-main-thread check answers.
+                if (actions.onPrivatePasscode(typed)) {
+                    // Focus may have been lost while hashing: the focus effect already reset the bar to the page URL.
+                    address = TextFieldValue(if (focused) "" else pageUrl)
+                    typedText = if (focused) "" else pageUrl
+                    suggestions = AddressSuggestionResult()
+                    lastIntent = AddressIntent.Empty
+                    keyboard?.hide()
+                    focusManager.clearFocus()
+                } else resolveAddressInput(submitted, engine, customTemplate)?.let { target ->
+                    keyboard?.hide()
+                    focusManager.clearFocus()
+                    actions.onNavigate(target)
+                }
+            } finally {
+                submitting = false
+            }
         }
     }
 
