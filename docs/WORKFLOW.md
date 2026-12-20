@@ -68,7 +68,7 @@ Release checklist: bump `releaseTag` in the release commit, then change the READ
 
 ## 9. What was not adopted, and why
 - **OpenWolf `.wolf/` bookkeeping** (per-file anatomy, memory ledger, buglog JSON, validator): two extra writes per file edit and a large directory contract. For one Gradle module, `git log`, `STATE.md`, `BUGLOG.md` and a short handoff cover continuity at far lower cost.
-- **Recursive self-improvement (RSI) proposal:** searched in a private repo of the owner's (all three branches); no such document exists, and no automated lessons loop. The nearest practice, human-kept decision and bug logs, already exists here (`DECISIONS.md`, `BUGLOG.md`). Lessons go there, one line each, via the `handoff` skill.
+- **Recursive self-improvement (RSI) proposal:** no such document exists in the owner's private repo (all three branches), and no automation is adopted. Adopted in reduced form: the human-run `lessons-loop` skill and `orchestration/LESSONS.md` for process lessons, via the `handoff` skill. Bugs stay in `BUGLOG.md`, decisions in `DECISIONS.md`.
 - **NIM, video/design/HIPAA/GSD skills:** off or irrelevant to this repo.
 
 ## 10. Release notes
