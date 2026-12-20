@@ -91,6 +91,10 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -638,6 +642,14 @@ private fun PrivatePasscodeDialog(stored: String, onDismiss: () -> Unit, onSave:
     var passcode by remember(stored) { mutableStateOf("") }
     var confirm by remember(stored) { mutableStateOf("") }
     var wrong by remember(stored) { mutableStateOf(false) }
+    // PBKDF2 runs off the main thread; the scope dies with the dialog, so dismissing mid-hash drops the result.
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    fun hashing(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        scope.launch { try { block() } finally { busy = false } }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -645,12 +657,12 @@ private fun PrivatePasscodeDialog(stored: String, onDismiss: () -> Unit, onSave:
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {
                 if (changing) {
-                    PasscodeField("Passcode", passcode, { passcode = it })
-                    PasscodeField("Confirm", confirm, { confirm = it })
+                    PasscodeField("Passcode", passcode, { passcode = it }, enabled = !busy)
+                    PasscodeField("Confirm", confirm, { confirm = it }, enabled = !busy)
                     Text("Use at least 4 characters. Letters, digits and symbols are allowed.",
                         style = MaterialTheme.typography.bodyMedium)
                 } else {
-                    PasscodeField("Current passcode", current, { current = it; wrong = false }, isError = wrong)
+                    PasscodeField("Current passcode", current, { current = it; wrong = false }, isError = wrong, enabled = !busy)
                     if (wrong) Text("Wrong passcode", color = MaterialTheme.colorScheme.error)
                 }
             }
@@ -658,20 +670,24 @@ private fun PrivatePasscodeDialog(stored: String, onDismiss: () -> Unit, onSave:
         confirmButton = {
             if (changing) {
                 TextButton(
-                    enabled = isValidPasscode(passcode) && passcode.trim() == confirm.trim(),
-                    onClick = { onSave(hashPasscode(passcode)) },
-                ) { Text("Save") }
+                    enabled = !busy && isValidPasscode(passcode) && passcode.trim() == confirm.trim(),
+                    onClick = { hashing { onSave(withContext(Dispatchers.Default) { hashPasscode(passcode) }) } },
+                ) { Text(if (busy) "Saving…" else "Save") }
             } else {
                 Row {
-                    TextButton(onClick = {
-                        if (passcodeMatches(current, stored)) {
-                            changing = true
-                            current = ""
-                            wrong = false
-                        } else wrong = true
-                    }) { Text("Change") }
-                    TextButton(onClick = {
-                        if (passcodeMatches(current, stored)) onSave("") else wrong = true
+                    TextButton(enabled = !busy, onClick = {
+                        hashing {
+                            if (withContext(Dispatchers.Default) { passcodeMatches(current, stored) }) {
+                                changing = true
+                                current = ""
+                                wrong = false
+                            } else wrong = true
+                        }
+                    }) { Text(if (busy) "Checking…" else "Change") }
+                    TextButton(enabled = !busy, onClick = {
+                        hashing {
+                            if (withContext(Dispatchers.Default) { passcodeMatches(current, stored) }) onSave("") else wrong = true
+                        }
                     }) { Text("Turn off") }
                 }
             }
@@ -681,9 +697,10 @@ private fun PrivatePasscodeDialog(stored: String, onDismiss: () -> Unit, onSave:
 }
 
 @Composable
-private fun PasscodeField(label: String, value: String, onChange: (String) -> Unit, isError: Boolean = false) {
+private fun PasscodeField(label: String, value: String, onChange: (String) -> Unit, isError: Boolean = false, enabled: Boolean = true) {
     OutlinedTextField(
         value = value,
+        enabled = enabled,
         onValueChange = onChange,
         label = { Text(label) },
         singleLine = true,
