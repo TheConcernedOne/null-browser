@@ -30,3 +30,7 @@ Used for tests only (not shipped in the app): JUnit (EPL-1.0), Robolectric (MIT)
 ## Design
 
 The visual design takes ideas from Zen Browser's desktop interface. It does not contain Zen Browser's source code or its logo.
+
+## Website
+
+The project website in `website/` uses the **Figtree** typeface (files in `website/fonts/`), licensed under the SIL Open Font License 1.1 (<https://openfontlicense.org>).
