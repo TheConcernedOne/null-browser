@@ -67,6 +67,11 @@ $fence = '```'
 Check 'audit only inside a code fence' $false @() -body "$fence`n$valid`n$fence"
 Check 'audit inside an unclosed fence' $false @() -body "~~~`n$valid"
 Check 'fenced example beside a real block' $true @() -body "$fence`r`n## Audit`r`n$fence`r`n$valid"
+Check 'mixed risky, opus line deleted' $false @('Author: claude, codex', $h, 'Auditor: gemini | pass') $risk
+Check 'mixed risky, opus failed' $true @('Author: claude, codex', $h, 'Auditor: gemini | pass', 'Auditor: claude-opus | failed: quota') $risk
+Check 'audit inside an unclosed comment' $false @() -body "<!-- hidden`n$valid"
+Check 'second author line' $false @('Author: claude', $h, 'Auditor: codex | pass', 'Author: codex')
+Check 'second head line' $false @('Author: claude', $h, 'Auditor: codex | pass', $h)
 Check 'low finding needs nothing' $true ($a + '- [low] x')
 
 foreach ($f in 'app/schemas/a.json', 'app/src/main/AndroidManifest.xml', 'app/build.gradle.kts', '.github/workflows/ci.yml', 'scripts/audit.ps1',
@@ -75,7 +80,7 @@ foreach ($f in 'app/schemas/a.json', 'app/src/main/AndroidManifest.xml', 'app/bu
   if (-not (Test-Risky @($f) 'x')) { Write-Output "FAIL: should be risky: $f"; exit 1 }; $script:count++
 }
 if (Test-Risky @('README.md', 'docs/WORKFLOW.md') 'x') { Write-Output 'FAIL: docs are not risky'; exit 1 }
-foreach ($f in 'app/src/main/java/app/zen/browser/prefs/PrivatePasscode.kt', 'app/src/main/java/app/zen/browser/gecko/ExtensionState.kt', 'app/src/main/res/xml/backup_rules.xml', 'app/src/main/java/app/zen/browser/ui/settings/PasswordAuthentication.kt', 'app/src/main/java/app/zen/browser/ui/settings/ImportFirefoxViewModel.kt', 'app/src/main/java/app/zen/browser/gecko/ZenGeckoSession.kt') {
+foreach ($f in 'app/src/main/java/app/zen/browser/prefs/PrivatePasscode.kt', 'app/src/main/java/app/zen/browser/gecko/ExtensionState.kt', 'app/src/main/res/xml/backup_rules.xml', 'app/src/main/java/app/zen/browser/ui/settings/PasswordAuthentication.kt', 'app/src/main/java/app/zen/browser/ui/settings/ImportFirefoxViewModel.kt', 'app/src/main/java/app/zen/browser/gecko/ZenGeckoSession.kt', 'app/src/main/java/app/zen/browser/ui/main/MainActivity.kt', 'app/src/main/java/app/zen/browser/ui/settings/SettingsActivity.kt', 'app/src/main/java/app/zen/browser/ZenBrowserApp.kt') {
   if (-not (Test-Risky @($f) 'x')) { Write-Output "FAIL: should be risky: $f"; exit 1 }; $script:count++
 }
 # The runner: who still owes an Opus audit (authors, risky, passed, failed).

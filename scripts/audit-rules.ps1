@@ -12,6 +12,7 @@ $RiskyPatterns = @(
   '/gecko/(Extension\w*|LoginStorage|ZenGeckoSession)\.kt$'
   '/res/xml/'
   '(Password|ImportFirefox)\w*\.kt$'
+  '/(MainActivity|SettingsActivity|ZenBrowserApp)\.kt$'   # permission, passcode and restore code
   '/assets/extensions/'
   'AndroidManifest\.xml$'
   'Permission\w*\.kt$'
@@ -52,7 +53,7 @@ function Test-NeedClaude([string[]]$Authors, [bool]$Risky, [int]$Passed, [int]$F
 }
 
 # HTML comments and fenced code are not part of the PR's text, whichever opens first. An unclosed fence hides the rest.
-$NotText = '(?ms)<!--.*?-->|^[ \t]{0,3}(`{3,}|~{3,}).*?(^[ \t]{0,3}\1[`~]*[ \t]*\r?$|\z)'
+$NotText = '(?ms)<!--.*?(?:-->|\z)|^[ \t]{0,3}(`{3,}|~{3,}).*?(^[ \t]{0,3}\1[`~]*[ \t]*\r?$|\z)'
 
 # Returns the list of problems with a PR body; empty means it passes.
 function Get-AuditProblems([string]$Body, [string]$Head, [string]$Base, [string[]]$Files, [string]$Branch) {
@@ -61,6 +62,9 @@ function Get-AuditProblems([string]$Body, [string]$Head, [string]$Base, [string[
   if ($sections.Count -gt 1) { return @('more than one "## Audit" heading: replace the template section, heading included') }
   $block = $sections[0].Groups[1].Value
   $problems = @()
+  foreach ($field in 'Author', 'Head', 'Base') {
+    if ([regex]::Matches($block, "(?m)^$($field):").Count -gt 1) { $problems += "more than one '$($field):' line" }
+  }
 
   $authors = @([regex]::Match($block, '(?m)^Author:[ \t]*([a-z, ]+?)[ \t]*\r?$').Groups[1].Value -split '[, ]+' | Where-Object { $_ })
   if (-not $authors) { return @('no "Author:" line (claude, codex, gemini or human)') }
@@ -103,6 +107,11 @@ function Get-AuditProblems([string]$Body, [string]$Head, [string]$Base, [string[
   }
   if (-not $passed) { $problems += 'no auditor completed' }
   if ($outside.Count -lt $want -and $untried) { $problems += "not tried: $($untried -join ', ') (run it, or record 'failed: <why>')" }
+  # Opus owed by the runner's own rule, e.g. the second auditor of a risky mixed-author change.
+  $lost = @($failed | Where-Object { $_ -in $eligible }).Count
+  if (-not $untried -and 'claude-opus' -notin ($passed + $failed) -and (Test-NeedClaude $authors $risky $outside.Count $lost)) {
+    $problems += "not tried: claude-opus (run it, or record 'failed: <why>')"
+  }
   if ($risky -and -not $outside) { $problems += 'risky change: at least one auditor from another vendor is required' }
 
   # The only own-vendor auditor ever allowed is Claude Opus, as a fallback.
