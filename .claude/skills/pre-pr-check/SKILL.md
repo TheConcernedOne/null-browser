@@ -14,7 +14,8 @@ Never push a branch to "see what CI says". Run everything you can here, push onc
 - Not on `master`; `git status` clean; commit subjects conventional.
 - `git log master..HEAD --format='%an <%ae>'`: every author is the account you push as, noreply address (AGENTS.md rule 6). New source files carry the MPL header. Never merge your own PR.
 - Secrets and identifiers: `git diff -U0 master...HEAD | Select-String '^\+' | Select-String -Pattern '\b\d{1,3}(\.\d{1,3}){3}\b|adb-tls|[A-Z]:\\Users\\|gh[pousr]_\w{20,}|\b[0-9A-F]{12,16}\b'` and no `local.properties`, keystore or token file. Hand-check each hit.
-- `review-gate` (Opus review of the full diff) done.
+- `review-gate` (audit of the full diff by another vendor) done on the current head; its `## Audit` block is in the PR body.
+- Changed `scripts/audit*`: `.\scripts\tests\audit-rules.tests.ps1` passes.
 
 ## 3. Doc-only
 Section 2 plus: cited paths and links exist, and each number or limit in the text comes from a file or a run. No build or tests. CI does not run: GitHub skips a workflow only when every changed file matches the filter, so a mixed PR still runs it. If the `test` check is a required status check, a skipped run could block the merge (branch protection is not visible without admin: check on the first doc PR).

@@ -9,6 +9,7 @@
 - Do NOT read: `app/build/`, `orchestration/runs/`, `orchestration/archive/`, `docs/archive/`, `archive/` (unless listed above); grep them
 
 ## Constraints
+- Author of this piece: codex | gemini | claude (so it is audited by another vendor)
 - Sandbox: read-only | workspace-write (files you may change: `<paths>`)
 - No dependency/version changes unless stated. Follow AGENTS.md.
 - Gradle: do NOT run Gradle (the orchestrator builds and tests) | allowed: one compile-only task `<task>`.
