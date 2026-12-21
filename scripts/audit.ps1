@@ -10,7 +10,7 @@
   Normal change: one outside auditor. Risky change (see audit-rules.ps1): two where two outside vendors
   exist. Codex runs read-only through codex-task.ps1; Gemini runs `agy --mode plan`. Run artifacts go to
   orchestration/runs/ (gitignored).
-  Exit codes: 0 enough auditors ran | 1 bad arguments or tree changed | 3 a Claude Opus audit is needed.
+  Exit codes: 0 enough auditors ran | 1 bad arguments or tree changed | 2 must wait | 3 a Claude Opus audit is needed.
 
 .EXAMPLE
   .\scripts\audit.ps1 -Author claude -Goal "Add the cross-vendor audit gate"
@@ -31,17 +31,17 @@ Set-Location $root
 function Fail([string]$msg) { [Console]::Error.WriteLine("audit: $msg"); exit 1 }
 
 $authors = @($Author.ToLower() -split '[, ]+' | Where-Object { $_ })
-if ($authors | Where-Object { $_ -notin 'claude', 'codex', 'gemini', 'human' }) { Fail "-Author must be claude, codex, gemini or human" }
+if (-not $authors -or @($authors | Where-Object { $_ -notin 'claude', 'codex', 'gemini', 'human' })) { Fail "-Author must be claude, codex, gemini or human" }
 $head = (git rev-parse HEAD).Trim()
 $branch = (git rev-parse --abbrev-ref HEAD).Trim()
-$mergeBase = "$(git merge-base $Base HEAD)".Trim()
+$mergeBase = "$(git merge-base $Base $head)".Trim()
 if ($LASTEXITCODE -ne 0) { Fail "no merge base with $Base" }
-$files = Get-ChangedFiles "$mergeBase..HEAD"
+$files = Get-ChangedFiles "$mergeBase..$head"
 if (-not $files) { Fail "no committed changes against $Base" }
 # Auditors read the checkout, so it must match the audited commit (line-ending-only noise is ignored).
-git diff HEAD --quiet --ignore-space-at-eol
+git diff HEAD --quiet --ignore-cr-at-eol
 if ($LASTEXITCODE -ne 0 -or (git ls-files --others --exclude-standard)) { Fail 'uncommitted changes: commit them first' }
-function Get-Tree { (@(git status --porcelain) + @(git diff HEAD)) -join "`n" }
+function Get-Tree { (@(git rev-parse HEAD) + @(git status --porcelain) + @(git diff HEAD)) -join "`n" }
 $before = Get-Tree
 
 $risky = Test-Risky $files $branch
@@ -52,7 +52,7 @@ $runDir = Join-Path $root "orchestration\runs\$(Get-Date -Format 'yyyyMMdd-HHmms
 New-Item -ItemType Directory -Force $runDir | Out-Null
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $diffPath = Join-Path $runDir 'diff.patch'
-git diff "--output=$diffPath" "$mergeBase..HEAD"
+git diff "--output=$diffPath" "$mergeBase..$head"
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $diffPath)) { Fail 'could not write the diff' }
 $briefPath = Join-Path $runDir 'brief.md'
 [IO.File]::WriteAllText($briefPath, @"
@@ -99,7 +99,6 @@ foreach ($vendor in $outside) {
   Write-Host "audit: running $vendor ..."
   try {
     $res = if ($vendor -eq 'codex') { Invoke-Codex } else { Invoke-Gemini }
-    if ((Get-Tree) -ne $before) { Fail "the tree changed during the $vendor audit; inspect git status" }
     if ($res.status -ne 'done') { throw "auditor status '$($res.status)': $($res.summary)" }
     $n = @($res.findings).Count
     $lines += "Auditor: $vendor | $(if ($n) { "findings: $n" } else { 'pass' })"
@@ -113,9 +112,12 @@ foreach ($vendor in $outside) {
   } catch {
     $lines += "Auditor: $vendor | failed: $("$_" -replace '\s+', ' ')"
   }
+  # Also after a failed run: a crashed auditor may still have written something.
+  if ((Get-Tree) -ne $before) { Fail "the tree or HEAD changed during the $vendor audit; inspect git status" }
 }
 
-$needClaude = Test-NeedClaude $authors $risky $done @($lines -match '\| failed:').Count
+$failed = @($lines -match '\| failed:').Count
+$needClaude = Test-NeedClaude $authors $risky $done $failed
 $block = @(
   '## Audit'
   "Author: $($authors -join ', ')"
@@ -123,14 +125,18 @@ $block = @(
   "Base: $mergeBase"
   "Risk: $(if ($risky) { 'risky' } else { 'normal' })"
 ) + $lines + $findings
-if ($needClaude) { $block += 'Auditor: claude-opus | TODO'; if ('claude' -in $authors) { $block += 'Fallback: TODO why no outside auditor ran' } }
+if ($needClaude) { $block += 'Auditor: claude-opus | TODO' }
+if ($needClaude -and ('claude' -in $authors -or $failed)) { $block += 'Fallback: TODO why Claude Opus stood in' }
 $text = $block -join "`n"
 [IO.File]::WriteAllText((Join-Path $runDir 'audit.md'), $text + "`n", $utf8)
 Write-Output $text
 
+if ($risky -and $done -eq 0 -and 'claude' -in $authors) {
+  Write-Warning 'risky change and no outside auditor ran: it must wait. Try again later.'
+  exit 2
+}
 if ($needClaude) {
   Write-Warning "spawn a Claude Opus audit subagent with $briefPath, then replace the TODO lines."
-  if ($risky -and $done -eq 0 -and 'claude' -in $authors) { Write-Warning 'risky change with no outside auditor: it must wait.' }
   exit 3
 }
 exit 0

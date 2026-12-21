@@ -11,6 +11,7 @@ $RiskyPatterns = @(
   'Passcode\w*\.(kt|java)$'
   '/gecko/(Extension\w*|LoginStorage)\.kt$'
   '/res/xml/'
+  '(Password|ImportFirefox)\w*\.kt$'
   '/assets/extensions/'
   'AndroidManifest\.xml$'
   'Permission\w*\.kt$'
@@ -38,11 +39,16 @@ function Test-Risky([string[]]$Files, [string]$Branch) {
   ($Branch -like 'release/*') -or (@(Get-RiskyFiles $Files).Count -gt 0)
 }
 
-# Whether the runner still owes a Claude Opus audit: too few auditors, unless Claude wrote the code
-# and one outside auditor passed while the other has a recorded failure.
+# Whether the runner should ask for a Claude Opus audit after trying codex/gemini. $Passed and $Failed are counts.
+# If Claude wrote none of the code, Opus fills any shortfall. If Claude wrote some, Opus is only a fallback:
+# normal change with nothing passed, or a risky one with a single outside pass and no recorded failure.
+# A risky change with no outside pass gets no Opus: it waits.
 function Test-NeedClaude([string[]]$Authors, [bool]$Risky, [int]$Passed, [int]$Failed) {
   $want = if ($Risky) { 2 } else { 1 }
-  ($Passed -lt $want) -and -not ('claude' -in $Authors -and $Passed -gt 0 -and $Failed -gt 0)
+  if ($Passed -ge $want) { return $false }
+  if ('claude' -notin $Authors) { return $true }
+  if ($Risky) { return ($Passed -eq 1 -and $Failed -eq 0) }
+  $Passed -eq 0
 }
 
 # Returns the list of problems with a PR body; empty means it passes.
@@ -64,39 +70,46 @@ function Get-AuditProblems([string]$Body, [string]$Head, [string]$Base, [string[
   if ($auditedBase -ne $Base) { $problems += "audit compared against base '$auditedBase', the PR's merge base is '$Base': run the audit again" }
 
   $passed = @(); $failed = @()
-  foreach ($line in [regex]::Matches($block, '(?m)^Auditor:[ \t]*([a-z-]+)[ \t]*\|[ \t]*(pass|findings|failed)(?::[ \t]*(\d+))?')) {
-    $name = $line.Groups[1].Value
-    if (-not $AuditorVendor.ContainsKey($name)) { $problems += "unknown auditor: $name"; continue }
-    if ($line.Groups[2].Value -eq 'failed') { $failed += $name; continue }
+  foreach ($line in [regex]::Matches($block, '(?m)^Auditor:.*$')) {
+    $text = $line.Value.TrimEnd()
+    if ($text -cnotmatch '^Auditor:[ \t]*(codex|gemini|claude-opus)[ \t]*\|[ \t]*(pass|findings:[ \t]*([1-9]\d*)|failed:[ \t]*(?!TODO\b)\S.*)$') {
+      $problems += "unfinished or malformed line: $text"; continue
+    }
+    $name = $Matches[1]; $status = $Matches[2]; $count = $Matches[3]
+    if ($status -like 'failed*') { $failed += $name; continue }
     $passed += $name
-    if ($line.Groups[2].Value -eq 'findings') {
+    if ($count) {
       $listed = [regex]::Matches($block, "(?mi)^[ \t]*-[ \t]*\[(high|medium|low)\][ \t]*\($name\)").Count
-      if (-not $line.Groups[3].Success -or $listed -lt [int]$line.Groups[3].Value) { $problems += "$name reports findings that are not listed as '- [severity] ($name) ...'" }
+      if ($listed -lt [int]$count) { $problems += "$name reports findings that are not listed as '- [severity] ($name) ...'" }
     }
   }
   $passed = @($passed | Select-Object -Unique)
   $both = @($passed | Where-Object { $_ -in $failed })
   if ($both) { $problems += "$($both -join ', ') is listed as both completed and failed" }
-  $outside = @($passed | Where-Object { $AuditorVendor[$_] -notin $authors })
-  $same = @($passed | Where-Object { $AuditorVendor[$_] -in $authors })
-  $risky = Test-Risky $Files $Branch
-  $cli = @('codex', 'gemini' | Where-Object { $_ -notin $authors })
-  $untried = @($cli | Where-Object { $_ -notin $passed -and $_ -notin $failed })
-  $cliPassed = @($cli | Where-Object { $_ -in $passed })
 
+  # One rule: short of the required number of outside auditors, every other outside auditor must have been tried.
+  $risky = Test-Risky $Files $Branch
+  $want = if ($risky) { 2 } else { 1 }
+  $eligible = @($AuditorVendor.Keys | Where-Object { $AuditorVendor[$_] -notin $authors })
+  $outside = @($passed | Where-Object { $_ -in $eligible })
+  $untried = @($eligible | Where-Object { $_ -notin $passed -and $_ -notin $failed })
+  # Claude usage is the scarce one: Opus stands in only after codex and gemini were tried.
+  $cli = @($eligible | Where-Object { $_ -ne 'claude-opus' })
+  if ('claude-opus' -in $passed -and @($cli | Where-Object { $_ -in $passed }).Count -lt [Math]::Min($want, $cli.Count) -and ($untried | Where-Object { $_ -in $cli })) {
+    $problems += 'Claude Opus stood in before codex and gemini were tried'
+  }
   if (-not $passed) { $problems += 'no auditor completed' }
-  if ($untried -and ($risky -or -not $cliPassed)) { $problems += "not tried: $($untried -join ', ') (run it, or record 'failed: <why>')" }
-  if ($same) {
-    if ($block -notmatch '(?m)^Fallback:[ \t]*(?!TODO)\S') { $problems += "$($same -join ', ') is the author's own vendor and there is no 'Fallback:' reason" }
-    if (-not $risky -and $cliPassed) { $problems += 'same-vendor audit is only a fallback' }
-  }
-  if ($risky) {
-    if (-not $outside) { $problems += 'risky change: at least one auditor from another vendor is required' }
-    if ($passed.Count -lt 2 -and -not $failed) { $problems += 'risky change: two auditors are required (or a recorded failed attempt)' }
-  }
+  if ($outside.Count -lt $want -and $untried) { $problems += "not tried: $($untried -join ', ') (run it, or record 'failed: <why>')" }
+  if ($risky -and -not $outside) { $problems += 'risky change: at least one auditor from another vendor is required' }
+
+  # The only own-vendor auditor ever allowed is Claude Opus, as a fallback.
+  $same = @($passed | Where-Object { $_ -notin $eligible })
+  if ($same | Where-Object { $_ -ne 'claude-opus' }) { $problems += "$($same -join ', ') audited its own vendor's work" }
+  $substitute = 'claude-opus' -in $passed -and ($same -or ($failed | Where-Object { $_ -in $eligible }))
+  if ($substitute -and $block -notmatch '(?m)^Fallback:[ \t]*(?!TODO\b)\S') { $problems += "Claude Opus was a fallback and there is no 'Fallback:' reason" }
 
   foreach ($f in [regex]::Matches($block, '(?mi)^[ \t]*-[ \t]*\[(high|medium)\].*$')) {
-    if ($f.Value -notmatch '->[ \t]*(test|no-test|declined):[ \t]*(?!TODO)[^\s>][^>]*$') {
+    if ($f.Value.TrimEnd() -notmatch '->[ \t]*(test|no-test|declined):[ \t]*(?!TODO\b)(?!.*->)\S.*$') {
       $problems += "finding without '-> test:', '-> no-test: <reason>' or '-> declined: <reason>': $($f.Value.Trim())"
     }
   }

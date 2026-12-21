@@ -26,7 +26,7 @@ Check 'fallback with failures' $true @('Author: claude', $h, 'Auditor: codex | f
 Check 'fallback without reason' $false @('Author: claude', $h, 'Auditor: codex | failed: quota', 'Auditor: claude-opus | pass')
 Check 'fallback without trying outside' $false @('Author: claude', $h, 'Auditor: claude-opus | pass', 'Fallback: faster')
 Check 'claude audits codex code without trying gemini' $false @('Author: codex', $h, 'Auditor: claude-opus | pass')
-Check 'claude audits codex code after gemini failed' $true @('Author: codex', $h, 'Auditor: gemini | failed: quota', 'Auditor: claude-opus | pass')
+Check 'claude audits codex code after gemini failed' $true @('Author: codex', $h, 'Auditor: gemini | failed: quota', 'Auditor: claude-opus | pass', 'Fallback: quota')
 Check 'risky, only the other vendor failed' $false @('Author: claude', $h, 'Auditor: codex | pass', 'Auditor: claude-opus | failed: x') $risk
 Check 'unfinished fallback reason' $false @('Author: claude', $h, 'Auditor: codex | failed: q', 'Auditor: gemini | failed: q', 'Auditor: claude-opus | pass', 'Fallback: TODO why')
 Check 'completed and failed' $false @('Author: claude', $h, 'Auditor: codex | pass', 'Auditor: codex | failed: x')
@@ -38,6 +38,17 @@ Check 'risky with two' $true @('Author: claude', $h, 'Auditor: codex | pass', 'A
 Check 'risky, one failed' $true @('Author: claude', $h, 'Auditor: codex | pass', 'Auditor: gemini | failed: quota') $risk
 Check 'risky, no outside' $false @('Author: claude', $h, 'Auditor: codex | failed: x', 'Auditor: claude-opus | pass', 'Fallback: x') $risk
 Check 'release branch is risky' $false @('Author: claude', $h, 'Auditor: codex | pass') $plain 'release/v1'
+$cg = @('Author: codex', $h, 'Auditor: gemini | pass')
+Check 'codex never audits codex' $false ($cg + @('Auditor: codex | pass', 'Fallback: faster')) $risk
+Check 'codex self-audit after gemini failed' $false @('Author: codex', $h, 'Auditor: gemini | failed: q', 'Auditor: codex | pass', 'Fallback: q')
+Check 'risky codex, opus plus gemini is the plan' $true ($cg + 'Auditor: claude-opus | pass') $risk
+Check 'risky codex, opus not tried' $false ($cg + 'Auditor: codex | failed: self') $risk
+Check 'risky codex, opus failed' $true ($cg + 'Auditor: claude-opus | failed: quota') $risk
+Check 'risky human, opus not tried' $false @('Author: human', $h, 'Auditor: codex | pass', 'Auditor: gemini | failed: q') $risk
+$cl = @('Author: claude', $h, 'Auditor: codex | pass')
+foreach ($bad in 'Auditor: gemini | failed', 'Auditor: gemini | failed:', 'Auditor: gemini | failed: TODO', 'Auditor: claude-opus | TODO', 'Auditor: gemini | findings: 0', 'Auditor: gemini | passed') {
+  Check "malformed: $bad" $false ($cl + $bad)
+}
 $a = @('Author: claude', $h, 'Auditor: codex | findings: 1', '- [low] (codex) y')
 Check 'reported findings not listed' $false @('Author: claude', $h, 'Auditor: codex | findings: 2', '- [low] (codex) y')
 Check 'disposition only inside the claim' $false ($a + '- [high] add a test: here')
@@ -46,6 +57,9 @@ Check 'finding with nothing' $false ($a + '- [medium] x')
 Check 'finding with test' $true ($a + '- [high] x -> test: app/src/test/FooTest.kt')
 Check 'finding with no-test reason' $true ($a + '- [high] x -> no-test: phone only')
 Check 'finding with empty no-test' $false ($a + '- [high] x -> no-test:')
+foreach ($ok in '-> no-test: UI label in Settings > About', '-> declined: count > 0 is enforced', '-> test: TodoListTest.kt') {
+  Check "disposition: $ok" $true ($a + "- [high] x $ok")
+}
 Check 'low finding needs nothing' $true ($a + '- [low] x')
 
 foreach ($f in 'app/schemas/a.json', 'app/src/main/AndroidManifest.xml', 'app/build.gradle.kts', '.github/workflows/ci.yml', 'scripts/audit.ps1',
@@ -54,13 +68,15 @@ foreach ($f in 'app/schemas/a.json', 'app/src/main/AndroidManifest.xml', 'app/bu
   if (-not (Test-Risky @($f) 'x')) { Write-Output "FAIL: should be risky: $f"; exit 1 }; $script:count++
 }
 if (Test-Risky @('README.md', 'docs/WORKFLOW.md') 'x') { Write-Output 'FAIL: docs are not risky'; exit 1 }
-foreach ($f in 'app/src/main/java/app/zen/browser/prefs/PrivatePasscode.kt', 'app/src/main/java/app/zen/browser/gecko/ExtensionState.kt', 'app/src/main/res/xml/backup_rules.xml') {
+foreach ($f in 'app/src/main/java/app/zen/browser/prefs/PrivatePasscode.kt', 'app/src/main/java/app/zen/browser/gecko/ExtensionState.kt', 'app/src/main/res/xml/backup_rules.xml', 'app/src/main/java/app/zen/browser/ui/settings/PasswordAuthentication.kt', 'app/src/main/java/app/zen/browser/ui/settings/ImportFirefoxViewModel.kt') {
   if (-not (Test-Risky @($f) 'x')) { Write-Output "FAIL: should be risky: $f"; exit 1 }; $script:count++
 }
 # The runner: who still owes an Opus audit (authors, risky, passed, failed).
-foreach ($c in @(@('codex', $true, 1, 0, $true), @('claude', $true, 1, 1, $false), @('claude,codex', $true, 1, 0, $true), @('claude', $false, 1, 0, $false), @('claude', $false, 0, 1, $true))) {
+foreach ($c in @(@('codex', $true, 1, 0, $true), @('claude', $true, 1, 1, $false), @('claude,codex', $true, 1, 0, $true), @('claude', $false, 1, 0, $false), @('claude', $false, 0, 1, $true), @('claude', $true, 0, 2, $false), @('codex', $false, 0, 1, $true), @('claude', $true, 2, 0, $false))) {
   if ((Test-NeedClaude ($c[0] -split ',') $c[1] $c[2] $c[3]) -ne $c[4]) { Write-Output "FAIL: need-claude $($c -join ' ')"; exit 1 }; $script:count++
 }
+# The two "test" jobs must not share a name.
+if ((Get-Content (Join-Path $PSScriptRoot '..\..\.github\workflows\audit-tests.yml') -Raw) -match '(?m)^  test:') { Write-Output 'FAIL: audit-tests.yml job name collides with ci.yml'; exit 1 }; $script:count++
 # The gate must run from the base branch and never check out the PR's code.
 $yml = Get-Content (Join-Path $PSScriptRoot '..\..\.github\workflows\audit.yml') -Raw
 if ($yml -notmatch 'pull_request_target:' -or $yml -match '(?m)^\s*ref:') { Write-Output 'FAIL: audit.yml must use pull_request_target and check out the base'; exit 1 }; $script:count++
