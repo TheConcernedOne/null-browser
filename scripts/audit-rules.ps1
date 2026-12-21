@@ -9,7 +9,7 @@ $RiskyPatterns = @(
   '^app/schemas/'
   '/zen/browser/(db|passwords|backup|importer|provider|updates)/'
   'Passcode\w*\.(kt|java)$'
-  '/gecko/(Extension\w*|LoginStorage)\.kt$'
+  '/gecko/(Extension\w*|LoginStorage|ZenGeckoSession)\.kt$'
   '/res/xml/'
   '(Password|ImportFirefox)\w*\.kt$'
   '/assets/extensions/'
@@ -51,9 +51,12 @@ function Test-NeedClaude([string[]]$Authors, [bool]$Risky, [int]$Passed, [int]$F
   $Passed -eq 0
 }
 
+# HTML comments and fenced code are not part of the PR's text, whichever opens first. An unclosed fence hides the rest.
+$NotText = '(?ms)<!--.*?-->|^[ \t]{0,3}(`{3,}|~{3,}).*?(^[ \t]{0,3}\1[`~]*[ \t]*\r?$|\z)'
+
 # Returns the list of problems with a PR body; empty means it passes.
 function Get-AuditProblems([string]$Body, [string]$Head, [string]$Base, [string[]]$Files, [string]$Branch) {
-  $sections = [regex]::Matches(("$Body" -replace '<!--[\s\S]*?-->', ''), '(?ms)^## Audit[ \t]*\r?$(.*?)(?=^## |\z)')
+  $sections = [regex]::Matches(("$Body" -replace $NotText, ''), '(?ms)^## Audit[ \t]*\r?$(.*?)(?=^## |\z)')
   if ($sections.Count -eq 0) { return @('no "## Audit" section in the PR body') }
   if ($sections.Count -gt 1) { return @('more than one "## Audit" heading: replace the template section, heading included') }
   $block = $sections[0].Groups[1].Value
@@ -109,7 +112,7 @@ function Get-AuditProblems([string]$Body, [string]$Head, [string]$Base, [string[
   if ($substitute -and $block -notmatch '(?m)^Fallback:[ \t]*(?!TODO\b)\S') { $problems += "Claude Opus was a fallback and there is no 'Fallback:' reason" }
 
   foreach ($f in [regex]::Matches($block, '(?mi)^[ \t]*-[ \t]*\[(high|medium)\].*$')) {
-    if ($f.Value.TrimEnd() -notmatch '->[ \t]*(test|no-test|declined):[ \t]*(?!TODO\b)(?!.*->)\S.*$') {
+    if ($f.Value.TrimEnd() -notmatch '->[ \t]*(test|no-test|declined):(?!.*->[ \t]*(test|no-test|declined):)[ \t]*(?!TODO\b)\S') {
       $problems += "finding without '-> test:', '-> no-test: <reason>' or '-> declined: <reason>': $($f.Value.Trim())"
     }
   }

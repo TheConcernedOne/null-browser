@@ -68,7 +68,7 @@ Answer in the provided JSON schema. status "done" means you finished the audit.
 One entry in findings[] per real problem: claim = "[high|medium|low] <problem> Fix: <concrete fix>",
 evidence = "<file>:<line> ...". Verify each against the code. No findings: empty array.
 files_changed = [].
-Use only your file reading and search tools (and read-only git). Never call MCP tools, browse or ask for permission.
+Do not call MCP tools, browse or ask for permission.
 "@, $utf8)
 
 function Invoke-Codex {
@@ -83,7 +83,7 @@ function Invoke-Gemini {
   $schema = [IO.File]::ReadAllText((Join-Path $root 'orchestration\schemas\result.schema.json')) | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
   $schemaPath = Join-Path $runDir 'schema.json'
   [IO.File]::WriteAllText($schemaPath, $schema, $utf8)
-  $a = @('-p', "Read $briefPath and do exactly what it says.", '--mode', 'plan', '--output-format', 'json',
+  $a = @('-p', "Read $briefPath and do exactly what it says. Use only your file view and search tools: never run a shell command (git included); the diff is already in a file.", '--mode', 'plan', '--output-format', 'json',
     '--json-schema', $schemaPath, '--effort', $Effort, '--print-timeout', "$($TimeoutMinutes)m")
   if ($GeminiModel) { $a += @('--model', $GeminiModel) }
   $raw = ($null | & agy @a) -join "`n"
