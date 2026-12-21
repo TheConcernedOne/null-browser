@@ -18,7 +18,7 @@ Never push a branch to "see what CI says". Run everything you can here, push onc
 - Changed `scripts/audit*`: `.\scripts\tests\audit-rules.tests.ps1` passes.
 
 ## 3. Doc-only
-Section 2 plus: cited paths and links exist, and each number or limit in the text comes from a file or a run. No build or tests. CI does not run: GitHub skips a workflow only when every changed file matches the filter, so a mixed PR still runs it. If the `test` check is a required status check, a skipped run could block the merge (branch protection is not visible without admin: check on the first doc PR).
+Section 2 plus: cited paths and links exist, and each number or limit in the text comes from a file or a run. No build or tests. Unit-test CI does not run (the audit check still does): GitHub skips a workflow only when every changed file matches the filter, so a mixed PR still runs it. If the `test` check is a required status check, a skipped run could block the merge (branch protection is not visible without admin: check on the first doc PR).
 
 ## 4. Code
 In the Terminal panel, stopping at the first failure; quote each result:

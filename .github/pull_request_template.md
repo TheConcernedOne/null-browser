@@ -11,11 +11,12 @@
 <!-- Exact commands and quoted results, e.g. verify-build.ps1 -Tasks ... : BUILD SUCCESSFUL, N tests, 0 failures. -->
 
 ## Audit
-<!-- Paste the block from scripts/audit.ps1 (AGENTS.md "Audit"). The audit check reads it.
+<!-- Replace this whole section, heading included, with the block from scripts/audit.ps1 (AGENTS.md "Audit").
 Author: claude
 Head: <40-character commit>
+Base: <40-character merge base>
 Auditor: codex | pass
-- [high] problem | at file:line -> test: path   (or no-test: why / declined: why)
+- [high] (codex) problem | at file:line -> test: path   (or no-test: why / declined: why)
 -->
 
 ## Skipped or not verified

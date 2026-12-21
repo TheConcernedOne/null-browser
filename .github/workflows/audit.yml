@@ -1,8 +1,9 @@
 name: Audit
 
-# No paths-ignore: doc and skill changes are audited too.
+# pull_request_target: this file, the script and the rules come from the base branch, so a PR cannot
+# change the gate that judges it. No PR code is checked out or run. No paths-ignore: docs are audited too.
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, edited, synchronize, reopened]
 
 permissions:
@@ -14,13 +15,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Test the audit rules
-        shell: pwsh
-        run: ./scripts/tests/audit-rules.tests.ps1
+      - name: Fetch the PR commits (objects only)
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: git fetch --no-tags origin "refs/pull/$NUMBER/head"
 
       - name: Check the PR has a valid audit
         shell: pwsh

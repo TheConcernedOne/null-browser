@@ -3,13 +3,16 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 # CI gate: fails a PR whose body has no valid audit. Reads PR_BODY, BASE_SHA, HEAD_SHA, BRANCH.
+# CI runs the base branch copy, so a PR cannot edit the gate that judges it.
 # It checks the text of the block; it cannot prove that an audit ran.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'audit-rules.ps1')
 
-$files = @(git diff --name-only --no-renames "$($env:BASE_SHA)...$($env:HEAD_SHA)")
-if ($LASTEXITCODE -ne 0) { Write-Output 'git diff failed'; exit 1 }
-$problems = @(Get-AuditProblems $env:PR_BODY $env:HEAD_SHA $files $env:BRANCH)
+$base = "$(git merge-base $env:BASE_SHA $env:HEAD_SHA)".Trim()
+if ($LASTEXITCODE -ne 0) { Write-Output 'git merge-base failed'; exit 1 }
+$files = Get-ChangedFiles "$base..$($env:HEAD_SHA)"
+if ($LASTEXITCODE -ne 0 -or -not $files) { Write-Output 'git diff failed or is empty'; exit 1 }
+$problems = @(Get-AuditProblems $env:PR_BODY $env:HEAD_SHA $base $files $env:BRANCH)
 if ($problems) {
   Write-Output 'Audit check failed (see AGENTS.md "Audit"):'
   $problems | ForEach-Object { Write-Output " - $_" }
