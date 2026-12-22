@@ -608,18 +608,16 @@ class MainViewModel @Inject constructor(
      * Gecko to start a page process: about 1.0 s for a search instead of 0.35 s (BUG-023). Private tabs are left out,
      * because closing an unused private session could drop the private cookie jar.
      */
-    fun warmUpNewTab() {
-        viewModelScope.launch {
-            startup.join()
-            val id = _currentTabId.value
-            // Room may not have listed a tab that was created a moment ago. With no tab at all, the first load creates one.
-            val tab = if (id == null) Tab(workspaceId = DEFAULT_WORKSPACE_ID)
-            else withTimeoutOrNull(WARM_UP_TIMEOUT_MS) { openTabs.mapNotNull { open -> open.all.firstOrNull { it.id == id } }.first() }
-            if (tab == null || _currentTabId.value != id || tab.url != NEW_TAB_URL || tab.id in sessions || tab.id in savedStates) return@launch
-            // The app may have left the screen while this waited.
-            if (!browserVisible || (id == null && earlySession.tabId != null)) return@launch
-            earlySession.open(tab.id) { newSession(tab) }
-        }
+    suspend fun warmUpNewTab() {
+        startup.join()
+        val id = _currentTabId.value
+        // Room may not have listed a tab that was created a moment ago. With no tab at all, the first load creates one.
+        val tab = if (id == null) Tab(workspaceId = DEFAULT_WORKSPACE_ID)
+        else withTimeoutOrNull(WARM_UP_TIMEOUT_MS) { openTabs.mapNotNull { open -> open.all.firstOrNull { it.id == id } }.first() }
+        if (tab == null || _currentTabId.value != id || tab.url != NEW_TAB_URL || tab.id in sessions || tab.id in savedStates) return
+        // The app may have left the screen while this waited.
+        if (!browserVisible || (id == null && earlySession.tabId != null)) return
+        earlySession.open(tab.id) { newSession(tab) }
     }
 
     fun selectTab(tabId: String) {
@@ -1070,7 +1068,10 @@ class MainViewModel @Inject constructor(
     fun exitFullscreen() = _currentSession.value?.session?.exitFullScreen()
     fun toggleReaderView() { _currentSession.value?.toggleReaderView() }
 
-    fun currentUrl(): String? = currentTab()?.let { sessions[it.id]?.getUrl() ?: it.url }?.takeUnless { it == NEW_TAB_URL }
+    /** A session that hasn't reached its first page still reports the blank one; the tab already knows where it is going. */
+    fun currentUrl(): String? = currentTab()?.let { tab ->
+        sessions[tab.id]?.getUrl()?.takeUnless { it == NEW_TAB_URL } ?: tab.url.takeUnless { it == NEW_TAB_URL }
+    }
 
     fun toggleBookmark() {
         val url = currentUrl() ?: return
