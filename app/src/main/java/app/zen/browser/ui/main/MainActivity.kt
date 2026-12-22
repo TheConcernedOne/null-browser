@@ -816,7 +816,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                         topOverlay = {
                             if (immersivePage && tablet && position == ToolbarPosition.BOTTOM) {
                                 Box(
-                                    Modifier.background(barStrip).windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.only(
+                                    Modifier.pointerInput(Unit) {}.background(barStrip).windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.only(
                                         WindowInsetsSides.Horizontal + WindowInsetsSides.Top,
                                     )),
                                 ) { tabStrip() }

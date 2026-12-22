@@ -68,7 +68,10 @@ class ZenSurfaceTest {
         assertTrue(source.substringAfter("fun Modifier.zenGlass").contains("pointerInput(Unit)"))
         // Prompts such as "Translate this page?" float over a live page.
         assertTrue(source.substringAfter("fun Modifier.zenSheet").substringBefore("fun Modifier.zenWell").contains("pointerInput(Unit)"))
-        assertTrue(File("src/main/java/app/zen/browser/ui/main/MainActivity.kt").readText().contains("Column(chromeInsets.pointerInput(Unit) {})"))
+        // The toolbar and the tablet tab strip lie over the page in full-screen browsing.
+        val main = File("src/main/java/app/zen/browser/ui/main/MainActivity.kt").readText()
+        assertTrue(main.contains("Column(chromeInsets.pointerInput(Unit) {})"))
+        assertTrue(main.contains("Modifier.pointerInput(Unit) {}.background(barStrip)"))
     }
 
     /** Private pages take their colours from the mode theme, and each tray mode records its own glass. */
