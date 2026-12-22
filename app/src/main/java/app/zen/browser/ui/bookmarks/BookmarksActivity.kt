@@ -6,6 +6,7 @@
 
 package app.zen.browser.ui.bookmarks
 
+import app.zen.browser.ui.theme.ZenSnackbarHost
 import app.zen.browser.ui.theme.ZenMenu
 import android.app.Activity
 import android.content.ClipData
@@ -41,7 +42,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -110,7 +110,7 @@ private fun BookmarksScreen(viewModel: BookmarksViewModel, onClose: () -> Unit, 
         modifier = Modifier.zenGround(),
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { ZenSnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text("Bookmarks") },

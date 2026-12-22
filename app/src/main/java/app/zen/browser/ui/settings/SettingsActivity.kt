@@ -6,6 +6,7 @@
 
 package app.zen.browser.ui.settings
 
+import app.zen.browser.ui.theme.ZenSnackbarHost
 import app.zen.browser.ui.main.MainActivity
 import app.zen.browser.R
 import app.zen.browser.ui.main.ExtensionPromptUi
@@ -71,7 +72,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -265,7 +265,7 @@ fun SettingsScreen(
                 Text(section?.title ?: "Settings", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
             }
         },
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { ZenSnackbarHost(snackbar) },
     ) { padding ->
         // The page scrolls under the glass bar, so it starts below it and the glass source covers the whole area.
         val pagePadding = PaddingValues(
@@ -458,7 +458,8 @@ private fun AppearanceSettings(viewModel: SettingsViewModel, hideToolbarWhileScr
     Group {
         SwitchRow("Hide toolbar while scrolling", hideToolbarWhileScrolling, { viewModel.set(PrefKeys.HIDE_TOOLBAR_WHILE_SCROLLING, it) })
         SwitchRow("Swipe address bar to switch tabs", tabSwipe, { viewModel.set(PrefKeys.TAB_SWIPE, it) })
-        SwitchRow(stringResource(R.string.fullscreen_browsing), fullscreenBrowsing, { viewModel.set(PrefKeys.FULLSCREEN_BROWSING, it) })
+        SwitchRow(stringResource(R.string.fullscreen_browsing), fullscreenBrowsing, { viewModel.set(PrefKeys.FULLSCREEN_BROWSING, it) },
+            info = stringResource(R.string.fullscreen_browsing_summary))
     }
 }
 
@@ -874,7 +875,7 @@ private fun AboutSettings(viewModel: SettingsViewModel, onPrivacyNotice: () -> U
             info = "Checks GitHub once a day when you open Pocket Zen. No usage data is sent.")
         ZenButton(onClick = { viewModel.releaseUpdates.check(manual = true) }, enabled = !checking,
             modifier = Modifier.padding(horizontal = ZenSpacing.m, vertical = ZenSpacing.s)) {
-            Text(if (checking) "Checking for updates…" else "Check for updates")
+            Text(if (checking) "Checking for updates…" else "Check now")
         }
         updateResult?.let { Note(it) }
         release?.let { available ->

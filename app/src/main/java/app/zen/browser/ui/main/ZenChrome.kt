@@ -6,8 +6,8 @@
 
 package app.zen.browser.ui.main
 
-import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.background
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
@@ -532,7 +532,8 @@ private fun AddressPill(
     val pillShape = RoundedCornerShape(AddressRadius)
     CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
         Row(
-            modifier.fillMaxWidth().height(ZenSize.addressBar).zenWell(pillShape).clip(pillShape),
+            modifier.fillMaxWidth().height(ZenSize.addressBar).zenWell(pillShape).clip(pillShape)
+                .background(if (focused) ZenTheme.chrome.layerStrong else Color.Transparent),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (isPrivate) {
@@ -656,14 +657,16 @@ private fun ToolbarMenu(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = ZenSpacing.s).padding(bottom = ZenSpacing.l)) {
-            Row(Modifier.fillMaxWidth().padding(bottom = ZenSpacing.m), Arrangement.spacedBy(ZenSpacing.s)) {
-                MenuPageAction("Forward", Icons.AutoMirrored.Filled.ArrowForward,
-                    hasPage && runtime.canGoForward) { run(actions.onForward) }
-                MenuPageAction("Bookmark", if (isBookmarked) Icons.Default.Star else Icons.Outlined.StarBorder,
-                    hasPage) { run(actions.onToggleBookmark) }
-                MenuPageAction("Share", Icons.Outlined.Share, hasPage) { run(actions.onShare) }
-                MenuPageAction("Find in page", Icons.Default.Search,
-                    hasPage && hasSession && !runtime.crashed) { run(actions.onFind) }
+            val pageActions = listOf<@Composable RowScope.() -> Unit>(
+                { MenuPageAction("Forward", Icons.AutoMirrored.Filled.ArrowForward, hasPage && runtime.canGoForward) { run(actions.onForward) } },
+                { MenuPageAction("Bookmark", if (isBookmarked) Icons.Default.Star else Icons.Outlined.StarBorder, hasPage) { run(actions.onToggleBookmark) } },
+                { MenuPageAction("Share", Icons.Outlined.Share, hasPage) { run(actions.onShare) } },
+                { MenuPageAction("Find in page", Icons.Default.Search, hasPage && hasSession && !runtime.crashed) { run(actions.onFind) } },
+            )
+            Column(Modifier.padding(bottom = ZenSpacing.m), Arrangement.spacedBy(ZenSpacing.s)) {
+                pageActions.chunked(menuActionColumns(LocalConfiguration.current.screenWidthDp, LocalDensity.current.fontScale)).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(ZenSpacing.s)) { row.forEach { it() } }
+                }
             }
             DropdownMenuItem(
                 text = { Text("New tab") },
@@ -764,6 +767,9 @@ private fun ToolbarMenu(
     }
 }
 
+/** Two per row on narrow screens and with large text, so no label shrinks or breaks inside a word. */
+internal fun menuActionColumns(screenWidthDp: Int, fontScale: Float): Int = if (screenWidthDp / fontScale < 320) 2 else 4
+
 @Composable
 private fun RowScope.MenuPageAction(label: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
     val tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f)
@@ -776,9 +782,8 @@ private fun RowScope.MenuPageAction(label: String, icon: ImageVector, enabled: B
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, contentDescription = null, tint = tint)
-        // One line at any text size: a wrapped label would break inside a word.
-        Text(label, Modifier.padding(horizontal = ZenSpacing.xs), color = tint, style = MaterialTheme.typography.labelMedium, maxLines = 1,
-            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 12.sp))
+        Text(label, Modifier.padding(horizontal = ZenSpacing.xs), color = tint, style = MaterialTheme.typography.labelMedium,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 

@@ -6,6 +6,7 @@
 
 package app.zen.browser.ui.downloads
 
+import app.zen.browser.ui.theme.ZenSnackbarHost
 import app.zen.browser.ui.theme.ZenMenu
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -94,7 +95,7 @@ private fun DownloadsScreen(viewModel: DownloadsViewModel, onClose: () -> Unit) 
     Scaffold(
         modifier = Modifier.zenGround(), containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { ZenSnackbarHost(snackbar) },
         topBar = { TopAppBar(title = { Text("Downloads") },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             navigationIcon = { IconButton(onClick = onClose) {

@@ -4,6 +4,7 @@
 
 package app.zen.browser.ui.theme
 
+import app.zen.browser.ui.main.menuActionColumns
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
@@ -57,7 +58,7 @@ class ZenSurfaceTest {
 
     /** Sheets keep Material's handle slot, which holds the TalkBack actions, and menus share one style. */
     @Test fun sheetsAndMenusUseTheSharedOnes() {
-        assertEquals(emptyList<String>(), lines(screens("ZenControls.kt"), """ModalBottomSheet\(|[^a-zA-Z]DropdownMenu\("""))
+        assertEquals(emptyList<String>(), lines(screens("ZenControls.kt"), """ModalBottomSheet\(|[^a-zA-Z]DropdownMenu\(|[^a-zA-Z]SnackbarHost\("""))
         assertEquals(emptyList<String>(), lines(screens(), """dragHandle = null"""))
     }
 
@@ -66,6 +67,24 @@ class ZenSurfaceTest {
         val source = File("src/main/java/app/zen/browser/ui/theme/ZenSurface.kt").readText()
         assertTrue(source.substringAfter("fun Modifier.zenGlass").contains("pointerInput(Unit)"))
     }
+
+    /** Private pages take their colours from the mode theme, and each tray mode records its own glass. */
+    @Test fun privateSurfacesStayPrivate() {
+        val main = "src/main/java/app/zen/browser/ui/main"
+        assertTrue(Regex("""BrowserModeTheme\(isPrivate\) \{ when \{\s+session == null -> NewTabPage""").containsMatchIn(File("$main/MainActivity.kt").readText()))
+        assertTrue(File("$main/TabTray.kt").readText().contains("key(privateMode) { rememberGlassSource() }"))
+    }
+
+    @Test fun menuButtonsGetRoomForTheirNames() {
+        assertEquals(4, menuActionColumns(360, 1f))
+        assertEquals(2, menuActionColumns(360, 1.3f))
+        assertEquals(2, menuActionColumns(300, 1f))
+    }
+
+    /** The full-screen switch must say how to get the address bar back. */
+    @Test fun fullscreenKeepsItsHelp() = assertTrue(
+        File("src/main/java/app/zen/browser/ui/settings/SettingsActivity.kt").readText().contains("R.string.fullscreen_browsing_summary"),
+    )
 
     /** Facts that cost the user something stay on the screen, not behind an (i). */
     @Test fun warningsStayVisible() {

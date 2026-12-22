@@ -246,7 +246,8 @@ fun TabTray(
     val drag = remember(privateMode) { TrayDrag() }
     SystemBarIcons(privateMode)
     // The grid is the only thing the bottom bar frosts over.
-    val glass = rememberGlassSource()
+    // A new one per mode: a recording of private tabs must not outlive the private tray.
+    val glass = key(privateMode) { rememberGlassSource() }
     val scope = rememberCoroutineScope()
     val allEntries = remember(tabs, groups, privateMode) {
         if (privateMode) tabs.map { TrayEntry.Single(it) } else trayEntries(tabs, groups)
@@ -369,7 +370,7 @@ fun TabTray(
                             }
                         }
                         when {
-                            tiles.isEmpty() && entries.isEmpty() && query.isNotBlank() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            tiles.isEmpty() && entries.isEmpty() && query.isNotBlank() -> Box(Modifier.weight(1f).fillMaxWidth().glassSource(glass), contentAlignment = Alignment.Center) {
                                 Text("No tabs match", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             tabs.isEmpty() && query.isBlank() -> EmptyTray(

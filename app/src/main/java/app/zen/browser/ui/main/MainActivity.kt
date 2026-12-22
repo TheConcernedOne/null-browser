@@ -6,6 +6,7 @@
 
 package app.zen.browser.ui.main
 
+import app.zen.browser.ui.theme.ZenSnackbarHost
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
@@ -86,7 +87,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
@@ -850,7 +850,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                                         lastReveal = browsingChromeReveal(swipe, lastReveal, SystemClock.uptimeMillis())
                                     } else null,
                                     onPull = { pullProgress = it }, onRefresh = { viewModel.reload() })
-                                when {
+                                // The mode theme colours the private page's text and its (i), also when the app is light.
+                                BrowserModeTheme(isPrivate) { when {
                                     session == null -> NewTabPage(
                                         recentTabs = if (isPrivate) emptyList() else tabs
                                             .filter { it.id != currentTabId && it.url != NEW_TAB_URL }
@@ -866,7 +867,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                                         isPrivate = isPrivate,
                                     )
                                     runtime.crashed -> CrashedPage(onReload = { viewModel.reload() })
-                                }
+                                } }
                                 if (pullProgress > 0f) {
                                     Surface(shape = androidx.compose.foundation.shape.CircleShape,
                                         modifier = Modifier.align(Alignment.TopCenter).padding(ZenSpacing.l)) {
@@ -876,7 +877,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                                 }
                                 // Above the Essentials, or it hides the tile that was just added.
                                 val aboveEssentials = !isPrivate && session == null && position == ToolbarPosition.BOTTOM && !addressFocused
-                                if (!trayOpen && !pictureInPicture) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)
+                                if (!trayOpen && !pictureInPicture) ZenSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)
                                     .layout { message, constraints ->
                                         val placed = message.measure(constraints)
                                         layout(placed.width, placed.height) {
@@ -914,7 +915,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                     editingEssentials = editingEssentials,
                     essentialActions = essentialActions,
                 )
-                SnackbarHost(
+                ZenSnackbarHost(
                     snackbar,
                     Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 88.dp),
                 )

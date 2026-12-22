@@ -4,6 +4,9 @@
 
 package app.zen.browser.ui.theme
 
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawBehind
@@ -330,4 +333,19 @@ fun ZenMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier: Modifier 
         expanded, onDismissRequest, modifier,
         shape = RoundedCornerShape(ZenRadius.l), containerColor = ZenTheme.chrome.surfaces.sheetTop, tonalElevation = 0.dp, content = content,
     )
+}
+
+/** Every short message at the bottom of a screen: the same lit surface as sheets and menus. */
+@Composable
+fun ZenSnackbarHost(state: SnackbarHostState, modifier: Modifier = Modifier) {
+    SnackbarHost(state, modifier) { message ->
+        Snackbar(
+            message,
+            shape = RoundedCornerShape(ZenRadius.l),
+            containerColor = ZenTheme.chrome.surfaces.sheetTop,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            actionColor = MaterialTheme.colorScheme.primary,
+            dismissActionContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
