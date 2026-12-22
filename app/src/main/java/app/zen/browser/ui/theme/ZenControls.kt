@@ -1,0 +1,259 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package app.zen.browser.ui.theme
+
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.innerShadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import java.util.Locale
+
+/** A pressed control sinks a little. Pair it with the click modifier's interaction source. */
+@Composable
+fun Modifier.zenPress(interactions: InteractionSource): Modifier {
+    val pressed by interactions.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed && !ZenTheme.motion.reduced) 0.975f else 1f, ZenTheme.motion.fast(), label = "press")
+    return graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+/** [main] is the lit accent button: at most one on a screen. All other buttons stay quiet. */
+@Composable
+fun ZenButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    main: Boolean = false,
+    enabled: Boolean = true,
+    shape: Shape = RoundedCornerShape(ZenRadius.l),
+    content: @Composable RowScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val interactions = remember { MutableInteractionSource() }
+    val surface = if (main) Modifier.zenAccentSurface(shape, colors.primary, colors.surface.luminance() < 0.5f) else Modifier.zenRaised(shape)
+    Row(
+        modifier.zenPress(interactions).alpha(if (enabled) 1f else 0.45f).then(surface).clip(shape)
+            .clickable(interactions, ripple(), enabled, role = Role.Button, onClick = onClick)
+            .defaultMinSize(minWidth = ZenSize.touchTarget, minHeight = if (main) 56.dp else ZenSize.touchTarget)
+            .padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.s),
+        Arrangement.spacedBy(ZenSpacing.s, Alignment.CenterHorizontally),
+        Alignment.CenterVertically,
+    ) {
+        CompositionLocalProvider(
+            LocalContentColor provides if (main) colors.onPrimary else colors.onSurface,
+            LocalTextStyle provides MaterialTheme.typography.labelLarge.copy(fontSize = if (main) 16.sp else 14.sp),
+        ) { content() }
+    }
+}
+
+/** A tactile switch, 52x32dp. The row around it owns the click and the semantics, so it takes no callback. */
+@Composable
+fun ZenSwitch(checked: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val colors = MaterialTheme.colorScheme
+    val x by animateDpAsState(if (checked) 24.dp else 4.dp, ZenTheme.motion.fast(), label = "switch")
+    val track = if (checked) {
+        Modifier.background(Brush.verticalGradient(accentFill(colors.primary, colors.surface.luminance() < 0.5f).reversed()), CircleShape)
+            .innerShadow(CircleShape, Shadow(radius = 5.dp, color = Color(0x593C1905), offset = DpOffset(0.dp, 2.dp)))
+    } else {
+        Modifier.zenWell(CircleShape).selectionRing(colors.outline, CircleShape, 1.5.dp)
+    }
+    Box(modifier.alpha(if (enabled) 1f else 0.45f).size(52.dp, 32.dp).then(track)) {
+        Box(
+            Modifier.offset(x, 4.dp).size(24.dp).zenRaised(CircleShape)
+                .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFD9D2D6))), CircleShape),
+        )
+    }
+}
+
+/** The one permitted outline: what is selected or current, or the edge of a control that needs 3:1. */
+fun Modifier.selectionRing(color: Color, shape: Shape, width: Dp = 2.dp): Modifier = border(width, color, shape)
+
+/** Two to four choices in a pressed-in track, the chosen one raised. */
+@Composable
+fun <T> ZenSegmented(
+    options: List<T>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    label: @Composable RowScope.(T) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(ZenRadius.m)
+    Row(
+        modifier.zenWell(RoundedCornerShape(ZenRadius.l)).padding(ZenSpacing.xs).selectableGroup(),
+        Arrangement.spacedBy(ZenSpacing.xs),
+    ) {
+        options.forEach { option ->
+            val on = option == selected
+            Row(
+                Modifier.weight(1f).then(if (on) Modifier.zenRaised(shape) else Modifier).clip(shape)
+                    .selectable(on, enabled, Role.RadioButton) { onSelect(option) }
+                    .heightIn(min = ZenSize.touchTarget).padding(horizontal = ZenSpacing.s),
+                Arrangement.spacedBy(ZenSpacing.s, Alignment.CenterHorizontally),
+                Alignment.CenterVertically,
+            ) {
+                CompositionLocalProvider(
+                    LocalContentColor provides if (on) colors.onSurface else colors.onSurfaceVariant,
+                    LocalTextStyle provides MaterialTheme.typography.labelLarge,
+                ) { label(option) }
+            }
+        }
+    }
+}
+
+/** A muted section heading in capitals; TalkBack gets the normal spelling. [info] adds an (i) with one short line. */
+@Composable
+fun SectionLabel(text: String, modifier: Modifier = Modifier, info: String? = null, trailing: @Composable RowScope.() -> Unit = {}) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text.uppercase(Locale.getDefault()),
+            Modifier.weight(1f).semantics {
+                heading()
+                contentDescription = text
+            },
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.07.em),
+            color = ZenTheme.chrome.surfaces.caption,
+        )
+        if (info != null) InfoButton(info, text)
+        trailing()
+    }
+}
+
+/** An (i) that opens one short line. For help only: values, errors and warnings stay visible on the screen. */
+@Composable
+fun InfoButton(text: String, about: String, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        IconButton({ open = !open }) {
+            Icon(Icons.Outlined.Info, "About $about", Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (open) {
+            Popup(AboveAnchor, onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
+                Text(
+                    text,
+                    Modifier.padding(ZenSpacing.l).widthIn(max = 260.dp).zenSheet(RoundedCornerShape(ZenRadius.m))
+                        .padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.m)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+}
+
+/** Above the anchor and centred on it, kept on the screen; below it when there is no room above. */
+private object AboveAnchor : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val above = anchorBounds.top - popupContentSize.height
+        return IntOffset(
+            (anchorBounds.center.x - popupContentSize.width / 2).coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
+            if (above >= 0) above else anchorBounds.bottom,
+        )
+    }
+}
+
+/** Every bottom sheet: a solid lit surface, because it often lies over a live web page. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ZenBottomSheet(
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    sheetState: SheetState = rememberModalBottomSheetState(),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ModalBottomSheet(
+        onDismissRequest, modifier, sheetState,
+        shape = shape,
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 0.dp,
+        dragHandle = null,
+        contentWindowInsets = { WindowInsets(0) },
+    ) {
+        Column(Modifier.fillMaxWidth().zenSheet(shape).clip(shape).navigationBarsPadding()) {
+            Box(
+                Modifier.align(Alignment.CenterHorizontally).padding(vertical = ZenSpacing.m).size(32.dp, 4.dp)
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), CircleShape),
+            )
+            content()
+        }
+    }
+}

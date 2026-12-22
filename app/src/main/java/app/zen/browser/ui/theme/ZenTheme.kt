@@ -32,10 +32,16 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import app.zen.browser.R
 import app.zen.browser.ZenBrowserApp
 import app.zen.browser.prefs.PrefKeys
 
@@ -150,6 +156,7 @@ data class ZenChromeColors(
     /** Opaque equivalents of the layers, for things that move over other content (tab cards being dragged). */
     val tile: Color,
     val tileStrong: Color,
+    val surfaces: ZenSurfaceColors,
     val isPrivate: Boolean = false,
 ) {
     /** The ground for a box whose top sits [offsetY] px below the top of a window [height] px tall. */
@@ -164,6 +171,21 @@ val ZenDarkChrome = ZenChromeColors(
     cardEdge = Color(0x14FFFFFF),
     tile = Color(0xFF2B282D),
     tileStrong = Color(0xFF38353A),
+    surfaces = ZenSurfaceColors(
+        raisedTop = Color(0xFF373239),
+        raisedLow = Color(0xFF29252C),
+        cardTop = Color(0xFF262229),
+        cardLow = Color(0xFF1F1C22),
+        sheetTop = Color(0xFF343037),
+        sheetLow = Color(0xFF29262C),
+        well = Color(0x42000000),
+        wellShade = Color(0x57000000),
+        light = Color(0x21FFFFFF),
+        accentLight = Color(0x8CFFFFFF),
+        shadow = Color(0x80000000),
+        glass = Color(0xC2262229),
+        caption = Color(0xFF918990),
+    ),
 )
 
 val ZenLightChrome = ZenChromeColors(
@@ -173,6 +195,21 @@ val ZenLightChrome = ZenChromeColors(
     cardEdge = Color(0x17231E22),
     tile = Color(0xFFE3DCD8),
     tileStrong = Color(0xFFD8D0CC),
+    surfaces = ZenSurfaceColors(
+        raisedTop = Color(0xFFFFFFFF),
+        raisedLow = Color(0xFFF5F0EC),
+        cardTop = Color(0xFFFFFEFD),
+        cardLow = Color(0xFFFAF7F4),
+        sheetTop = Color(0xFFFFFDFB),
+        sheetLow = Color(0xFFF5F0EC),
+        well = Color(0x164E3426),
+        wellShade = Color(0x214E3426),
+        light = Color(0xF2FFFFFF),
+        accentLight = Color(0x59FFFFFF),
+        shadow = Color(0x334E3426),
+        glass = Color(0xC7F6F0EC),
+        caption = Color(0xFF6C6368),
+    ),
 )
 
 /** Fixed private colours: the same Zen grammar in deep plum, never the regular palette. */
@@ -193,6 +230,21 @@ val ZenPrivateChrome = ZenChromeColors(
     cardEdge = Color(0x24DDB8FF),
     tile = Color(0xFF3A2B49),
     tileStrong = Color(0xFF4D3F5B),
+    surfaces = ZenSurfaceColors(
+        raisedTop = Color(0xFF4B3A5D),
+        raisedLow = Color(0xFF38294A),
+        cardTop = Color(0xFF2A1A3B),
+        cardLow = Color(0xFF1F122D),
+        sheetTop = Color(0xFF443356),
+        sheetLow = Color(0xFF352647),
+        well = Color(0x42000000),
+        wellShade = Color(0x57000000),
+        light = Color(0x21FFFFFF),
+        accentLight = Color(0x8CFFFFFF),
+        shadow = Color(0x80000000),
+        glass = Color(0xC2301E42),
+        caption = Color(0xFFA591B9),
+    ),
     isPrivate = true,
 )
 
@@ -297,12 +349,25 @@ val ZenDarkColors: ColorScheme = darkColorScheme(
     scrim = Color(0xFF000000),
 )
 
-/** Material 3 type scale with slightly tighter titles for dense browser chrome. */
-private val ZenTypography = Typography().let { base ->
-    base.copy(
-        titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-        titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-        labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+@OptIn(ExperimentalTextApi::class)
+private fun variableFont(res: Int, vararg weights: Int) = FontFamily(
+    weights.map { Font(res, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it))) },
+)
+
+/** Rethink Sans for titles, Hanken Grotesk for everything else (both OFL, bundled). */
+val ZenTitleFont = variableFont(R.font.rethink_sans, 500, 600)
+val ZenTextFont = variableFont(R.font.hanken_grotesk, 400, 500, 600, 700)
+
+private val ZenTypography = Typography().run {
+    fun TextStyle.title() = copy(fontFamily = ZenTitleFont, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).em)
+    fun TextStyle.text(weight: FontWeight? = fontWeight) = copy(fontFamily = ZenTextFont, fontWeight = weight, letterSpacing = 0.sp)
+    copy(
+        displayLarge = displayLarge.title(), displayMedium = displayMedium.title(), displaySmall = displaySmall.title(),
+        headlineLarge = headlineLarge.title(), headlineMedium = headlineMedium.title(), headlineSmall = headlineSmall.title(),
+        titleLarge = titleLarge.title(),
+        titleMedium = titleMedium.text(FontWeight.SemiBold), titleSmall = titleSmall.text(FontWeight.SemiBold),
+        bodyLarge = bodyLarge.text(), bodyMedium = bodyMedium.text(), bodySmall = bodySmall.text(),
+        labelLarge = labelLarge.text(FontWeight.SemiBold), labelMedium = labelMedium.text(), labelSmall = labelSmall.text(),
     )
 }
 
@@ -315,7 +380,7 @@ private val ZenShapes = Shapes(
 )
 
 /** Style for the address field; matches bodyLarge but never scales below a readable size. */
-val AddressTextStyle = TextStyle(fontSize = 16.sp, lineHeight = 22.sp)
+val AddressTextStyle = TextStyle(fontFamily = ZenTextFont, fontSize = 16.sp, lineHeight = 22.sp)
 
 @Composable
 fun ZenTheme(content: @Composable () -> Unit) {

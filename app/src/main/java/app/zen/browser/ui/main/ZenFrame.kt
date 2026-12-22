@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
@@ -59,9 +62,11 @@ import androidx.compose.ui.unit.dp
 import app.zen.browser.ui.theme.ZenTheme
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenPrivateColorScheme
+import app.zen.browser.ui.theme.zenRaised
+import app.zen.browser.ui.theme.zenWell
 
 /** Corner radius and side inset of the floating page card. */
-val PageCardRadius = 16.dp
+val PageCardRadius = 20.dp
 val PageCardInset = 6.dp
 
 /** Measure the page once at full height; scroll only changes placement, masks, and Gecko's clipping. */
@@ -102,7 +107,7 @@ fun Modifier.zenGround(): Modifier {
 /**
  * The page as a floating card on the ground, as on Zen desktop. GeckoView draws into a SurfaceView, which a
  * Compose clip cannot round, so the corners are masked instead: the ground is painted back over everything
- * outside the rounded card, lined up with the window-wide gradient, and a hairline marks the card's edge.
+ * outside the rounded card, lined up with the window-wide gradient. No shadow here: it would be redrawn on every frame the toolbar moves.
  * [framed] false (page fullscreen) draws the page edge to edge.
  */
 @Composable
@@ -148,23 +153,15 @@ fun PageCard(
                     addRoundRect(RoundRect(0f, 0f, size.width, cardHeight, CornerRadius(radius)))
                 }
                 drawPath(outside, chrome.groundBrush(windowHeight.coerceAtLeast(size.height), top))
-                val hair = 1.dp.toPx()
-                drawRoundRect(
-                    color = chrome.cardEdge,
-                    topLeft = Offset(hair / 2, hair / 2),
-                    size = Size(size.width - hair, cardHeight - hair),
-                    cornerRadius = CornerRadius(radius - hair / 2),
-                    style = Stroke(hair),
-                )
             }
         }
     }
 }
 
 /**
- * Zen's ring mark, drawn as the tab button: the inner ring holds the tab count, the outer ring is the track a
+ * Zen's ring mark, drawn as the tab button: the pressed-in middle holds the tab count, the raised rim is the track a
  * peach arc runs along while the page loads (a turning arc before Gecko reports any progress). A private tab
- * doubles the inner ring.
+ * gets an accent ring around the count.
  */
 @Composable
 fun ZenRingButton(count: Int, isPrivate: Boolean, progress: Int?, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -178,8 +175,8 @@ fun ZenRingButton(count: Int, isPrivate: Boolean, progress: Int?, onClick: () ->
             }
         },
     ) {
-        Box(Modifier.size(40.dp).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
-            ZenRings(progress = progress, doubled = isPrivate, modifier = Modifier.fillMaxSize())
+        Box(Modifier.size(40.dp).zenRaised(CircleShape).padding(4.dp).zenWell(CircleShape).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+            ZenRings(progress = progress, doubled = isPrivate, modifier = Modifier.requiredSize(40.dp))
             // Fixed size: the count lives inside the inner ring and must not overflow at large font scales.
             val fontSize = with(LocalDensity.current) { 12.dp.toSp() }
             Text(label, fontSize = fontSize, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
@@ -207,18 +204,13 @@ private fun ZenRings(progress: Int?, doubled: Boolean, modifier: Modifier = Modi
     } else {
         0f
     }
-    val track = colors.onSurface.copy(alpha = 0.16f)
-    val inner = colors.onSurface.copy(alpha = 0.45f)
     val arc = colors.primary
     Canvas(modifier) {
-        val outerR = size.minDimension / 2f - 2.5.dp.toPx()
-        drawCircle(track, outerR, style = Stroke(2.dp.toPx()))
+        val outerR = size.minDimension / 2f - 2.dp.toPx()
         if (progress != null && sweep > 0f) {
             drawRingArc(arc, outerR, startDeg = -90f + turn, sweepDeg = 360f * sweep, width = 2.5.dp.toPx())
         }
-        val innerR = outerR - 5.5.dp.toPx()
-        drawCircle(if (doubled) arc else inner, innerR, style = Stroke(1.25.dp.toPx()))
-        if (doubled) drawCircle(arc.copy(alpha = 0.55f), innerR - 2.5.dp.toPx(), style = Stroke(1.dp.toPx()))
+        if (doubled) drawCircle(arc, outerR - 4.dp.toPx(), style = Stroke(1.5.dp.toPx()))
     }
 }
 
