@@ -18,3 +18,7 @@ jobs:
       - name: Test the audit rules
         shell: pwsh
         run: ./scripts/tests/audit-rules.tests.ps1
+
+      - name: Test the release signing check
+        shell: pwsh
+        run: ./scripts/tests/check-release-apk.tests.ps1

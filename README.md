@@ -32,7 +32,7 @@
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/panel-features-1-dark.png"><img src="docs/readme/panel-features-1-light.png" alt="Essentials: Your 8 favourite sites, always one tap away. Tabs: Groups, pinned tabs, search and Undo. Private tabs: Not saved, with an optional passcode. Full-screen browsing: Swipe up for the address bar. Add-ons: uBlock Origin and other Firefox add-ons. Privacy: Tracking protection and HTTPS-Only mode." width="380"></picture><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/panel-features-2-dark.png"><img src="docs/readme/panel-features-2-light.png" alt="Passwords: Encrypted on the phone, with autofill. Import from Firefox: Bookmarks, history and passwords. Reader view: Clean articles without the clutter. Translation: Pages translated on the phone. Media: Background audio and picture-in-picture. Your look: Light or dark, five accent colours." width="380"></picture>
 </p>
 
-<p align="center">No account, and the app sends no usage data. The engine still downloads Safe Browsing lists,<br>and Android may back up your settings. The <a href="PRIVACY.md">privacy notice</a> lists every connection.</p>
+<p align="center">No account, and the app sends no usage data. The engine still downloads Safe Browsing lists,<br>and Android may back up your settings, tabs, history and bookmarks. Details are in the <a href="PRIVACY.md">privacy notice</a>.</p>
 
 <h2 align="center">Coming soon</h2>
 
