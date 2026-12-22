@@ -29,6 +29,12 @@ class LegalAssetsTest {
         assertTrue(apache.contains("END OF TERMS AND CONDITIONS"))
     }
 
+    @Test fun oflTextIsTheFullLicense() {
+        val ofl = text("src/main/assets/legal/OFL-1.1.txt")
+        assertTrue(ofl.contains("SIL OPEN FONT LICENSE Version 1.1"))
+        assertTrue(ofl.contains("DEFINITIONS"))
+    }
+
     /** Adding a library to build.gradle.kts without a NOTICE.md row fails here. */
     @Test fun everyShippedLibraryHasANoticeRow() {
         val notice = text("../NOTICE.md")

@@ -6,15 +6,25 @@
 
 package app.zen.browser.ui.main
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.ripple
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import app.zen.browser.ui.theme.ZenBottomSheet
+import app.zen.browser.ui.theme.ZenSwitch
+import app.zen.browser.ui.theme.zenPress
+import app.zen.browser.ui.theme.zenRaised
+import app.zen.browser.ui.theme.zenWell
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -27,7 +37,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -66,21 +75,15 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.MenuBook
 import app.zen.browser.gecko.isHttpPage
-import androidx.compose.material3.Switch
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -526,16 +529,16 @@ private fun AddressPill(
     val showingPage = pageUrl.isNotEmpty() && idle
     val indicator = siteIndicator(pageUrl, runtime)
 
-    Surface(
-        modifier = modifier.fillMaxWidth().height(ZenSize.addressBar),
-        shape = RoundedCornerShape(AddressRadius),
-        color = if (focused) ZenTheme.chrome.layerStrong else ZenTheme.chrome.layer,
-        contentColor = colors.onSurface,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    val pillShape = RoundedCornerShape(AddressRadius)
+    CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
+        Row(
+            modifier.fillMaxWidth().height(ZenSize.addressBar).zenWell(pillShape).clip(pillShape)
+                .background(if (focused) ZenTheme.chrome.layerStrong else Color.Transparent),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (isPrivate) {
                 Icon(
-                    Icons.Outlined.VisibilityOff,
+                    painterResource(R.drawable.ic_private),
                     contentDescription = "Private tab",
                     tint = colors.primary,
                     modifier = Modifier.padding(start = ZenSpacing.m).size(ZenSize.iconSmall),
@@ -649,22 +652,22 @@ private fun ToolbarMenu(
         IconButton(onClick = { expanded = true }) {
             Icon(Icons.Default.MoreVert, contentDescription = "Menu")
         }
-        if (expanded) ModalBottomSheet(
+        if (expanded) ZenBottomSheet(
             onDismissRequest = { expanded = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = ZenSpacing.l)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = ZenSpacing.s)) {
-                MenuPageAction("Forward", Icons.AutoMirrored.Filled.ArrowForward,
-                    hasPage && runtime.canGoForward) { run(actions.onForward) }
-                MenuPageAction("Bookmark", if (isBookmarked) Icons.Default.Star else Icons.Outlined.StarBorder,
-                    hasPage) { run(actions.onToggleBookmark) }
-                MenuPageAction("Share", Icons.Outlined.Share, hasPage) { run(actions.onShare) }
-                MenuPageAction("Find in page", Icons.Default.Search,
-                    hasPage && hasSession && !runtime.crashed) { run(actions.onFind) }
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = ZenSpacing.s).padding(bottom = ZenSpacing.l)) {
+            val pageActions = listOf<@Composable RowScope.() -> Unit>(
+                { MenuPageAction("Forward", Icons.AutoMirrored.Filled.ArrowForward, hasPage && runtime.canGoForward) { run(actions.onForward) } },
+                { MenuPageAction("Bookmark", if (isBookmarked) Icons.Default.Star else Icons.Outlined.StarBorder, hasPage) { run(actions.onToggleBookmark) } },
+                { MenuPageAction("Share", Icons.Outlined.Share, hasPage) { run(actions.onShare) } },
+                { MenuPageAction("Find in page", Icons.Default.Search, hasPage && hasSession && !runtime.crashed) { run(actions.onFind) } },
+            )
+            Column(Modifier.padding(bottom = ZenSpacing.m), Arrangement.spacedBy(ZenSpacing.s)) {
+                pageActions.chunked(menuActionColumns(LocalConfiguration.current.screenWidthDp, LocalDensity.current.fontScale)).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(ZenSpacing.s)) { row.forEach { it() } }
+                }
             }
-            HorizontalDivider(Modifier.padding(vertical = ZenSpacing.s))
             DropdownMenuItem(
                 text = { Text("New tab") },
                 leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
@@ -672,7 +675,7 @@ private fun ToolbarMenu(
             )
             if (!privateHidden) DropdownMenuItem(
                 text = { Text("New private tab") },
-                leadingIcon = { Icon(Icons.Outlined.VisibilityOff, contentDescription = null) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_private), contentDescription = null) },
                 onClick = { run(actions.onNewPrivateTab) },
             )
             if (isEssential) DropdownMenuItem(
@@ -687,7 +690,6 @@ private fun ToolbarMenu(
             if (isEssential || canAddEssential) {
                 val full = !isEssential && essentialCount >= MAX_ESSENTIALS
                 // Readable, not faded: the row has to say why it can't be used.
-                val quiet = MaterialTheme.colorScheme.onSurfaceVariant
                 DropdownMenuItem(
                     text = { Text(stringResource(if (isEssential) R.string.essentials_remove else R.string.essentials_add)) },
                     leadingIcon = { Icon(Icons.Outlined.DashboardCustomize, contentDescription = null) },
@@ -695,9 +697,7 @@ private fun ToolbarMenu(
                         { Text(stringResource(R.string.essentials_used, essentialCount, MAX_ESSENTIALS)) }
                     } else null,
                     enabled = !full,
-                    colors = MenuDefaults.itemColors(
-                        disabledTextColor = quiet, disabledLeadingIconColor = quiet, disabledTrailingIconColor = quiet,
-                    ),
+                    readable = true,
                     onClick = { run(actions.onToggleEssential) },
                 )
             }
@@ -731,7 +731,7 @@ private fun ToolbarMenu(
                 DropdownMenuItem(
                     text = { Text("Desktop site") },
                     leadingIcon = { Icon(Icons.Outlined.DesktopWindows, contentDescription = null) },
-                    trailingIcon = { Switch(checked = runtime.desktopMode, onCheckedChange = null, enabled = hasPage && hasSession) },
+                    trailingIcon = { ZenSwitch(runtime.desktopMode, enabled = hasPage && hasSession) },
                     enabled = hasPage && hasSession,
                     onClick = { run(actions.onToggleDesktop) },
                 )
@@ -756,7 +756,7 @@ private fun ToolbarMenu(
                     onClick = { run(actions.onUblock) },
                 )
             }
-            HorizontalDivider()
+            Spacer(Modifier.height(ZenSpacing.m))
             DropdownMenuItem(
                 text = { Text("Settings") },
                 leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
@@ -767,17 +767,49 @@ private fun ToolbarMenu(
     }
 }
 
+/** Two per row on narrow screens and with large text, so no label shrinks or breaks inside a word. */
+internal fun menuActionColumns(screenWidthDp: Int, fontScale: Float): Int = if (screenWidthDp / fontScale < 320) 2 else 4
+
 @Composable
 private fun RowScope.MenuPageAction(label: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
     val tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f)
+    val shape = RoundedCornerShape(ZenRadius.l)
+    val interactions = remember { MutableInteractionSource() }
     Column(
-        Modifier.weight(1f).heightIn(min = ZenSize.touchTarget)
-            .clickable(enabled = enabled, onClick = onClick).padding(vertical = ZenSpacing.s),
+        Modifier.weight(1f).zenPress(interactions).zenRaised(shape).clip(shape)
+            .clickable(interactions, ripple(), enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = ZenSize.touchTarget).padding(vertical = ZenSpacing.s),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, contentDescription = null, tint = tint)
-        Text(label, color = tint, style = MaterialTheme.typography.labelMedium,
+        Text(label, Modifier.padding(horizontal = ZenSpacing.xs), color = tint, style = MaterialTheme.typography.labelMedium,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+/** A menu row: icon, name, an optional trailing control. [readable] keeps a disabled row legible when its trailing text says why. */
+@Composable
+private fun DropdownMenuItem(
+    text: @Composable () -> Unit,
+    onClick: () -> Unit,
+    leadingIcon: @Composable () -> Unit,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
+    readable: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    val tint = if (enabled) colors.onSurface else if (readable) colors.onSurfaceVariant else colors.onSurface.copy(alpha = 0.38f)
+    val shape = RoundedCornerShape(ZenRadius.m)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).clickable(enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = ZenSize.touchTarget).padding(horizontal = ZenSpacing.l),
+        Arrangement.spacedBy(ZenSpacing.l), Alignment.CenterVertically,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides tint, LocalTextStyle provides MaterialTheme.typography.bodyLarge) {
+            leadingIcon()
+            Box(Modifier.weight(1f)) { text() }
+            trailingIcon?.invoke()
+        }
     }
 }
 
@@ -785,11 +817,6 @@ private fun RowScope.MenuPageAction(label: String, icon: ImageVector, enabled: B
 private fun AddressHint(intent: AddressIntent, top: Boolean) {
     val colors = MaterialTheme.colorScheme
     val isSearch = intent is AddressIntent.Search
-    val container by animateColorAsState(
-        if (isSearch) colors.primaryContainer else colors.tertiaryContainer,
-        ZenTheme.motion.fast(), label = "hintBg",
-    )
-    val content = if (isSearch) colors.onPrimaryContainer else colors.onTertiaryContainer
     val text = when (intent) {
         is AddressIntent.Search -> buildString {
             append("Search ${intent.engine.label} for “${intent.query}”")
@@ -805,21 +832,20 @@ private fun AddressHint(intent: AddressIntent, top: Boolean) {
                 start = ZenSpacing.m, end = ZenSpacing.m,
                 top = if (top) ZenSpacing.s else 0.dp, bottom = if (top) 0.dp else ZenSpacing.s,
             )
-            .clip(RoundedCornerShape(ZenRadius.m))
-            .background(container)
-            .padding(horizontal = ZenSpacing.m, vertical = 10.dp),
+            .zenRaised(RoundedCornerShape(ZenRadius.m))
+            .padding(ZenSpacing.m),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(ZenSpacing.m),
     ) {
         Icon(
             imageVector = if (isSearch) Icons.Default.Search else Icons.AutoMirrored.Filled.ArrowForward,
             contentDescription = null,
-            tint = content,
+            tint = colors.primary,
             modifier = Modifier.size(ZenSize.iconSmall),
         )
         Text(
             text = text,
-            color = content,
+            color = colors.onSurface,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             maxLines = 2,
@@ -854,7 +880,7 @@ fun SiteInfoSheet(
         1 -> "1 tracker blocked on this page."
         else -> "${runtime.trackersBlocked} trackers blocked on this page."
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ZenBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = ZenSpacing.xl)) {
             Text(
                 displayHost(url),

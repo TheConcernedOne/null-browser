@@ -31,6 +31,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.zen.browser.gecko.Extensions
+import app.zen.browser.ui.theme.ZenButton
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
 
@@ -93,7 +94,7 @@ fun ExtensionPromptUi(extensions: Extensions) {
             }
         },
         confirmButton = {
-            TextButton(onClick = { extensions.answerInstall(request.id, true, privateAllowed) }) { Text("Add") }
+            ZenButton(onClick = { extensions.answerInstall(request.id, true, privateAllowed) }, main = true) { Text("Add") }
         },
         dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } },
     )

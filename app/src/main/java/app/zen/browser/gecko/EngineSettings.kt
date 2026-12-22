@@ -13,9 +13,9 @@ import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
 
-enum class TrackingProtection(val pref: String, val label: String, val summary: String) {
-    STANDARD("standard", "Standard", "Blocks known trackers with few site breakages."),
-    STRICT("strict", "Strict", "Also blocks tracking content and fingerprinters. Some sites may break.");
+enum class TrackingProtection(val pref: String, val label: String) {
+    STANDARD("standard", "Standard"),
+    STRICT("strict", "Strict");
 
     companion object {
         val DEFAULT = STRICT
@@ -23,15 +23,9 @@ enum class TrackingProtection(val pref: String, val label: String, val summary: 
     }
 }
 
-enum class CookiePolicy(val pref: String, val label: String, val summary: String) {
-    BLOCK_THIRD_PARTY(
-        "block_third_party", "Block all third-party cookies",
-        "Most private. Sign-in that relies on another site may fail."
-    ),
-    ISOLATE(
-        "isolate", "Isolate third-party cookies",
-        "Each site gets its own cookie jar, so trackers can't follow you across sites."
-    );
+enum class CookiePolicy(val pref: String, val label: String) {
+    BLOCK_THIRD_PARTY("block_third_party", "Block all third-party cookies"),
+    ISOLATE("isolate", "Isolate third-party cookies");
 
     companion object {
         /** Matches what the app shipped with before cookie settings existed. */

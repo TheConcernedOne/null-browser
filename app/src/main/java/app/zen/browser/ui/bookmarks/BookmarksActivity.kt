@@ -6,6 +6,8 @@
 
 package app.zen.browser.ui.bookmarks
 
+import app.zen.browser.ui.theme.ZenSnackbarHost
+import app.zen.browser.ui.theme.ZenMenu
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -15,8 +17,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,16 +35,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -72,7 +69,9 @@ import app.zen.browser.ui.main.displayHost
 import app.zen.browser.ui.main.zenGround
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
+import app.zen.browser.ui.theme.ZenTextField
 import app.zen.browser.ui.theme.ZenTheme
+import app.zen.browser.ui.theme.zenCard
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 
@@ -111,7 +110,7 @@ private fun BookmarksScreen(viewModel: BookmarksViewModel, onClose: () -> Unit, 
         modifier = Modifier.zenGround(),
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { ZenSnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text("Bookmarks") },
@@ -128,22 +127,20 @@ private fun BookmarksScreen(viewModel: BookmarksViewModel, onClose: () -> Unit, 
             Modifier.fillMaxSize().padding(padding)
                 .padding(start = PageCardInset, end = PageCardInset, bottom = PageCardInset)
                 .clip(RoundedCornerShape(PageCardRadius))
-                .border(1.dp, ZenTheme.chrome.cardEdge, RoundedCornerShape(PageCardRadius))
-                .background(MaterialTheme.colorScheme.surface),
+                .zenCard(RoundedCornerShape(PageCardRadius)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            OutlinedTextField(
+            ZenTextField(
                 value = query,
                 onValueChange = viewModel::search,
-                label = { Text("Search bookmarks") },
+                label = "Search bookmarks",
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                singleLine = true,
                 modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(ZenSpacing.l),
             )
             if (entries.isEmpty()) {
                 Box(Modifier.fillMaxWidth().weight(1f).padding(ZenSpacing.l), contentAlignment = Alignment.Center) {
                     Text(
-                        if (query.isBlank()) "No bookmarks yet. Use Bookmark in the menu to keep a page." else "No matches",
+                        if (query.isBlank()) "No bookmarks yet" else "No matches",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -199,7 +196,7 @@ private fun BookmarkRow(bookmark: Bookmark, onOpen: (Boolean) -> Unit, onCopy: (
             IconButton(onClick = { menuOpen = true }) {
                 Icon(Icons.Default.MoreVert, contentDescription = "Bookmark actions")
             }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            ZenMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(text = { Text("Open in new tab") }, onClick = { menuOpen = false; onOpen(true) })
                 DropdownMenuItem(text = { Text("Copy link") }, onClick = { menuOpen = false; onCopy() })
                 DropdownMenuItem(text = { Text("Delete") }, onClick = { menuOpen = false; onDelete() })

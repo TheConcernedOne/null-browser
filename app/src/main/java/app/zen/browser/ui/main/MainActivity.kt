@@ -6,6 +6,9 @@
 
 package app.zen.browser.ui.main
 
+import androidx.compose.ui.input.pointer.pointerInput
+import app.zen.browser.ui.theme.ZenPrivateColorScheme
+import app.zen.browser.ui.theme.ZenSnackbarHost
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
@@ -86,7 +89,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
@@ -119,8 +121,8 @@ import app.zen.browser.ui.settings.SettingsActivity
 import app.zen.browser.ZenBrowserApp
 import app.zen.browser.gecko.UBLOCK_EXTENSION_ID
 import app.zen.browser.ui.history.HistoryActivity
-import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
+import app.zen.browser.ui.theme.SystemBarIcons
 import app.zen.browser.ui.theme.ZenTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
@@ -383,6 +385,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     var toolbarHidden by remember { mutableFloatStateOf(0f) }
     var essentialsHeight by remember { mutableIntStateOf(0) }
     var pullProgress by remember { mutableFloatStateOf(0f) }
+    // The tab tray sets its own while it is open.
+    if (!trayOpen) SystemBarIcons(isPrivate)
     val needsToolbar = addressFocused || findOpen || menuOpen || trayOpen || runtime.crashed || session == null
     val forceToolbar = needsToolbar || runtime.isLoading
     val pageUrl = session?.getUrl() ?: currentTab?.url
@@ -786,6 +790,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
             immersivePage -> Modifier.displayCutoutPadding().imePadding()
             else -> Modifier.safeDrawingPadding()
         }
+        // Behind the system bars in full-screen browsing; private icons are light, so the strip must be plum.
+        val barStrip = if (isPrivate) ZenPrivateColorScheme.background else colors.background
         Column(Modifier.fillMaxSize().then(pageInsets)) {
                     if (!fullscreen && tablet && !immersivePage) tabStrip()
                     BrowserPageLayout(
@@ -796,11 +802,12 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                             if (!fullscreen) {
                                 val chromeInsets = if (immersivePage) {
                                     val edge = if (position == ToolbarPosition.TOP) WindowInsetsSides.Top else WindowInsetsSides.Bottom
-                                    Modifier.background(colors.background).windowInsetsPadding(
+                                    Modifier.background(barStrip).windowInsetsPadding(
                                         WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Horizontal + edge),
                                     )
                                 } else Modifier
-                                Column(chromeInsets) {
+                                // Takes the touches between its buttons: in full-screen browsing it lies over the page.
+                                Column(chromeInsets.pointerInput(Unit) {}) {
                                     if (immersivePage && tablet && position == ToolbarPosition.TOP) tabStrip()
                                     toolbar()
                                 }
@@ -809,7 +816,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                         topOverlay = {
                             if (immersivePage && tablet && position == ToolbarPosition.BOTTOM) {
                                 Box(
-                                    Modifier.background(colors.background).windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.only(
+                                    Modifier.pointerInput(Unit) {}.background(barStrip).windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.only(
                                         WindowInsetsSides.Horizontal + WindowInsetsSides.Top,
                                     )),
                                 ) { tabStrip() }
@@ -848,7 +855,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                                         lastReveal = browsingChromeReveal(swipe, lastReveal, SystemClock.uptimeMillis())
                                     } else null,
                                     onPull = { pullProgress = it }, onRefresh = { viewModel.reload() })
-                                when {
+                                // The mode theme colours the private page's text and its (i), also when the app is light.
+                                BrowserModeTheme(isPrivate) { when {
                                     session == null -> NewTabPage(
                                         recentTabs = if (isPrivate) emptyList() else tabs
                                             .filter { it.id != currentTabId && it.url != NEW_TAB_URL }
@@ -864,7 +872,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                                         isPrivate = isPrivate,
                                     )
                                     runtime.crashed -> CrashedPage(onReload = { viewModel.reload() })
-                                }
+                                } }
                                 if (pullProgress > 0f) {
                                     Surface(shape = androidx.compose.foundation.shape.CircleShape,
                                         modifier = Modifier.align(Alignment.TopCenter).padding(ZenSpacing.l)) {
@@ -873,8 +881,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                                     }
                                 }
                                 // Above the Essentials, or it hides the tile that was just added.
-                                val aboveEssentials = session == null && position == ToolbarPosition.BOTTOM && !addressFocused
-                                if (!trayOpen && !pictureInPicture) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)
+                                val aboveEssentials = !isPrivate && session == null && position == ToolbarPosition.BOTTOM && !addressFocused
+                                if (!trayOpen && !pictureInPicture) ZenSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)
                                     .layout { message, constraints ->
                                         val placed = message.measure(constraints)
                                         layout(placed.width, placed.height) {
@@ -912,7 +920,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                     editingEssentials = editingEssentials,
                     essentialActions = essentialActions,
                 )
-                SnackbarHost(
+                ZenSnackbarHost(
                     snackbar,
                     Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 88.dp),
                 )

@@ -22,7 +22,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.ReportProblem
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,6 +53,13 @@ import app.zen.browser.gecko.ZenGeckoView
 import app.zen.browser.gecko.toolbarClipping
 import app.zen.browser.model.Tab
 import app.zen.browser.ui.theme.ZenSize
+import app.zen.browser.ui.theme.zenRaised
+import app.zen.browser.ui.theme.ZenButton
+import app.zen.browser.ui.theme.InfoButton
+import app.zen.browser.R
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.shape.RoundedCornerShape
 import app.zen.browser.ui.theme.ZenPrivateColorScheme
 import app.zen.browser.ui.theme.ZenSpacing
 import org.mozilla.geckoview.GeckoView
@@ -131,9 +137,8 @@ fun CrashedPage(onReload: () -> Unit, modifier: Modifier = Modifier) {
         body = "Its page process crashed, or Android closed it to free memory.",
         modifier = modifier,
     ) {
-        Button(onClick = onReload) {
+        ZenButton(onClick = onReload, main = true) {
             Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(ZenSize.iconSmall))
-            Spacer(Modifier.size(ZenSpacing.s))
             Text("Reload")
         }
     }
@@ -213,6 +218,20 @@ fun NewTabPage(
             .background(colors.surface),
         contentAlignment = Alignment.TopCenter,
     ) {
+        if (isPrivate) {
+            // Centred a little above the middle, so the toolbar and keyboard do not crowd it.
+            Column(Modifier.fillMaxSize().padding(bottom = 72.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+                Box(Modifier.size(112.dp).zenRaised(RoundedCornerShape(28.dp)), Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_private), contentDescription = null, Modifier.size(64.dp), colors.primary)
+                }
+                Spacer(Modifier.height(ZenSpacing.xl))
+                Text("Private tab", style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp), color = colors.onSurface,
+                    modifier = Modifier.semantics { heading() })
+            }
+            InfoButton("This tab and its history are not saved. Sites and your network can still see you.", "private tabs",
+                Modifier.align(Alignment.TopEnd).padding(ZenSpacing.s))
+            return@BoxWithConstraints
+        }
         // With the toolbar at the bottom, Essentials sit right above it, where the thumb already is. A page that is
         // taller than the screen starts at that end.
         // Counted from that end, so it also stays there when the tiles arrive or a row is added.
@@ -237,12 +256,6 @@ fun NewTabPage(
                 } else Modifier
                 PocketZenMark(markModifier)
                 Spacer(Modifier.height(ZenSpacing.l))
-                if (isPrivate) Text(
-                    "Private tab: Pocket Zen won't save history or this tab.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
                 if (!thumbAtBottom) section()
                 if (recent.isNotEmpty()) {
                     SectionHeader("Recent tabs", Modifier.padding(top = ZenSpacing.m))

@@ -6,6 +6,8 @@
 
 package app.zen.browser.ui.downloads
 
+import app.zen.browser.ui.theme.ZenSnackbarHost
+import app.zen.browser.ui.theme.ZenMenu
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
@@ -14,8 +16,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -46,6 +46,7 @@ import app.zen.browser.ui.main.zenGround
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTheme
+import app.zen.browser.ui.theme.zenCard
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import java.text.DateFormat
@@ -94,7 +95,7 @@ private fun DownloadsScreen(viewModel: DownloadsViewModel, onClose: () -> Unit) 
     Scaffold(
         modifier = Modifier.zenGround(), containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { ZenSnackbarHost(snackbar) },
         topBar = { TopAppBar(title = { Text("Downloads") },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             navigationIcon = { IconButton(onClick = onClose) {
@@ -104,8 +105,7 @@ private fun DownloadsScreen(viewModel: DownloadsViewModel, onClose: () -> Unit) 
         Column(Modifier.fillMaxSize().padding(padding)
             .padding(start = PageCardInset, end = PageCardInset, bottom = PageCardInset)
             .clip(RoundedCornerShape(PageCardRadius))
-            .border(1.dp, ZenTheme.chrome.cardEdge, RoundedCornerShape(PageCardRadius))
-            .background(MaterialTheme.colorScheme.surface), horizontalAlignment = Alignment.CenterHorizontally) {
+            .zenCard(RoundedCornerShape(PageCardRadius)), horizontalAlignment = Alignment.CenterHorizontally) {
             when {
                 error != null -> Column(Modifier.padding(ZenSpacing.l)) {
                     Text(error!!)
@@ -148,7 +148,7 @@ private fun DownloadRow(item: DownloadItem, onOpen: () -> Unit, onShare: () -> U
         }
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Download actions") }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            ZenMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Open") }, onClick = { menu = false; onOpen() })
                 DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; onShare() })
                 DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })

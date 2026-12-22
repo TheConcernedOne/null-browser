@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -41,12 +43,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
@@ -86,7 +85,11 @@ import app.zen.browser.gecko.formatHtmlColour
 import app.zen.browser.gecko.formatHtmlDateTime
 import app.zen.browser.gecko.parseHtmlColour
 import app.zen.browser.gecko.parseHtmlDateTime
+import app.zen.browser.ui.theme.ZenBottomSheet
+import app.zen.browser.ui.theme.ZenButton
 import app.zen.browser.ui.theme.ZenRadius
+import app.zen.browser.ui.theme.ZenTextField
+import app.zen.browser.ui.theme.selectionRing
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
 import java.time.Instant
@@ -204,7 +207,7 @@ private fun LoginSaveSheet(prompt: PagePrompt.LoginSave) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    ModalBottomSheet(onDismissRequest = { if (!busy) prompt.dismiss() }) {
+    ZenBottomSheet(onDismissRequest = { if (!busy) prompt.dismiss() }) {
         Column(Modifier.fillMaxWidth().padding(ZenSpacing.xl), verticalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {
             Text(if (prompt.updating) "Update password for ${prompt.host}?" else "Save password for ${prompt.host}?", style = MaterialTheme.typography.titleLarge)
             // Include the scheme and port so different origins are distinguishable.
@@ -215,7 +218,7 @@ private fun LoginSaveSheet(prompt: PagePrompt.LoginSave) {
                     Text(option.value.username.ifEmpty { "No username" })
                 }
             }
-            TextButton(enabled = !busy, onClick = { prompt.save(selected) }) { Text(if (prompt.updating) "Update" else "Save") }
+            ZenButton(onClick = { prompt.save(selected) }, Modifier.fillMaxWidth(), main = true, enabled = !busy) { Text(if (prompt.updating) "Update" else "Save") }
             TextButton(enabled = !busy, onClick = {
                 busy = true
                 scope.launch {
@@ -230,7 +233,7 @@ private fun LoginSaveSheet(prompt: PagePrompt.LoginSave) {
 
 @Composable
 private fun LoginSelectSheet(prompt: PagePrompt.LoginSelect) {
-    ModalBottomSheet(onDismissRequest = prompt::dismiss) {
+    ZenBottomSheet(onDismissRequest = prompt::dismiss) {
         LazyColumn(Modifier.fillMaxWidth().padding(ZenSpacing.xl)) {
             item { Text("Choose a login for ${prompt.host}", style = MaterialTheme.typography.titleLarge) }
             items(prompt.options.size) { index ->
@@ -265,7 +268,7 @@ private fun TextPromptDialog(prompt: PagePrompt.Text) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(ZenSpacing.m)) {
                 Text(prompt.message)
-                OutlinedTextField(value, { value = it }, label = { Text("Response") }, modifier = Modifier.fillMaxWidth())
+                ZenTextField(value, { value = it }, Modifier.fillMaxWidth(), label = "Response", singleLine = false)
             }
         },
         confirmButton = { TextButton(onClick = { prompt.confirm(value) }) { Text("OK") } },
@@ -285,9 +288,9 @@ private fun AuthPromptDialog(prompt: PagePrompt.Auth) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(ZenSpacing.m)) {
                 if (prompt.message.isNotEmpty()) Text(prompt.message)
-                if (!prompt.passwordOnly) OutlinedTextField(username, { username = it }, label = { Text("Username") }, singleLine = true)
-                OutlinedTextField(
-                    password, { password = it }, label = { Text("Password") }, singleLine = true,
+                if (!prompt.passwordOnly) ZenTextField(username, { username = it }, Modifier.fillMaxWidth(), label = "Username")
+                ZenTextField(
+                    password, { password = it }, Modifier.fillMaxWidth(), label = "Password",
                     visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     trailingIcon = {
@@ -306,14 +309,14 @@ private fun AuthPromptDialog(prompt: PagePrompt.Auth) {
 @Composable
 private fun ChoicePromptSheet(prompt: PagePrompt.Choice) {
     var selectedIds by remember { mutableStateOf(prompt.choices.filter { it.selected }.mapTo(mutableSetOf()) { it.id }.toSet()) }
-    ModalBottomSheet(onDismissRequest = prompt::dismiss) {
+    ZenBottomSheet(onDismissRequest = prompt::dismiss) {
         Text(prompt.title.ifEmpty { "Choose an option" }, Modifier.padding(horizontal = ZenSpacing.xl, vertical = ZenSpacing.s), style = MaterialTheme.typography.titleLarge)
         if (prompt.message.isNotEmpty()) Text(prompt.message, Modifier.padding(horizontal = ZenSpacing.xl, vertical = ZenSpacing.s))
         LazyColumn(Modifier.weight(1f, fill = false)) {
             items(prompt.choices) { row ->
                 val inset = ZenSpacing.xl + ZenSpacing.l * row.depth
                 when (row.kind) {
-                    ChoiceKind.SEPARATOR -> HorizontalDivider(Modifier.padding(horizontal = ZenSpacing.xl, vertical = ZenSpacing.s))
+                    ChoiceKind.SEPARATOR -> Spacer(Modifier.height(ZenSpacing.l))
                     ChoiceKind.GROUP -> Text(row.label, Modifier.padding(start = inset, top = ZenSpacing.m, bottom = ZenSpacing.s), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
                     ChoiceKind.OPTION -> {
                         val checked = row.id in selectedIds
@@ -426,11 +429,13 @@ private fun ColourPromptDialog(prompt: PagePrompt.Colour) {
                                 .clickable { hex = formatHtmlColour(rgb) }
                                 .padding(ZenSpacing.xs)
                                 .background(Color(rgb or (0xff shl 24)), RoundedCornerShape(ZenRadius.s))
-                                .border(if (parsed == rgb) ZenSpacing.xs else ZenSpacing.xxs / 2, if (parsed == rgb) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, RoundedCornerShape(ZenRadius.s)))
+                                // Web-page colours may match the card, so a swatch keeps a thin edge; selection uses the ring.
+                                .then(if (parsed == rgb) Modifier.selectionRing(MaterialTheme.colorScheme.primary, RoundedCornerShape(ZenRadius.s), ZenSpacing.xs)
+                                    else Modifier.border(ZenSpacing.xxs / 2, MaterialTheme.colorScheme.outline, RoundedCornerShape(ZenRadius.s))))
                         }
                     }
                 }
-                OutlinedTextField(hex, { hex = it }, label = { Text("Hex colour") }, supportingText = { Text("#rrggbb") }, isError = parsed == null, singleLine = true)
+                ZenTextField(hex, { hex = it }, Modifier.fillMaxWidth(), label = "Hex colour", supportingText = { Text("#rrggbb") }, isError = parsed == null)
             }
         },
         confirmButton = { TextButton(enabled = parsed != null, onClick = { prompt.confirm(hex) }) { Text("OK") } },

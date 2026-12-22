@@ -4,14 +4,14 @@
 
 package app.zen.browser.ui.onboarding
 
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import app.zen.browser.ui.theme.SectionLabel
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,14 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.SwipeUp
 import androidx.compose.material.icons.outlined.Tab
-import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,29 +49,28 @@ import app.zen.browser.ui.theme.AccentSwatches
 import app.zen.browser.ui.theme.ThemeMode
 import app.zen.browser.ui.theme.ZenAccent
 import app.zen.browser.ui.theme.ZenRadius
+import app.zen.browser.ui.theme.ZenSegmented
 import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTheme
+import app.zen.browser.ui.theme.zenRaised
 
 /** Steps after the first appear after the entrance has long finished, so their actions need no reveal delay. */
 internal const val WelcomeStepActionsStart = -2_000
 
-private data class WelcomeTip(val icon: ImageVector, val title: Int, val body: Int)
+/** A null [icon] is the private tabs drawable. */
+private data class WelcomeTip(val icon: ImageVector?, val title: Int, val body: Int)
 
 // Each tip names something that exists in this build; see the evidence list in the PR description.
 private val WelcomeTips = listOf(
     WelcomeTip(Icons.Outlined.SwipeUp, R.string.onboarding_tip_swipe_title, R.string.onboarding_tip_swipe_body),
     WelcomeTip(Icons.Outlined.Tab, R.string.onboarding_tip_groups_title, R.string.onboarding_tip_groups_body),
-    WelcomeTip(Icons.Outlined.VisibilityOff, R.string.onboarding_tip_private_title, R.string.onboarding_tip_private_body),
-    WelcomeTip(Icons.AutoMirrored.Outlined.MenuBook, R.string.onboarding_tip_reader_title, R.string.onboarding_tip_reader_body),
+    WelcomeTip(null, R.string.onboarding_tip_private_title, R.string.onboarding_tip_private_body),
     WelcomeTip(Icons.Outlined.Shield, R.string.onboarding_tip_ublock_title, R.string.onboarding_tip_ublock_body),
-    WelcomeTip(Icons.Outlined.Settings, R.string.onboarding_tip_settings_title, R.string.onboarding_tip_settings_body),
 )
 
 @Composable
 private fun Modifier.welcomeTile(): Modifier {
-    val chrome = ZenTheme.chrome
-    val shape = RoundedCornerShape(ZenRadius.xl)
-    return this.fillMaxWidth().clip(shape).background(chrome.tile).border(1.dp, chrome.cardEdge, shape)
+    return this.fillMaxWidth().zenRaised(RoundedCornerShape(ZenRadius.xl))
 }
 
 @Composable
@@ -88,7 +82,6 @@ private fun StepHeading(text: String) {
 }
 
 /** Step 2: theme, accent and search engine, each written to its preference as soon as it is chosen. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WelcomeCustomiseStep(
     choices: WelcomeChoices,
@@ -99,43 +92,26 @@ internal fun WelcomeCustomiseStep(
     onSearchEngine: (SearchEngine) -> Unit,
     onNext: () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val chipColors = FilterChipDefaults.filterChipColors(
-        selectedContainerColor = colors.primaryContainer,
-        selectedLabelColor = colors.onPrimaryContainer,
-    )
     Column(verticalArrangement = Arrangement.spacedBy(ZenSpacing.xl), horizontalAlignment = Alignment.CenterHorizontally) {
         StepHeading(stringResource(R.string.onboarding_customise_title))
-        Text(
-            stringResource(R.string.onboarding_customise_summary),
-            style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, textAlign = TextAlign.Center,
-        )
         Column(Modifier.welcomeTile().padding(ZenSpacing.l), verticalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {
             ChoiceLabel(R.string.onboarding_theme_label)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {
-                // System first: the sensible default for most people, though Zen itself defaults to dark.
-                listOf(
-                    ThemeMode.SYSTEM to R.string.onboarding_theme_system,
-                    ThemeMode.LIGHT to R.string.onboarding_theme_light,
-                    ThemeMode.DARK to R.string.onboarding_theme_dark,
-                ).forEach { (mode, label) ->
-                    FilterChip(
-                        selected = choices.theme == mode, onClick = { onTheme(mode) }, enabled = enabled,
-                        label = { Text(stringResource(label)) }, colors = chipColors,
-                    )
-                }
+            // System first: the sensible default for most people, though Zen itself defaults to dark.
+            ZenSegmented(
+                listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK), choices.theme, onTheme, Modifier.fillMaxWidth(), enabled,
+            ) { mode ->
+                Text(stringResource(when (mode) {
+                    ThemeMode.SYSTEM -> R.string.onboarding_theme_system
+                    ThemeMode.LIGHT -> R.string.onboarding_theme_light
+                    else -> R.string.onboarding_theme_dark
+                }))
             }
             ChoiceLabel(R.string.onboarding_accent_label, Modifier.padding(top = ZenSpacing.s))
             AccentSwatches(choices.accent, onAccent, enabled = enabled)
             ChoiceLabel(R.string.onboarding_search_label, Modifier.padding(top = ZenSpacing.s))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {
-                SearchEngine.entries.filter { it != SearchEngine.CUSTOM }.forEach { engine ->
-                    FilterChip(
-                        selected = choices.searchEngine == engine, onClick = { onSearchEngine(engine) }, enabled = enabled,
-                        label = { Text(engine.label) }, colors = chipColors,
-                    )
-                }
-            }
+            ZenSegmented(
+                SearchEngine.entries.filter { it != SearchEngine.CUSTOM }, choices.searchEngine, onSearchEngine, Modifier.fillMaxWidth(), enabled, columns = 2,
+            ) { Text(it.label) }
         }
         WelcomePrimaryAction(stringResource(R.string.onboarding_next), enabled, WelcomeStepActionsStart, motion, onNext)
     }
@@ -143,10 +119,7 @@ internal fun WelcomeCustomiseStep(
 
 @Composable
 private fun ChoiceLabel(label: Int, modifier: Modifier = Modifier) {
-    Text(
-        stringResource(label), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier.semantics { heading() },
-    )
+    SectionLabel(stringResource(label), modifier)
 }
 
 /** Step 3: short cards for features that exist in this build. */
@@ -164,7 +137,7 @@ internal fun WelcomeTipsStep(enabled: Boolean, motion: WelcomeMotion, onNext: ()
                     Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(tip.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Icon(tip.icon?.let { rememberVectorPainter(it) } ?: painterResource(R.drawable.ic_private), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(ZenSpacing.xxs)) {
                     Text(stringResource(tip.title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -224,10 +197,6 @@ internal fun WelcomeReadyStep(
                 stringResource(R.string.onboarding_ready_title), style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { heading() },
-            )
-            Text(
-                stringResource(R.string.onboarding_ready_description), style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
             )
         }
         Column(

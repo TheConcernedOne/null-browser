@@ -21,16 +21,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,14 +59,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.zen.browser.model.SavedLogin
 import app.zen.browser.passwords.LoginRepository
 import app.zen.browser.prefs.PrefKeys
+import app.zen.browser.ui.theme.SectionLabel
+import app.zen.browser.ui.theme.ZenButton
+import app.zen.browser.ui.theme.ZenRadius
 import app.zen.browser.ui.theme.ZenSpacing
+import app.zen.browser.ui.theme.ZenSwitch
+import app.zen.browser.ui.theme.ZenTextField
+import app.zen.browser.ui.theme.zenCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun PasswordSettings(viewModel: SettingsViewModel, modifier: Modifier = Modifier) {
+internal fun PasswordSettings(viewModel: SettingsViewModel, modifier: Modifier = Modifier, contentPadding: PaddingValues = PaddingValues()) {
     val activity = LocalContext.current.passwordActivity() ?: return
     DisposableEffect(activity) {
         val wasSecure = activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
@@ -83,12 +93,13 @@ internal fun PasswordSettings(viewModel: SettingsViewModel, modifier: Modifier =
         value = withContext(Dispatchers.IO) { rows.associate { it.guid to (viewModel.passwords.decrypt(it) != null) } }
     }
     BackHandler(showExceptions) { showExceptions = false }
-    LazyColumn(modifier) {
+    val rowShape = RoundedCornerShape(ZenRadius.l)
+    LazyColumn(modifier, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(ZenSpacing.xs)) {
         if (showExceptions) {
-            item { Text("Never save for these sites", Modifier.padding(ZenSpacing.m), style = MaterialTheme.typography.titleMedium) }
+            item { SectionLabel("Never save for these sites", Modifier.padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.s)) }
             if (exceptions.isEmpty()) item { Text("No exceptions", Modifier.padding(ZenSpacing.m)) }
             items(exceptions, key = { it }) { origin ->
-                Row(Modifier.fillMaxWidth().padding(ZenSpacing.m), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().zenCard(rowShape).padding(start = ZenSpacing.l, end = ZenSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
                     Text(origin, Modifier.weight(1f))
                     TextButton(onClick = {
                         scope.launch {
@@ -97,23 +108,24 @@ internal fun PasswordSettings(viewModel: SettingsViewModel, modifier: Modifier =
                     }) { Text("Remove") }
                 }
             }
-            item { TextButton(onClick = { showExceptions = false }) { Text("Back to passwords") } }
+            item { ZenButton(onClick = { showExceptions = false }, modifier = Modifier.padding(top = ZenSpacing.s)) { Text("Back to passwords") } }
         } else {
             item {
-                PasswordSwitch("Save passwords", save) { viewModel.set(PrefKeys.SAVE_PASSWORDS, it) }
-                PasswordSwitch("Autofill saved logins", autofill) { viewModel.set(PrefKeys.AUTOFILL_LOGINS, it) }
-                PasswordSwitch("Use other password managers (Android autofill)", androidAutofill) {
-                    viewModel.set(PrefKeys.ANDROID_AUTOFILL, it)
+                Group {
+                    PasswordSwitch("Save passwords", save) { viewModel.set(PrefKeys.SAVE_PASSWORDS, it) }
+                    PasswordSwitch("Autofill saved logins", autofill) { viewModel.set(PrefKeys.AUTOFILL_LOGINS, it) }
+                    PasswordSwitch("Use other password managers (Android autofill)", androidAutofill) {
+                        viewModel.set(PrefKeys.ANDROID_AUTOFILL, it)
+                    }
+                    ZenButton(onClick = { showExceptions = true }, modifier = Modifier.padding(ZenSpacing.m)) { Text("Exceptions (${exceptions.size})") }
                 }
-                TextButton(onClick = { showExceptions = true }) { Text("Exceptions (${exceptions.size})") }
-                HorizontalDivider()
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(ZenSpacing.m),
-                    label = { Text("Search saved logins") }, singleLine = true)
+                ZenTextField(query, { query = it }, Modifier.fillMaxWidth().padding(vertical = ZenSpacing.m),
+                    label = "Search saved logins", singleLine = true)
             }
             val filtered = rows.filter { it.origin.contains(query, true) || it.username.contains(query, true) }
             if (filtered.isEmpty()) item { Text(if (rows.isEmpty()) "No saved logins" else "No matching logins", Modifier.padding(ZenSpacing.m)) }
             items(filtered, key = { it.guid }) { row ->
-                Column(Modifier.fillMaxWidth().clickable { selected = row.guid }.padding(ZenSpacing.m)) {
+                Column(Modifier.fillMaxWidth().zenCard(rowShape).clip(rowShape).clickable { selected = row.guid }.padding(ZenSpacing.l)) {
                     Text(row.origin, style = MaterialTheme.typography.titleMedium)
                     Text(row.username.ifEmpty { "No username" })
                     if (available[row.guid] == false) Text("Can't decrypt", color = MaterialTheme.colorScheme.error)
@@ -134,9 +146,13 @@ internal fun PasswordSettings(viewModel: SettingsViewModel, modifier: Modifier =
 
 @Composable
 private fun PasswordSwitch(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(ZenSpacing.m), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f))
-        Switch(checked, onCheckedChange = onChange)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 60.dp).toggleable(checked, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, Modifier.weight(1f).padding(end = ZenSpacing.m), style = MaterialTheme.typography.bodyLarge)
+        ZenSwitch(checked)
     }
 }
 

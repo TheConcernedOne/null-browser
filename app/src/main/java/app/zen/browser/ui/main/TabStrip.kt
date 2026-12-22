@@ -79,12 +79,12 @@ fun stripTabWidthDp(stripWidthDp: Int, tabCount: Int): Int {
 private val PINNED_TAB_WIDTH = 120.dp
 private val STRIP_HEIGHT = 48.dp
 
-/** A 1 dp divider follows the pinned tabs when other tabs follow them. */
+/** A gap (an item of its own) follows the pinned tabs when other tabs follow them. */
 private fun hasDivider(tabs: List<Tab>): Boolean = tabs.any { it.isPinned } && tabs.any { !it.isPinned }
 private val TAB_HEIGHT = 40.dp
 
 /**
- * Place of [currentTabId] in the strip: Essentials, then pinned tabs, then the others, with a divider (a list item of
+ * Place of [currentTabId] in the strip: Essentials, then pinned tabs, then the others, with a gap (a list item of
  * its own) between the parts that exist. -1 when it isn't there.
  */
 internal fun stripIndex(tabs: List<Tab>, essentialIds: List<String>, currentTabId: String?): Int {
@@ -111,7 +111,6 @@ fun TabStrip(
     essentials: List<EssentialTile> = emptyList(),
     onEssentialMenu: (String) -> Unit = {},
 ) {
-    val colors = MaterialTheme.colorScheme
     val groupsById = remember(groups) { groups.associateBy { it.id } }
     val state = rememberLazyListState()
     val motion = ZenTheme.motion
@@ -162,11 +161,11 @@ fun TabStrip(
                     StripEssential(tile, tile.id == currentTabId, { onSelectTab(tile.id) }, { onEssentialMenu(tile.id) }, itemMotion())
                 }
                 if (essentials.isNotEmpty() && tabs.isNotEmpty()) item(key = "essentials-divider") {
-                    Box(Modifier.width(1.dp).height(20.dp).background(colors.outlineVariant))
+                    Spacer(Modifier.width(ZenSpacing.s))
                 }
                 items(pinned, key = { it.id }) { stripTab(it, itemMotion()) }
                 if (hasDivider(tabs)) item(key = "pinned-divider") {
-                    Box(Modifier.width(1.dp).height(20.dp).background(colors.outlineVariant))
+                    Spacer(Modifier.width(ZenSpacing.s))
                 }
                 items(others, key = { it.id }) { stripTab(it, itemMotion()) }
             }

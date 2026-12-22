@@ -159,7 +159,11 @@ Owner: "build the release APK (0.6.2)". `releaseTag` goes from `v1.0.0` to `v0.6
 - Owner: hard border lines around cards and buttons go; use lighting, highlights and shadows. v1.0.0 waits until the whole app has it.
 - Look: soft lit surfaces everywhere; frosted glass and deep, tactile surfaces only where they fit (for example Settings), fixed in the mock. One lit peach button per screen, the rest quiet.
 - Welcome text is "A calm, private browser." The note about the small welcome file moved to Settings > About.
-- Order: mock, owner OK, build, then release. Rules: `DESIGN.md` "Elevation & Depth", `AGENTS.md` rule 9.
+- No helper subtexts; they are bloat. A one-line (i) popover where help is needed.
+- Mock approved by the owner on 2026-12-22 ("I like the new surfaces, approved").
+- Type pair: Rethink Sans for titles, Hanken Grotesk for the rest, replacing Roboto. Section headings are muted grey capitals.
+- Private page: the hat-and-glasses icon, large, above the title; the (i) sits in the card's corner, never beside a page title.
+- Mock: `docs/design/surfaces-mock/index.html`. Order: mock, owner OK, build, then release. Rules: `DESIGN.md` "Elevation & Depth", `AGENTS.md` rule 9.
 
 ## 2026-12-22: Website moved to Cloudflare Pages
 - The site is now https://pocket-zen.pages.dev. Settings > About > Website, `README.md` and `PRIVACY.md` (and its app copy) use it. The old `zen-android.*.workers.dev` address is separate and was not changed. Installed builds keep the old link until they update.

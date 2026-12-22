@@ -6,6 +6,11 @@
 
 package app.zen.browser.ui.main
 
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
+import app.zen.browser.ui.theme.ZenMenu
+import app.zen.browser.ui.theme.SystemBarIcons
 import app.zen.browser.model.TabFolder
 import app.zen.browser.R
 import androidx.compose.animation.core.Animatable
@@ -13,13 +18,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material.icons.outlined.FolderOff
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Delete
@@ -37,7 +41,6 @@ import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
@@ -82,19 +85,13 @@ import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material.icons.outlined.CheckBox
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -158,7 +155,18 @@ import app.zen.browser.ui.theme.LocalZenBaseChrome
 import app.zen.browser.ui.theme.LocalZenChrome
 import app.zen.browser.ui.theme.ZenPrivateColorScheme
 import app.zen.browser.ui.theme.ZenPrivateChrome
+import app.zen.browser.ui.theme.GlassSource
+import app.zen.browser.ui.theme.InfoButton
+import app.zen.browser.ui.theme.ZenBottomSheet
+import app.zen.browser.ui.theme.ZenButton
+import app.zen.browser.ui.theme.ZenSegmented
+import app.zen.browser.ui.theme.ZenTextField
 import app.zen.browser.ui.theme.ZenTheme
+import app.zen.browser.ui.theme.glassSource
+import app.zen.browser.ui.theme.rememberGlassSource
+import app.zen.browser.ui.theme.selectionRing
+import app.zen.browser.ui.theme.zenGlass
+import app.zen.browser.ui.theme.zenRaised
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -236,6 +244,10 @@ fun TabTray(
     var groupDialog by remember(privateMode) { mutableStateOf<GroupDialog?>(null) }
     var recentlyClosedOpen by remember(privateMode) { mutableStateOf(false) }
     val drag = remember(privateMode) { TrayDrag() }
+    SystemBarIcons(privateMode)
+    // The grid is the only thing the bottom bar frosts over.
+    // A new one per mode: a recording of private tabs must not outlive the private tray.
+    val glass = key(privateMode) { rememberGlassSource() }
     val scope = rememberCoroutineScope()
     val allEntries = remember(tabs, groups, privateMode) {
         if (privateMode) tabs.map { TrayEntry.Single(it) } else trayEntries(tabs, groups)
@@ -334,8 +346,8 @@ fun TabTray(
                         onSearch = { searching = !searching; query = "" })
                 }
                 if (searching) {
-                    OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
-                        label = { Text("Search tabs") },
+                    ZenTextField(value = query, onValueChange = { query = it },
+                        label = "Search tabs",
                         trailingIcon = { IconButton(onClick = { searching = false; query = "" }) {
                             Icon(Icons.Default.Close, contentDescription = "Close search")
                         } },
@@ -358,18 +370,18 @@ fun TabTray(
                             }
                         }
                         when {
-                            tiles.isEmpty() && entries.isEmpty() && query.isNotBlank() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            tiles.isEmpty() && entries.isEmpty() && query.isNotBlank() -> Box(Modifier.weight(1f).fillMaxWidth().glassSource(glass), contentAlignment = Alignment.Center) {
                                 Text("No tabs match", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             tabs.isEmpty() && query.isBlank() -> EmptyTray(
                                 isPrivate = privateMode, lead = lead, sidePadding = if (gridView) ZenSpacing.l else ZenSpacing.m,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).glassSource(glass),
                             )
                             gridView -> TabGrid(
                                 entries, currentTabId, selecting, selection, drag, thumbnailVersions, loadThumbnail, callbacks,
-                                lead, Modifier.weight(1f),
+                                lead, Modifier.weight(1f).glassSource(glass),
                             )
-                            else -> TabList(entries, currentTabId, selecting, selection, drag, callbacks, lead, Modifier.weight(1f))
+                            else -> TabList(entries, currentTabId, selecting, selection, drag, callbacks, lead, Modifier.weight(1f).glassSource(glass))
                         }
                     }
                 }
@@ -378,6 +390,7 @@ fun TabTray(
                 TrayBottomBar(
                     isPrivate = privateMode,
                     privateHidden = privateHidden,
+                    glass = glass,
                     onModeChange = { requestedPrivate = it },
                     hasTabs = tabs.isNotEmpty(),
                     pinnedCount = pinnedCount,
@@ -396,7 +409,7 @@ fun TabTray(
     }
 
     if (recentlyClosedOpen && !privateMode) {
-        ModalBottomSheet(onDismissRequest = { recentlyClosedOpen = false }) {
+        ZenBottomSheet(onDismissRequest = { recentlyClosedOpen = false }) {
             Column(Modifier.fillMaxWidth().padding(bottom = ZenSpacing.l)) {
                 Text("Recently closed", style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.m))
@@ -579,6 +592,7 @@ private fun SelectionBar(
 private fun TrayBottomBar(
     isPrivate: Boolean,
     privateHidden: Boolean,
+    glass: GlassSource,
     onModeChange: (Boolean) -> Unit,
     hasTabs: Boolean,
     pinnedCount: Int,
@@ -593,74 +607,68 @@ private fun TrayBottomBar(
     val colors = MaterialTheme.colorScheme
     val allPinned = pinnedCount > 0 && totalCount == pinnedCount
     var menuOpen by remember(isPrivate) { mutableStateOf(false) }
+    val roomForIcon = with(LocalConfiguration.current) { screenWidthDp / fontScale >= 340 }
     Row(
-        modifier = modifier.fillMaxWidth().padding(ZenSpacing.l),
+        modifier = modifier.fillMaxWidth().padding(horizontal = ZenSpacing.m, vertical = ZenSpacing.l)
+            .zenGlass(glass, RoundedCornerShape(ZenRadius.xl)).padding(ZenSpacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(
-            shape = RoundedCornerShape(ZenRadius.pill),
-            color = colors.surfaceContainerHigh,
-            shadowElevation = 3.dp,
-        ) {
-            Box {
-                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(56.dp)) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "Tab manager menu")
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    if (!isPrivate) DropdownMenuItem(
-                        text = { Text("Recently closed") },
-                        leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
-                        onClick = { menuOpen = false; onRecentlyClosed() },
-                    )
-                    if (!isPrivate) DropdownMenuItem(
-                        text = { Text("Select tabs") },
-                        leadingIcon = { Icon(Icons.Outlined.CheckBox, contentDescription = null) },
-                        enabled = hasTabs,
-                        onClick = { menuOpen = false; onSelectTabs() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Tab settings") },
-                        leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
-                        onClick = { menuOpen = false; onTabSettings() },
-                    )
-                    // Pinned tabs stay, so with only pinned tabs left there is nothing to close (greyed, not hidden).
-                    val canCloseAll = hasTabs && (isPrivate || !allPinned)
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                when {
-                                    isPrivate -> "Close all private tabs"
-                                    pinnedCount > 0 -> stringResource(R.string.close_all_unpinned_tabs)
-                                    else -> "Close all tabs"
-                                },
-                                color = if (canCloseAll) colors.error else colors.onSurfaceVariant,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(Icons.Outlined.DeleteSweep, contentDescription = null, tint = if (canCloseAll) colors.error else colors.onSurfaceVariant)
-                        },
-                        enabled = canCloseAll,
-                        onClick = { menuOpen = false; onCloseAll() },
-                    )
-                }
+        Box {
+            IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(56.dp)) {
+                Icon(Icons.Default.MoreVert, contentDescription = "Tab manager menu")
+            }
+            ZenMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                if (!isPrivate) DropdownMenuItem(
+                    text = { Text("Recently closed") },
+                    leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
+                    onClick = { menuOpen = false; onRecentlyClosed() },
+                )
+                if (!isPrivate) DropdownMenuItem(
+                    text = { Text("Select tabs") },
+                    leadingIcon = { Icon(Icons.Outlined.CheckBox, contentDescription = null) },
+                    enabled = hasTabs,
+                    onClick = { menuOpen = false; onSelectTabs() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Tab settings") },
+                    leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+                    onClick = { menuOpen = false; onTabSettings() },
+                )
+                // Pinned tabs stay, so with only pinned tabs left there is nothing to close (greyed, not hidden).
+                val canCloseAll = hasTabs && (isPrivate || !allPinned)
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            when {
+                                isPrivate -> "Close all private tabs"
+                                pinnedCount > 0 -> stringResource(R.string.close_all_unpinned_tabs)
+                                else -> "Close all tabs"
+                            },
+                            color = if (canCloseAll) colors.error else colors.onSurfaceVariant,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Outlined.DeleteSweep, contentDescription = null, tint = if (canCloseAll) colors.error else colors.onSurfaceVariant)
+                    },
+                    enabled = canCloseAll,
+                    onClick = { menuOpen = false; onCloseAll() },
+                )
             }
         }
+
         if (privateHidden) {
             Text("Tabs", modifier = Modifier.weight(1f).padding(horizontal = ZenSpacing.s), textAlign = TextAlign.Center)
-        } else SingleChoiceSegmentedButtonRow(Modifier.weight(1f).padding(horizontal = ZenSpacing.s).heightIn(min = ZenSize.touchTarget)) {
-            listOf("Tabs", "Private").forEachIndexed { index, label ->
-                SegmentedButton(selected = isPrivate == (index == 1), onClick = { onModeChange(index == 1) },
-                    shape = SegmentedButtonDefaults.itemShape(index, 2), icon = {}) {
-                    Text(label, maxLines = 1)
-                }
-            }
+        } else ZenSegmented(
+            options = listOf(false, true),
+            selected = isPrivate,
+            onSelect = onModeChange,
+            modifier = Modifier.weight(1f).padding(horizontal = ZenSpacing.s),
+        ) { priv ->
+            // Narrow screens and large text need the room for the word.
+            if (priv && roomForIcon) Icon(painterResource(R.drawable.ic_private), contentDescription = null, modifier = Modifier.size(20.dp))
+            Text(if (priv) "Private" else "Tabs", maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp))
         }
-        FloatingActionButton(
-            onClick = onNewTab,
-            shape = RoundedCornerShape(ZenRadius.l),
-            containerColor = colors.primary,
-            contentColor = colors.onPrimary,
-        ) {
+        ZenButton(onClick = onNewTab, main = true, shape = RoundedCornerShape(ZenRadius.l)) {
             Icon(Icons.Default.Add, contentDescription = if (isPrivate) "New private tab" else "New tab")
         }
     }
@@ -687,19 +695,21 @@ private fun EmptyTrayMessage(isPrivate: Boolean, topSpace: Dp, modifier: Modifie
     ) {
         if (!centred) Spacer(Modifier.height(topSpace))
         Icon(
-            if (isPrivate) Icons.Outlined.VisibilityOff else Icons.Outlined.Tab,
+            if (isPrivate) painterResource(R.drawable.ic_private) else rememberVectorPainter(Icons.Outlined.Tab),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(48.dp),
         )
         Spacer(Modifier.height(ZenSpacing.l))
-        Text(
-            if (isPrivate) "Private tabs aren't saved and don't keep history. They close when Pocket Zen is closed."
-            else "Create a new tab to start searching",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (isPrivate) "No private tabs" else "No tabs",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            if (isPrivate) InfoButton("Private tabs aren't saved and don't keep history. They close when Pocket Zen is closed.", "private tabs")
+        }
     }
 }
 
@@ -1107,9 +1117,10 @@ private fun GridCard(
     Column(
         modifier
             .fillMaxWidth()
+            .zenRaised(shape)
             .clip(shape)
-            .background(if (checked) colors.secondaryContainer else if (current) ZenTheme.chrome.tileStrong else ZenTheme.chrome.tile)
-            .then(if (current) Modifier.border(CURRENT_BORDER, colors.primary, shape) else Modifier),
+            .then(if (checked) Modifier.background(colors.secondaryContainer) else Modifier)
+            .then(if (current) Modifier.selectionRing(colors.primary, shape) else Modifier),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(40.dp).padding(start = ZenSpacing.s),
@@ -1155,15 +1166,10 @@ private fun ListRow(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
+            .zenRaised(shape)
             .clip(shape)
-            .background(
-                when {
-                    checked -> colors.secondaryContainer
-                    current -> ZenTheme.chrome.tileStrong
-                    else -> ZenTheme.chrome.tile
-                }
-            )
-            .then(if (current) Modifier.border(CURRENT_BORDER, colors.primary, shape) else Modifier)
+            .then(if (checked) Modifier.background(colors.secondaryContainer) else Modifier)
+            .then(if (current) Modifier.selectionRing(colors.primary, shape) else Modifier)
             .padding(start = ZenSpacing.m, top = ZenSpacing.s, bottom = ZenSpacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1254,7 +1260,7 @@ private fun GroupMenuButton(group: TabFolder, menu: GroupMenuActions, tint: Colo
         IconButton(onClick = { open = true }) {
             Icon(Icons.Default.MoreVert, contentDescription = "Menu for ${group.title}", tint = tint)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        ZenMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
                 text = { Text("Edit group") },
                 leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
@@ -1306,10 +1312,10 @@ private fun GroupCard(
     Column(
         modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(ZenTheme.chrome.tile)
-            .then(if (current) Modifier.border(CURRENT_BORDER, colors.primary, shape) else Modifier)
             .graphicsLayer { alpha = if (selecting) 0.5f else 1f }
+            .zenRaised(shape)
+            .clip(shape)
+            .then(if (current) Modifier.selectionRing(colors.primary, shape) else Modifier)
             .clickable(enabled = !selecting, onClick = onOpen)
             .then(groupSemantics(entry, menu, onOpen)),
     ) {
@@ -1374,10 +1380,10 @@ private fun GroupRow(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
-            .clip(shape)
-            .background(ZenTheme.chrome.tile)
-            .then(if (current) Modifier.border(CURRENT_BORDER, colors.primary, shape) else Modifier)
             .graphicsLayer { alpha = if (selecting) 0.5f else 1f }
+            .zenRaised(shape)
+            .clip(shape)
+            .then(if (current) Modifier.selectionRing(colors.primary, shape) else Modifier)
             .clickable(enabled = !selecting, onClick = onOpen)
             .then(groupSemantics(entry, menu, onOpen))
             .padding(start = ZenSpacing.m),
@@ -1405,7 +1411,7 @@ private fun GroupSheet(
     onDismiss: () -> Unit,
 ) {
     val color = GroupColor.fromStored(entry.group.color)
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ZenBottomSheet(onDismissRequest = onDismiss) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = ZenSpacing.l, end = ZenSpacing.xs, bottom = ZenSpacing.s),
             verticalAlignment = Alignment.CenterVertically,
@@ -1515,11 +1521,10 @@ private fun GroupEditDialog(
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(ZenSpacing.l)) {
-                OutlinedTextField(
+                ZenTextField(
                     value = name,
                     onValueChange = { name = it.take(40) },
-                    label = { Text("Name") },
-                    singleLine = true,
+                    label = "Name",
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 )
                 FlowRow(
@@ -1534,7 +1539,7 @@ private fun GroupEditDialog(
                                 .clip(CircleShape)
                                 .background(option.fill)
                                 .then(
-                                    if (chosen) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                    if (chosen) Modifier.selectionRing(MaterialTheme.colorScheme.onSurface, CircleShape, 3.dp)
                                     else Modifier
                                 )
                                 .selectable(selected = chosen, role = Role.RadioButton, onClick = { color = option })
@@ -1615,7 +1620,6 @@ internal fun avatarHost(host: String): String {
 
 private val avatarPrefixes = setOf("www", "m", "mobile")
 
-private val CURRENT_BORDER = 2.dp
 private val BOTTOM_BAR_SPACE = 96.dp
 private val EMPTY_TOP_SPACE = 190.dp
 private const val DROP_TIMEOUT_MS = 1_000L
