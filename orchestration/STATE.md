@@ -5,7 +5,7 @@ _Owner: the lead session. Update at the end of every task. Keep this file under 
 ## Current goal
 Personal daily driver on a public community repo. **Latest release: v0.6.1** (2026-12-19, BUG-025 fix: settings reads fall back to defaults; tag `v0.6.1` at 166224d, `BuildConfig.RELEASE_TAG = "v0.6.1"`, APK 101,062,671 B, SHA-256 `11f6fa12…20a3d12f`, debug-key signed). Roadmap: `orchestration/MVP.md`. Workflow rules: `AGENTS.md`, `docs/WORKFLOW.md`.
 Repo: https://github.com/TheConcernedOne/null-browser (public, MPL 2.0, branch `master`). Renamed 2026-12-20; the older names `zen-android-unofficial` and `Zen-android` redirect here; ignore any older URL.
-Version source of truth: `docs/WORKFLOW.md` > "Versions". Master is at `releaseTag = "v1.0.0"` (not released yet).
+Version source of truth: `docs/WORKFLOW.md` > "Versions". The release in progress is `releaseTag = "v0.6.2"` (PR #41).
 
 ## In flight
 | Task | Lane | Files locked | Status |
