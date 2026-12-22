@@ -159,4 +159,5 @@ Owner: "build the release APK (0.6.2)". `releaseTag` goes from `v1.0.0` to `v0.6
 - Owner: hard border lines around cards and buttons go; use lighting, highlights and shadows. v1.0.0 waits until the whole app has it.
 - Look: soft lit surfaces everywhere; frosted glass and deep, tactile surfaces only where they fit (for example Settings), fixed in the mock. One lit peach button per screen, the rest quiet.
 - Welcome text is "A calm, private browser." The note about the small welcome file moved to Settings > About.
-- Order: mock, owner OK, build, then release. Rules: `DESIGN.md` "Elevation & Depth", `AGENTS.md` rule 9.
+- No helper subtexts; they are bloat. A one-line (i) popover where help is needed.
+- Mock: `docs/design/surfaces-mock/index.html`. Order: mock, owner OK, build, then release. Rules: `DESIGN.md` "Elevation & Depth", `AGENTS.md` rule 9.
