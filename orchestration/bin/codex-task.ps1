@@ -31,7 +31,8 @@ param(
   [string]$Resume,
   [string]$Name = 'task',
   [string]$Model,
-  [int]$TimeoutMinutes = 30
+  [int]$TimeoutMinutes = 30,
+  [switch]$NoLog   # skip the RUNS.md line (audit.ps1: an audit must not dirty the tree)
 )
 
 # 'Continue': in Windows PowerShell 5.1, 'Stop' turns any native stderr line into a terminating error.
@@ -69,6 +70,9 @@ if (Test-Path $appBin) {
     ForEach-Object { Join-Path $_.FullName 'codex.exe' }
 }
 $candidates += Join-Path $env:USERPROFILE '.codex\plugins\.plugin-appserver\codex.exe'
+# npm install: the real exe behind the codex.cmd shim
+$candidates += Get-ChildItem (Join-Path $env:APPDATA 'npm\node_modules\@openai\codex\node_modules\@openai\codex-win32-*\vendor\*\bin\codex.exe') -ErrorAction SilentlyContinue |
+  ForEach-Object { $_.FullName }
 $CodexExe = $null; $CodexVersion = $null
 foreach ($c in $candidates) { $v = Test-Codex $c; if ($v) { $CodexExe = $c; $CodexVersion = $v; break } }
 if (-not $CodexExe) { Fail 3 'no working codex.exe found (set CODEX_EXE, or open the Codex desktop app once)' }
@@ -197,7 +201,7 @@ $runsMd = Join-Path $OrchDir 'RUNS.md'
 $tok = if ($usage) { "$($usage.input_tokens) in / $($usage.output_tokens) out" } else { 'n/a' }
 $rel = $RunDir.Substring($ProjectRoot.Length + 1)
 $line = "| $stamp | $Name | $Sandbox$(if($Worktree){'+worktree'}) | ``$threadId`` | exit $exitCode | $(if($result){$result.status}else{'-'}) | $integrity | $tok | $rel |"
-Add-Content -Path $runsMd -Value $line -Encoding utf8
+if (-not $NoLog) { Add-Content -Path $runsMd -Value $line -Encoding utf8 }
 
 # ---------- report to caller ----------
 $meta | ConvertTo-Json -Depth 6

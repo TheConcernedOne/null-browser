@@ -6,25 +6,17 @@ Goal: use the 5-hour usage window fully, at low cost, without lowering quality. 
 **Cost = model calls x context size.** Every call re-reads the whole context (mostly as cheap cache reads), so a long session pays for its history on every turn. A token report from another of the owner's projects (measurement only) shows the shape: 96-99% of all tokens were cache reads and under 0.4% were output; the biggest spend was long multi-subagent Opus sessions (one session alone was about a billion tokens). So:
 - Shorten and split sessions. Do not try to make answers shorter.
 - Keep big output out of the lead: subagents return digests, scripts print one-line summaries.
-- Use the expensive model (Opus) for one bounded call (the PR review), not for whole sessions.
+- Use the expensive model (Opus) only for a bounded audit call, not for whole sessions.
 
 ## 2. Lanes and model routing
-| Work | Who | Notes |
-|------|-----|-------|
-| Plan, integrate, implement, run checks | Sonnet 5.5 lead (or Sonnet subagent) | Default model |
-| Explore, research, log triage | Haiku `Explore` subagents | Read-only, digest under 60 lines |
-| Small mechanical edits | Haiku 5.5 | Rename, format, repeated one-line changes |
-| Review before every PR | Opus subagent (`Agent`, `model: opus`) | Skill `review-gate`; never the author |
-| Small well-scoped code pieces | Codex in its own worktree (`-Worktree`) | Skill `codex-delegate`; reviewed by a different agent; no Gradle |
-
-NVIDIA NIM is off. Max 3 live sessions; one writer per file set.
+Who implements and who audits: `AGENTS.md`, "Lanes" and "Audit". Why the audit crosses vendors: a model tends to miss the same things it missed while writing, so another vendor reads the diff. Keep Claude usage down by giving well-scoped pieces to Codex and Gemini.
 
 ## 3. Sizing sessions for a Pro 5-hour window
 Starting values, not measurements. Check them after each wave and adjust.
 - **One session per stage or task**, ending in one PR, one research digest or one handoff file. Bridge sessions with a handoff file (skill `handoff`), not by carrying history.
 - **Run at most 3 sessions at once**, started together, each with disjoint files. Estimate: three medium sessions fit one window; five probably do not.
 - **Stop and hand off** when a session has used about 60 tool calls, or its context feels heavy (long diffs or logs pasted in). `/compact` only at a stage boundary if you stay.
-- **Put the Opus review at the end of the session, once.** Budget one review per PR, not one per commit. If the review finds real issues, fix and re-check only those, at most 2 loops.
+- **Put the audit at the end of the session.** One audit per PR, not one per commit. If it finds real issues, fix, add the check and audit the new head, at most 2 loops.
 - **Batch checks into one command** (build + tests + grep of the summary), and run parallel subagents in the foreground so they report together.
 - **Order the window:** research and implementation sessions first, the lead's single serialized assemble when they are done, reviews and PRs last.
 - Prefer one feature per release; minor fixes go to the next release instead of blocking.
@@ -44,7 +36,8 @@ Checks: the plan names its stop point; actual is filled in at handoff; if actual
 - [ ] Risks: data loss, migrations, permissions, GeckoView version behaviour, phone-only behaviour.
 - [ ] A 10-15 line findings summary kept for the PR description.
 
-## 6. Opus review checklist (what the reviewer is told to check)
+## 6. Audit checklist
+What every auditor checks:
 - Does the diff do what the brief says, nothing more? Dead code, stray files, unrelated reformatting?
 - Correctness: edge cases, threading (main vs background), lifecycle, null and empty states, Room migrations and schemas.
 - Security and privacy: secrets, tokens, personal data in logs or committed files, exported components, intents and deep links, GeckoView JavaScript injection, raw SQL, file paths from input.
@@ -59,7 +52,7 @@ Each finding: severity, `file:line`, concrete fix. Verify each against the code 
 - PR goes to `TheConcernedOne/null-browser`, base `master`, using `.github/pull_request_template.md`. Never merge your own PR; the owner merges.
 - Conventional commits (`feat:`, `fix:`, `docs:`, `chore:`). No attribution lines. MPL header only on new source files.
 - Quote the commands you ran and their results. Say what was skipped or not verified.
-- CI (`.github/workflows/ci.yml`) runs the unit tests on every PR; wait for it to be green. `verify-build.ps1` is the local assemble check.
+- CI runs the unit tests (`ci.yml`) and the audit check (`audit.yml`); wait for both to be green. `verify-build.ps1` is the local assemble check.
 
 ## 8. Versions (source of truth)
 The release identity is the **annotated git tag `vX.Y.Z` on `master`**, and it has one source in the code: `val releaseTag = "vX.Y.Z"` at the top of `app/build.gradle.kts`. `versionName` (`X.Y.Z`), `versionCode` (`X*10000 + Y*100 + Z`, so it only rises; minor and patch must stay below 100) and `BuildConfig.RELEASE_TAG` are derived from it, and the release APK is named `null-browser-<tag>.apk`. Settings > About shows `VERSION_NAME`; the in-app update notice (`updates/ReleaseUpdates.kt`) compares `RELEASE_TAG` with GitHub's latest release. Never edit those three separately (DECISIONS 2026-12-20).

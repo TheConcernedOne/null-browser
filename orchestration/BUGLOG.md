@@ -14,6 +14,7 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - root cause: <confirmed cause, or "unconfirmed: <hypothesis>">
 - fix: <what changed + commit, or "open">
 - tried and failed: <approaches that did NOT work, so nobody repeats them>
+- test: <path of the check that stops it coming back, or "none: <why>">
 - tags: <kapt, hilt, room, gradle, compose, geckoview, ...>
 ```
 

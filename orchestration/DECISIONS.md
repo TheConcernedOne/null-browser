@@ -141,3 +141,8 @@ Built as approved (`origin/qol-pin-mock`, not merged). Owner: Delete browsing da
 
 ## 2026-12-20: Next release is v0.6.2, not v1.0.0
 Owner: "build the release APK (0.6.2)". `releaseTag` goes from `v1.0.0` to `v0.6.2` (`versionCode` 602, still above v0.6.1's 1, so installs of v0.6.1 update in place). The "first public release is v1.0.0" plan above is deferred, not dropped. A dev or debug build from master between these two entries carries `versionCode` 10000, and 0.6.2 cannot install over it without an uninstall.
+
+## 2026-12-22: Cross-vendor audit (supersedes "review is an Opus subagent" and "no review for Codex")
+- Owner: an AI that writes everything and reviews itself misses what another vendor would see, and Claude carries too much of the work.
+- Every PR is audited by a vendor that did not write it; risky changes by two; fallback to Claude Opus is recorded in the PR. Codex and Gemini also implement. `scripts/audit.ps1` runs it, `.github/workflows/audit.yml` checks the PR text.
+- Every real finding or bug gets an automated check in the same PR.
