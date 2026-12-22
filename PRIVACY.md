@@ -1,6 +1,6 @@
 # Privacy notice
 
-Null Browser is a one-person community project. This page says what the app stores on your phone and what it sends over the network, based on reading the source code of version 1.0.0 (GeckoView 162.0.20261214154921).
+Null Browser is a one-person community project. This page says what the app stores on your phone and what it sends over the network, based on reading the source code of version 0.6.2 (GeckoView 162.0.20261214154921).
 
 **How to read it.** Every claim below is one of three kinds:
 - **Verified from the app's code**: the file and line are given, so you can check it.
@@ -20,11 +20,12 @@ The project has no server, no account system and no analytics. The only parties 
 | Private tabs | Kept in memory only and never written to the database (`ui/main/MainViewModel.kt:174-175`). They use Gecko's private mode (`gecko/ZenGeckoSession.kt:80`) and are not added to history. The app saves no logins for them and takes no thumbnails of them (`ui/main/MainViewModel.kt:785`). A site permission you allow in a private tab lasts only for that tab. What Gecko does with private-mode storage inside its own profile is **not verified**. |
 | Private-tabs passcode (optional) | Stored as a salted PBKDF2-HMAC-SHA256 hash (100,000 rounds) in the app's settings (`prefs/PrivatePasscode.kt:18-21,62`). It only gates the private-tab screen. It does not encrypt anything. |
 | Settings | Android DataStore, `zen_preferences`. |
+| Welcome record | A small file that remembers you have used the app, so a reinstall can greet you back. It holds the app name, a format version, and the dates you first and last used the app; nothing else (`onboarding/ZenMarker.kt:14-25`). One copy is in the app's private storage. On Android 10 and later a second copy is in your shared Documents folder, `Documents/Null/null-identity.json` (`onboarding/MarkerStore.kt`). The shared copy **stays after you uninstall** the app; delete it yourself if you do not want it. |
 | Tab thumbnails | App cache folder (`ui/main/ThumbnailStore.kt:30`). Android may clear it. |
 | Downloads | The shared Downloads folder (MediaStore) on Android 10 and later. On Android 8 and 9 the app's own external Downloads folder, which uninstalling deletes (`service/DownloadService.kt:117-118`). The app asks for no storage permission (`AndroidManifest.xml:13-14`). |
 | Cookies, site data, web cache | Kept by GeckoView in its own profile inside the app's private storage. The app code does not touch them; their exact location is **not verified**. |
 
-Clear tabs, history and site data from Settings > Browsing data. Uninstalling the app removes its private storage. On Android 10 and later, files in Downloads stay.
+Clear tabs, history and site data from Settings > Browsing data. Uninstalling the app removes its private storage. On Android 10 and later, files in Downloads and the shared welcome record in Documents stay.
 
 Importing from Firefox reads only the files you pick (`importer/`).
 
