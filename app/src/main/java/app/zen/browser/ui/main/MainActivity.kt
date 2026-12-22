@@ -6,6 +6,7 @@
 
 package app.zen.browser.ui.main
 
+import app.zen.browser.ui.theme.ZenPrivateColorScheme
 import app.zen.browser.ui.theme.ZenSnackbarHost
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
@@ -788,6 +789,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
             immersivePage -> Modifier.displayCutoutPadding().imePadding()
             else -> Modifier.safeDrawingPadding()
         }
+        // Behind the system bars in full-screen browsing; private icons are light, so the strip must be plum.
+        val barStrip = if (isPrivate) ZenPrivateColorScheme.background else colors.background
         Column(Modifier.fillMaxSize().then(pageInsets)) {
                     if (!fullscreen && tablet && !immersivePage) tabStrip()
                     BrowserPageLayout(
@@ -798,7 +801,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                             if (!fullscreen) {
                                 val chromeInsets = if (immersivePage) {
                                     val edge = if (position == ToolbarPosition.TOP) WindowInsetsSides.Top else WindowInsetsSides.Bottom
-                                    Modifier.background(colors.background).windowInsetsPadding(
+                                    Modifier.background(barStrip).windowInsetsPadding(
                                         WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Horizontal + edge),
                                     )
                                 } else Modifier
@@ -811,7 +814,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                         topOverlay = {
                             if (immersivePage && tablet && position == ToolbarPosition.BOTTOM) {
                                 Box(
-                                    Modifier.background(colors.background).windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.only(
+                                    Modifier.background(barStrip).windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.only(
                                         WindowInsetsSides.Horizontal + WindowInsetsSides.Top,
                                     )),
                                 ) { tabStrip() }

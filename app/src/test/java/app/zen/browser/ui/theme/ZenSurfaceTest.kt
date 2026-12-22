@@ -80,6 +80,14 @@ class ZenSurfaceTest {
         File("src/main/java/app/zen/browser/ui/theme/ZenTheme.kt").readText().contains("LaunchedEffect(view, darkIcons, baseChrome)"),
     )
 
+    /** Full-screen browsing paints behind the system bars; private bar icons are light, so that paint must be private too. */
+    @Test fun privateStripsBehindTheSystemBarsArePrivate() {
+        val source = File("src/main/java/app/zen/browser/ui/main/MainActivity.kt").readText()
+        assertEquals(2, Regex("""background\(barStrip\)\.windowInsetsPadding""").findAll(source).count())
+        assertTrue(source.contains("if (isPrivate) ZenPrivateColorScheme.background else colors.background"))
+        check("private bar icons", Color.White, ZenPrivateColorScheme.background)
+    }
+
     /** In landscape a camera cutout or side navigation bar must not cover the settings header or page. */
     @Test fun settingsKeepClearOfTheSides() = assertEquals(
         2, Regex("""safeDrawing\.only\(WindowInsetsSides\.Horizontal""")
