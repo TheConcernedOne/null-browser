@@ -36,20 +36,21 @@ This section and the two below are the only source for who does what; `CLAUDE.md
 - Use the skill that fits. Claude briefs a worker with `ten-x` when the goal is measurable or a reproducible bug (else `orchestration/tasks/TEMPLATE.md`), and turns a repeated multi-step command into a script with `script-it`.
 - **When running under another agent as a worker or auditor** (`codex exec`, `agy -p`): do the brief, answer in the requested JSON schema, and stop. Don't start further agent runs. Don't edit `orchestration/STATE.md` or `DECISIONS.md` (the lead owns them). If the brief is ambiguous, return `status: "needs_input"` with questions instead of guessing.
 
-## Audit (before every PR)
-The auditor is never from the author's vendor. Run `.\scripts\audit.ps1 -Author <who wrote it>`, verify each finding, and paste its `## Audit` block into the PR (skill `review-gate`). `.github/workflows/audit.yml` fails a PR without a valid block.
+## Audit (sensitive changes only)
+Audit only a change that touches sensitive data or security (owner, 2026-12-22). Docs, UI and ordinary features get tests and the author's own checks, no audit. `scripts/audit-rules.ps1` holds the exact list of sensitive files: database and schemas, passwords and passcode, permissions, history, private tabs, page prompts, links from outside, backup and import, gecko extensions, updates, Gradle and build files, `.github/`, `scripts/`, release branches. If a change handles private data or security in a file outside the list, audit it too. `MainViewModel.kt` and `SettingsViewModel.kt` are left out on purpose, since nearly every feature edits them: audit those edits when they touch private tabs, clearing data or logins.
 
-| Author | Normal change | Risky change |
-|---|---|---|
-| Claude | Codex, else Gemini | Codex and Gemini |
-| Codex | Gemini, else Claude Opus | Gemini and Claude Opus |
-| Gemini | Codex, else Claude Opus | Codex and Claude Opus |
-| Mixed or human | A vendor that wrote none of it | Two, at least one from outside |
+The auditor is never from the author's vendor. Run `.\scripts\audit.ps1 -Author <who wrote it>` once, when the work is finished, verify each finding, and paste its `## Audit` block into the PR (skill `review-gate`). `.github/workflows/audit.yml` fails a sensitive PR without a valid block and passes every other PR.
 
-- **Risky:** database and schemas, passwords and passcode, permissions, backup and import, gecko extensions, updates, Gradle and build files, `.github/`, `scripts/`, release branches. The exact patterns are in `scripts/audit-rules.ps1`.
-- **Fallback:** if an outside auditor fails or is out of quota, try the other; only then a Claude Opus subagent, with a `Fallback:` line saying why. A risky change with no outside auditor waits.
+| Author | Auditors |
+|---|---|
+| Claude | Codex and Gemini |
+| Codex | Gemini and Claude Opus |
+| Gemini | Codex and Claude Opus |
+| Mixed or human | Two, at least one from outside |
+
+- **Fallback:** if an outside auditor fails or is out of quota, try the other; only then a Claude Opus subagent, with a `Fallback:` line saying why. A sensitive change with no outside auditor waits.
 - CI runs the audit script and rules from the PR's base commit, so a change to them takes effect after it merges. `audit.yml` itself comes from the PR, so read any PR that edits it.
 - The check reads the PR text; it cannot prove an audit ran. Never write an auditor line for a run that did not happen.
 
 ## Every issue becomes a check
-A real audit finding or bug gets an automated check in the same PR, so it cannot come back: a unit test for code, a script or CI check for a process mistake. Each high or medium finding in the PR ends with `test: <path>`, `no-test: <why nothing can be automated>` or `declined: <why it is not real>`. A written lesson (`orchestration/LESSONS.md`) is the last resort, not the fix.
+A bug or a serious audit finding gets fixed with an automated check in the same PR, so it cannot come back (smaller audit findings may be listed in the PR for later): a unit test for code, a script or CI check for a process mistake. Each high or medium finding in the PR ends with `test: <path>`, `no-test: <why nothing can be automated>` or `declined: <why it is not real>`. A written lesson (`orchestration/LESSONS.md`) is the last resort, not the fix.

@@ -11,7 +11,8 @@
 <!-- Exact commands and quoted results, e.g. verify-build.ps1 -Tasks ... : BUILD SUCCESSFUL, N tests, 0 failures. -->
 
 ## Audit
-<!-- Replace this whole section, heading included, with the block from scripts/audit.ps1 (AGENTS.md "Audit").
+<!-- Only for sensitive changes (AGENTS.md "Audit"); otherwise delete this section.
+Replace this whole section, heading included, with the block from scripts/audit.ps1.
 Author: claude
 Head: <40-character commit>
 Base: <40-character merge base>

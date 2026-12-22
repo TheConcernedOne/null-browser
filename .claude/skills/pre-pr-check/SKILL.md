@@ -14,7 +14,7 @@ Never push a branch to "see what CI says". Run everything you can here, push onc
 - Not on `master`; `git status` clean; commit subjects conventional.
 - `git log master..HEAD --format='%an <%ae>'`: every author is the account you push as, noreply address (AGENTS.md rule 6). New source files carry the MPL header. Never merge your own PR.
 - Secrets and identifiers: `git diff -U0 master...HEAD | Select-String '^\+' | Select-String -Pattern '\b\d{1,3}(\.\d{1,3}){3}\b|adb-tls|[A-Z]:\\Users\\|gh[pousr]_\w{20,}|\b[0-9A-F]{12,16}\b'` and no `local.properties`, keystore or token file. Hand-check each hit.
-- `review-gate` (audit of the full diff by another vendor) done on the current head; its `## Audit` block is in the PR body.
+- Sensitive change (`AGENTS.md` "Audit")? Then `review-gate` is done on the current head and its `## Audit` block is in the PR body. Otherwise no audit.
 - Changed `scripts/audit*`: `.\scripts\tests\audit-rules.tests.ps1` passes.
 
 ## 3. Doc-only

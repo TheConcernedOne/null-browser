@@ -3,7 +3,7 @@ name: Audit
 # pull_request, because GitHub blocks pull_request_target on public repositories by default (BUG-029).
 # The script and the rules are checked out from the base commit, so a PR cannot change them for itself.
 # This file does come from the PR: a PR that edits it is risky (audit-rules.ps1), so read that diff.
-# No PR code is checked out or run. No paths-ignore: docs are audited too.
+# No PR code is checked out or run. No paths-ignore: a required check must report on every PR; it passes by itself when no sensitive file changed.
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]

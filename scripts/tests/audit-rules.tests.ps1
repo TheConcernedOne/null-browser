@@ -80,6 +80,10 @@ foreach ($f in 'app/schemas/a.json', 'app/src/main/AndroidManifest.xml', 'app/bu
   if (-not (Test-Risky @($f) 'x')) { Write-Output "FAIL: should be risky: $f"; exit 1 }; $script:count++
 }
 if (Test-Risky @('README.md', 'docs/WORKFLOW.md') 'x') { Write-Output 'FAIL: docs are not risky'; exit 1 }
+foreach ($f in 'app/src/main/java/app/zen/browser/gecko/HistoryRules.kt', 'app/src/main/java/app/zen/browser/ui/history/HistoryViewModel.kt', 'app/src/main/java/app/zen/browser/model/HistoryEntry.kt', 'app/src/main/java/app/zen/browser/ui/main/PrivateTabs.kt', 'app/src/main/java/app/zen/browser/gecko/EngineSettings.kt', 'app/src/main/java/app/zen/browser/model/SavedLogin.kt', 'app/src/main/java/app/zen/browser/gecko/PagePrompts.kt', 'app/src/main/java/app/zen/browser/ui/main/LinkInApps.kt', 'app/src/main/java/app/zen/browser/gecko/ExternalLinks.kt', 'app/src/main/java/app/zen/browser/ui/main/IncomingIntent.kt', 'app/src/main/java/app/zen/browser/service/DownloadNaming.kt') {
+  if (-not (Test-Risky @($f) 'x')) { Write-Output "FAIL: should be risky: $f"; exit 1 }; $script:count++
+  if (-not (Test-Path (Join-Path $PSScriptRoot "../../$f"))) { Write-Output "FAIL: $f was moved or renamed: update audit-rules.ps1"; exit 1 }; $script:count++
+}
 foreach ($f in 'app/src/main/java/app/zen/browser/prefs/PrivatePasscode.kt', 'app/src/main/java/app/zen/browser/gecko/ExtensionState.kt', 'app/src/main/res/xml/backup_rules.xml', 'app/src/main/java/app/zen/browser/ui/settings/PasswordAuthentication.kt', 'app/src/main/java/app/zen/browser/ui/settings/ImportFirefoxViewModel.kt', 'app/src/main/java/app/zen/browser/gecko/ZenGeckoSession.kt', 'app/src/main/java/app/zen/browser/ui/main/MainActivity.kt', 'app/src/main/java/app/zen/browser/ui/settings/SettingsActivity.kt', 'app/src/main/java/app/zen/browser/ZenBrowserApp.kt') {
   if (-not (Test-Risky @($f) 'x')) { Write-Output "FAIL: should be risky: $f"; exit 1 }; $script:count++
 }
@@ -96,4 +100,33 @@ if ($yml -notmatch '(?m)^  pull_request:' -or $yml -match '(?m)^\s*pull_request_
 $refs = @([regex]::Matches($yml, '(?m)^\s*ref:[ \t]*(.*?)[ \t]*\r?$') | ForEach-Object { $_.Groups[1].Value })
 if ($refs.Count -ne 1 -or $refs[0] -ne '${{ github.event.pull_request.base.sha }}') { Write-Output 'FAIL: audit.yml must check out only the base commit'; exit 1 }; $script:count++
 
+# The gate end to end in a throwaway repository: no audit for ordinary files, one for sensitive files and release branches.
+$gate = Join-Path $PSScriptRoot '../audit-check.ps1'
+$repo = Join-Path ([IO.Path]::GetTempPath()) "audit-check-$PID"
+$git = @('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false')
+New-Item -ItemType Directory $repo | Out-Null
+Push-Location $repo
+try {
+  git init -q
+  git @git commit -q --allow-empty -m base
+  $env:BASE_SHA = "$(git rev-parse HEAD)"
+  $env:PR_BODY = '## What'
+  foreach ($c in @(@('README.md', 'x', 0, 'no audit needed'), @('README.md', 'release/v2', 1, 'no "## Audit" section'), @('app/src/main/java/app/zen/browser/db/TabDao.kt', 'x', 1, 'no "## Audit" section'))) {
+    git checkout -q --detach $env:BASE_SHA
+    New-Item -ItemType File -Force $c[0] | Out-Null
+    git add .
+    git @git commit -q -m change
+    $env:HEAD_SHA = "$(git rev-parse HEAD)"
+    $env:BRANCH = $c[1]
+    $said = (& $gate) -join "`n"
+    if ($LASTEXITCODE -ne $c[2] -or -not $said.Contains($c[3])) { throw "FAIL: gate on $($c[0]) in $($c[1]) -> exit ${LASTEXITCODE}: $said" }
+    $script:count++
+  }
+} finally {
+  Pop-Location
+  Remove-Item -Recurse -Force $repo
+  Remove-Item Env:BASE_SHA, Env:HEAD_SHA, Env:PR_BODY, Env:BRANCH -ErrorAction SilentlyContinue
+}
+
 Write-Output "audit-rules: $($script:count + 1) checks passed"
+exit 0

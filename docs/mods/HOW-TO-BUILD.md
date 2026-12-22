@@ -6,7 +6,7 @@ Applies once the owner lifts the hold (`README.md`) and answers the phase 0 deci
 Per `CLAUDE.md` "Lanes" and `docs/WORKFLOW.md` section 2:
 - **Lead and implementer: Sonnet 5.5.** Plans, edits, integrates, runs the area's checks.
 - **Explore and research: Haiku subagents** (`model: haiku`, read-only, digest under 60 lines). The lead does not read widely.
-- **Review: one Opus subagent** (`Agent` with `model: opus`) over the full diff before every PR, by a different agent than the author. Opus never implements. Skill: `review-gate`.
+- **Audit:** only for sensitive changes, as in `AGENTS.md` "Audit" (skill `review-gate`).
 - Codex only for small, well-scoped pieces in its own worktree (skill `codex-delegate`); NVIDIA NIM is off. At most 3 live sessions; one writer per file set; record locks in `orchestration/STATE.md`.
 
 ## Steps for one piece (for example "1a Reader options")
@@ -18,7 +18,7 @@ Per `CLAUDE.md` "Lanes" and `docs/WORKFLOW.md` section 2:
 5. **Brief** each worker from `orchestration/tasks/TEMPLATE.md` (headings: Goal, Context, Constraints, Acceptance criteria, Output). Copy the acceptance criteria from the idea spec; list the exact files the worker may change; say "do not run Gradle".
 6. **Implement** with Sonnet 5.5 (Haiku only for small mechanical edits). Keep to the idea spec's safety rules: typed values, no user JS, no new network use.
 7. **Checks.** Gradle cannot run in Claude shells on the owner's PC (`AGENTS.md` "Windows quirks"). The lead opens a **draft PR**; CI (`.github/workflows/ci.yml`) is the unit-test run. For local tests, the owner runs `orchestration/bin/verify-build.ps1` from the Terminal panel, one Gradle at a time. A build is "verified" only with quoted output.
-8. **Review gate**: Opus subagent over the full diff; fix findings, at most 2 loops, then report to the owner. Security-touching pieces (3b page CSS) get a separate Opus read of the validator and the extension.
+8. **Audit** only sensitive pieces (`AGENTS.md` "Audit"), such as 3b page CSS: its validator and its extension.
 9. **PR** as the GitHub account the brief names (`gh auth switch --user <it>` right before pushing; set `git config user.email` to its noreply address and verify before committing; never a token in a URL; no attribution lines). Branch `<area>-<slug>`; use `.github/pull_request_template.md`. State merge order in the body when two PRs share a file. The owner merges after CI is green and the phone check (`docs/WORKFLOW.md` section 7); nobody merges their own PR.
 10. **Handoff** (skill `handoff`), update `STATE.md` (release your locks), then the lessons step below.
 
