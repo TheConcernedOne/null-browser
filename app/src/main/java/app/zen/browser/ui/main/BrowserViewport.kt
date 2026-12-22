@@ -235,10 +235,10 @@ fun NewTabPage(
                     Modifier.onGloballyPositioned { anchor?.bounds = it.boundsInRoot() }
                         .graphicsLayer { alpha = if (anchor?.handoff == true) 0f else 1f }
                 } else Modifier
-                ZenMarkLarge(accent = colors.primary, ink = colors.onSurface, modifier = markModifier)
+                PocketZenMark(markModifier)
                 Spacer(Modifier.height(ZenSpacing.l))
                 if (isPrivate) Text(
-                    "Private tab: Null won't save history or this tab.",
+                    "Private tab: Pocket Zen won't save history or this tab.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
                     textAlign = TextAlign.Center,

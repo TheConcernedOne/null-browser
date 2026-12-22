@@ -69,13 +69,20 @@ internal class WelcomeMotion(val reduced: Boolean) {
         (1f - if (flight == null) exit.value else
             ((exit.value * WelcomeFlightDuration - 120f) / 400f).coerceIn(0f, 1f))
 
-    fun heroExpansion(): Float = 1f + 8f * WelcomeAccelerate.transform(exit.value)
+    fun heroExpansion(): Float = 1f + 0.25f * WelcomeAccelerate.transform(exit.value)
 
     fun cameraX(): Float = if (reduced) 0f else sin(liveSeconds() * (2.0 * PI / 14.0)).toFloat() * 6f
     fun cameraY(): Float = if (reduced) 0f else sin(liveSeconds() * (2.0 * PI / 14.0) + PI / 3).toFloat() * 6f
 
     fun breath(phase: Float): Float = if (reduced) 1f else
         1f + 0.0125f * (1f - cos((liveSeconds() / 5.2f - phase) * (2.0 * PI)).toFloat())
+
+    /** The rings draw themselves one after another, outside in. */
+    fun ringDrawn(ring: Int): Float = enter(260 + ring * 170, 900, WelcomeInOutCubic)
+
+    /** The three inner rings drift a few degrees around their middle, each a little later than the one outside it. */
+    fun ringTurn(ring: Int): Float = if (reduced) 0f else
+        sin(((liveSeconds() - ring * 0.35f).coerceAtLeast(0f)) * (2.0 * PI / 9.0)).toFloat() * 2.5f * ring
 
     private fun liveSeconds(): Float = (seconds - 2.2f).coerceAtLeast(0f)
 }

@@ -1,19 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Null mark: an empty set. One circle with a diagonal slash from lower left to upper right. 108dp adaptive canvas; the mark stays inside the 66dp safe zone (slash tips at radius 29.7 plus half the 5 stroke, 32.2 at most). -->
+<!-- Four nested pentagons, traced from the logo as exact shapes. 108dp adaptive canvas: the logo's tile is the visible 72dp, and the mark stays inside the 66dp safe zone. PocketZenMark.kt draws the same numbers. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:strokeColor="#F4B48A"
-        android:strokeWidth="5"
-        android:fillColor="#00000000"
-        android:pathData="M54,33a21,21 0,1 1,0 42a21,21 0,1 1,0 -42z" />
-    <path
-        android:strokeColor="#EDE7EC"
-        android:strokeWidth="5"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000"
-        android:pathData="M33,75L75,33" />
+    <path android:strokeColor="#FFF1EDE1" android:strokeWidth="2.25" android:fillColor="#00000000"
+        android:pathData="M67.35,78.68L40.65,78.68A4.63,4.63 0 0 1 36.25,75.48L28,50.09A4.63,4.63 0 0 1 29.68,44.92L51.28,29.22A4.63,4.63 0 0 1 56.72,29.22L78.32,44.92A4.63,4.63 0 0 1 80,50.09L71.75,75.48A4.63,4.63 0 0 1 67.35,78.68Z" />
+    <path android:strokeColor="#FFF1EDE1" android:strokeWidth="2.02" android:fillColor="#00000000"
+        android:pathData="M65.72,72.51L45.44,74.32A3.8,3.8 0 0 1 41.61,72.03L33.63,53.3A3.8,3.8 0 0 1 34.62,48.95L49.96,35.57A3.8,3.8 0 0 1 54.41,35.17L71.88,45.62A3.8,3.8 0 0 1 73.63,49.73L69.09,69.57A3.8,3.8 0 0 1 65.72,72.51Z" />
+    <path android:strokeColor="#FFF1EDE1" android:strokeWidth="1.53" android:fillColor="#00000000"
+        android:pathData="M64.19,66.59L50.07,70.09A3.03,3.03 0 0 1 46.77,68.74L39.08,56.39A3.03,3.03 0 0 1 39.34,52.84L48.71,41.71A3.03,3.03 0 0 1 52.17,40.86L65.65,46.33A3.03,3.03 0 0 1 67.53,49.36L66.49,63.86A3.03,3.03 0 0 1 64.19,66.59Z" />
+    <path android:strokeColor="#FFF1EDE1" android:strokeWidth="1.33" android:fillColor="#00000000"
+        android:pathData="M58.85,64.3L49.15,64.3A1.94,1.94 0 0 1 47.3,62.96L44.3,53.73A1.94,1.94 0 0 1 45.01,51.55L52.86,45.85A1.94,1.94 0 0 1 55.14,45.85L62.99,51.55A1.94,1.94 0 0 1 63.7,53.73L60.7,62.96A1.94,1.94 0 0 1 58.85,64.3Z" />
 </vector>

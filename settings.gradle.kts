@@ -34,5 +34,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "null-browser"
+rootProject.name = "pocket-zen"
 include(":app")

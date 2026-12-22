@@ -57,11 +57,11 @@ class MarkerStoreTest {
     }
 
     @Test
-    fun sharedCopy_usesDocumentsNullAndPublishesCompletedJson() = runTest {
+    fun sharedCopy_usesDocumentsPocketZenAndPublishesCompletedJson() = runTest {
         assertTrue(store.write(marker))
-        assertEquals("Documents/Null/", provider.insertedValues!!.getAsString(MediaStore.MediaColumns.RELATIVE_PATH))
+        assertEquals("Documents/Pocket Zen/", provider.insertedValues!!.getAsString(MediaStore.MediaColumns.RELATIVE_PATH))
         assertEquals("application/json", provider.insertedValues!!.getAsString(MediaStore.MediaColumns.MIME_TYPE))
-        assertEquals("null-identity.json", provider.insertedValues!!.getAsString(MediaStore.MediaColumns.DISPLAY_NAME))
+        assertEquals("pocket-zen-identity.json", provider.insertedValues!!.getAsString(MediaStore.MediaColumns.DISPLAY_NAME))
         assertEquals(0, provider.publishedValues!!.getAsInteger(MediaStore.MediaColumns.IS_PENDING).toInt())
         assertEquals(marker, store.readPicked(provider.shared))
         assertEquals(marker, store.readInternal())
@@ -124,14 +124,22 @@ class MarkerStoreTest {
 
     @Test
     fun renamedDuplicate_remainsAUsableMarker() = runTest {
-        provider.displayName = "null-identity (1).json"
+        provider.displayName = "pocket-zen-identity (1).json"
         assertTrue(store.write(marker))
         assertEquals(marker, store.readPicked(provider.shared))
     }
 
     @Test
+    fun pickedFilesFromEarlierNames_stillCountAsMarkers() = runTest {
+        listOf("null-browser", "zen-android").forEach { id ->
+            provider.pickedFile.writeText("""{"app":"$id","version":1,"firstUsedAt":5,"lastSeenAt":9}""")
+            assertEquals(id, ZenMarker(firstUsedAt = 5, lastSeenAt = 9), store.readPicked(provider.picked))
+        }
+    }
+
+    @Test
     fun pickedGarbageOversizedAndUnreadableDocuments_returnNull() = runTest {
-        provider.pickedFile.writeText("not a Null file")
+        provider.pickedFile.writeText("not a Pocket Zen file")
         assertNull(store.readPicked(provider.picked))
         provider.pickedFile.writeText(" ".repeat(ZenMarker.MAX_CHARACTERS + 1))
         assertNull(store.readPicked(provider.picked))
@@ -152,7 +160,7 @@ class MarkerStoreTest {
         var insertedValues: ContentValues? = null
         var publishedValues: ContentValues? = null
         var lastWriteMode: String? = null
-        var displayName = "null-identity.json"
+        var displayName = "pocket-zen-identity.json"
 
         override fun onCreate() = true
         override fun getType(uri: Uri) = "application/json"
@@ -185,10 +193,10 @@ class MarkerStoreTest {
             if (uri == collection) {
                 if (failLookup) throw SecurityException("Shared storage lookup unavailable")
                 assertEquals("${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?", selection)
-                assertEquals(listOf("null-identity.json", "Documents/Null/"), selectionArgs?.toList())
+                assertEquals(listOf("pocket-zen-identity.json", "Documents/Pocket Zen/"), selectionArgs?.toList())
                 assertEquals("${MediaStore.MediaColumns.DATE_MODIFIED} DESC, ${MediaStore.MediaColumns._ID} DESC", sortOrder)
                 return MatrixCursor(arrayOf(MediaStore.MediaColumns._ID)).apply {
-                    if (inserts > 0 && displayName == "null-identity.json") addRow(arrayOf(1L))
+                    if (inserts > 0 && displayName == "pocket-zen-identity.json") addRow(arrayOf(1L))
                 }
             }
             return MatrixCursor(arrayOf(MediaStore.MediaColumns.DISPLAY_NAME)).apply {

@@ -18,9 +18,9 @@ class ReleaseVersionTest {
         assertTrue("$path must contain \"$expected\"", File("../$path").readText().contains(expected))
 
     @Test fun installInstructionsNameThisApk() {
-        assertContains("README.md", "null-browser-$tag.apk")
-        assertContains("website/index.html", "null-browser-$tag.apk")
-        assertContains("docs/release-notes-template.md", "null-browser-<vX.Y.Z>.apk")
+        assertContains("README.md", "pocket-zen-$tag.apk")
+        assertContains("website/index.html", "pocket-zen-$tag.apk")
+        assertContains("docs/release-notes-template.md", "pocket-zen-<vX.Y.Z>.apk")
     }
 
     @Test fun websiteNamesNoOtherVersion() {

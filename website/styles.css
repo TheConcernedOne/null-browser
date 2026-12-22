@@ -1,4 +1,4 @@
-/* Null Browser site. "The site is the browser."
+/* Pocket Zen site. "The site is the browser."
    The app's own chrome (address pill, ring tab button, tab manager) is the site's navigation,
    and the app's north star, the floating page, is told as a scroll-scrubbed scene.
    Grounds mirror DESIGN.md: graphite (dark), stone (light), plum (private only). */
@@ -78,7 +78,7 @@ svg.fill circle { fill: currentColor; stroke: none; }
 /* ---------- Top: just the mark, on the ground ---------- */
 .top { max-width: 1280px; margin: 0 auto; padding: .9rem 1rem .7rem; display: flex; align-items: center; gap: .75rem; }
 .brand { display: flex; align-items: center; gap: .6rem; margin-right: auto; text-decoration: none; font-weight: 650; font-size: 1.1rem; letter-spacing: -.015em; white-space: nowrap; }
-.brand svg { width: 2.1rem; height: 2.1rem; }
+.brand img { width: 2.1rem; height: 2.1rem; }
 .chip { display: none; font-size: .85rem; color: var(--muted); padding: .4rem .8rem; border: 1px solid var(--line); border-radius: 100px; white-space: nowrap; }
 .toplink { font-weight: 550; font-size: .95rem; text-decoration: none; padding: .5rem .9rem; border-radius: 12px; background: var(--layer); transition: background-color .25s; }
 .toplink:hover { background: var(--layer-strong); }
@@ -134,14 +134,11 @@ h3 { font-size: 1.15rem; line-height: 1.3; letter-spacing: -.01em; }
 
 .hero-stage { position: relative; display: grid; justify-items: center; padding-top: 1rem; }
 .halo { position: absolute; z-index: -1; left: 50%; top: 44%; width: min(620px, 135%); translate: -50% -50%; animation: breathe 7s var(--ease-io) 2s infinite alternate; }
-.halo circle { transform-box: fill-box; transform-origin: center; }
-.halo .draw { stroke-dasharray: 100; stroke-dashoffset: 100; rotate: -90deg; animation: draw 1.9s var(--ease) .25s forwards; }
+.halo path { transform-box: fill-box; transform-origin: center; }
+.halo .draw { stroke-dasharray: 100; stroke-dashoffset: 100; animation: draw 1.9s var(--ease) .25s forwards; }
 .halo .fade { opacity: 0; animation: show 1.2s var(--ease) 1s forwards; }
-.halo .orbit { stroke-dasharray: 7 93; opacity: 0; animation: show 1s var(--ease) 1.8s forwards, spin 16s linear 1.8s infinite; }
-.halo .orbit-track { opacity: 0; animation: show 1s var(--ease) 1.5s forwards; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 @keyframes show { to { opacity: 1; } }
-@keyframes spin { to { rotate: 360deg; } }
 @keyframes breathe { to { scale: 1.025; } }
 
 /* Phone mock, sized in dp of a 360dp-wide screen */
@@ -167,7 +164,7 @@ h3 { font-size: 1.15rem; line-height: 1.3; letter-spacing: -.01em; }
 .ptool .sfield svg { width: calc(var(--dp) * 17); }
 .ptab { width: calc(var(--dp) * 44); flex: none; }
 .ptab circle, .ringbtn circle, .ftool circle { transform-box: fill-box; transform-origin: center; }
-.loadarc { stroke-dasharray: 100; stroke-dashoffset: 100; rotate: -90deg; animation: load 4.5s var(--ease-io) 2.2s infinite; }
+.loadarc { stroke-dasharray: 100; stroke-dashoffset: 100; animation: load 4.5s var(--ease-io) 2.2s infinite; }
 @keyframes load { 0% { stroke-dashoffset: 100; opacity: 1; } 45% { stroke-dashoffset: 0; opacity: 1; } 60%, 100% { stroke-dashoffset: 0; opacity: 0; } }
 .gesture { flex: none; height: calc(var(--dp) * 14); display: grid; place-items: center; }
 .gesture::after { content: ""; width: calc(var(--dp) * 100); height: calc(var(--dp) * 4); border-radius: 100px; background: var(--muted); opacity: .45; }
@@ -394,7 +391,7 @@ h3 { font-size: 1.15rem; line-height: 1.3; letter-spacing: -.01em; }
 .ringbtn { width: 48px; height: 48px; flex: none; padding: 2px; border: 0; background: transparent; color: var(--ink); cursor: pointer; border-radius: 50%; transition: scale .4s var(--ease); }
 .ringbtn:hover { scale: 1.06; }
 .ringbtn:active { scale: .94; }
-.ringbtn .prog { stroke-dasharray: 100; stroke-dashoffset: 100; rotate: -90deg; }
+.ringbtn .prog { stroke-dasharray: 100; stroke-dashoffset: 100; }
 .btn--chrome { min-height: 44px; padding: 0 1rem; border-radius: 14px; font-size: .95rem; }
 .btn--chrome:hover { transform: none; box-shadow: none; filter: brightness(1.06); }
 

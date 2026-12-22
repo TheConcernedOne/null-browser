@@ -8,8 +8,8 @@ import java.net.URI
 import java.math.BigInteger
 
 internal const val RELEASE_CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
-internal const val RELEASES_PAGE = "https://github.com/TheConcernedOne/null-browser/releases"
-internal const val LATEST_RELEASE_API = "https://api.github.com/repos/TheConcernedOne/null-browser/releases/latest"
+internal const val RELEASES_PAGE = "https://github.com/TheConcernedOne/pocket-zen/releases"
+internal const val LATEST_RELEASE_API = "https://api.github.com/repos/TheConcernedOne/pocket-zen/releases/latest"
 
 internal fun releaseCheckDue(enabled: Boolean, lastAttempt: Long, now: Long): Boolean =
     enabled && (lastAttempt <= 0L || (now >= lastAttempt && now - lastAttempt >= RELEASE_CHECK_INTERVAL_MS))
@@ -31,8 +31,9 @@ internal fun isNewerRelease(candidate: String, current: String): Boolean {
     return false
 }
 
-/** The repo was renamed from zen-android-unofficial (2026-12-20); GitHub may still hand out the old path. */
+/** The repo was renamed twice (zen-android-unofficial, then null-browser); GitHub may still hand out an old path. */
 private val RELEASE_TAG_PATHS = listOf(
+    "/TheConcernedOne/pocket-zen/releases/tag/",
     "/TheConcernedOne/null-browser/releases/tag/",
     "/TheConcernedOne/zen-android-unofficial/releases/tag/",
 )

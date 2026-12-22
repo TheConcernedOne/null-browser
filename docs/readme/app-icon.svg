@@ -1,6 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108" role="img" aria-label="Null Browser app icon: an empty-set mark, a circle with a slash">
-  <rect width="108" height="108" rx="24" fill="#1B191D"/>
-  <rect x=".5" y=".5" width="107" height="107" rx="23.5" fill="none" stroke="#8B8490" stroke-opacity=".75"/>
-  <circle cx="54" cy="54" r="21" fill="none" stroke="#F4B48A" stroke-width="5"/>
-  <path d="M33 75L75 33" stroke="#EDE7EC" stroke-width="5" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -6 128 128" width="128" height="128" role="img" aria-label="Pocket Zen app icon: nested pentagons on a dark tile">
+  <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="40.03" y1="1.84" x2="67.97" y2="106.16"><stop offset="0" stop-color="#3C3C3C"/><stop offset="0.25" stop-color="#292929"/><stop offset="0.5" stop-color="#1D1D1D"/><stop offset="0.75" stop-color="#161616"/><stop offset="1" stop-color="#0F0F0F"/></linearGradient><filter id="s" x="-20%" y="-20%" width="140%" height="145%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000" flood-opacity=".35"/></filter></defs>
+  <path d="M23.7,0L84.3,0C98.5,0 108,9.5 108,23.7L108,84.3C108,98.5 98.5,108 84.3,108L23.7,108C9.5,108 0,98.5 0,84.3L0,23.7C0,9.5 9.5,0 23.7,0Z" fill="url(#g)" filter="url(#s)"/>
+  <path d="M23.98,0.49L84.02,0.49C98.1,0.49 107.51,9.9 107.51,23.98L107.51,84.02C107.51,98.1 98.1,107.51 84.02,107.51L23.98,107.51C9.9,107.51 0.49,98.1 0.49,84.02L0.49,23.98C0.49,9.9 9.9,0.49 23.98,0.49Z" fill="none" stroke="#fff" stroke-opacity=".085" stroke-width="0.98"/>
+  <g fill="none" stroke="#F1EDE1">
+    <path stroke-width="3.38" d="M74.02,91.01L33.98,91.01A6.94,6.94 0 0 1 27.38,86.22L15,48.13A6.94,6.94 0 0 1 17.52,40.37L49.92,16.84A6.94,6.94 0 0 1 58.08,16.84L90.48,40.37A6.94,6.94 0 0 1 93,48.13L80.62,86.22A6.94,6.94 0 0 1 74.02,91.01Z"/>
+    <path stroke-width="3.04" d="M71.58,81.76L41.17,84.48A5.69,5.69 0 0 1 35.42,81.04L23.44,52.95A5.69,5.69 0 0 1 24.93,46.42L47.95,26.35A5.69,5.69 0 0 1 54.62,25.75L80.82,41.44A5.69,5.69 0 0 1 83.45,47.59L76.63,77.36A5.69,5.69 0 0 1 71.58,81.76Z"/>
+    <path stroke-width="2.3" d="M69.29,72.89L48.11,78.13A4.55,4.55 0 0 1 43.15,76.12L31.63,57.59A4.55,4.55 0 0 1 32.01,52.26L46.06,35.57A4.55,4.55 0 0 1 51.25,34.28L71.47,42.49A4.55,4.55 0 0 1 74.29,47.03L72.73,68.79A4.55,4.55 0 0 1 69.29,72.89Z"/>
+    <path stroke-width="1.99" d="M61.28,69.45L46.72,69.45A2.91,2.91 0 0 1 43.95,67.43L39.45,53.59A2.91,2.91 0 0 1 40.51,50.33L52.29,41.77A2.91,2.91 0 0 1 55.71,41.77L67.49,50.33A2.91,2.91 0 0 1 68.55,53.59L64.05,67.43A2.91,2.91 0 0 1 61.28,69.45Z"/>
+  </g>
 </svg>

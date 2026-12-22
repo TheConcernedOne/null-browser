@@ -111,7 +111,7 @@ components:
 
 The web page is the hero, and it floats. Every screen sits on one calm, softly graded ground (graphite in dark, warm stone in light, deep plum in private), and the content rests on it as a rounded card with a hairline edge. The browser's controls are not a bar bolted to the screen edge: they sit straight on the ground as faint translucent layers, so the page card is the only solid thing in view.
 
-The nod to Zen desktop is the frame and the Zen rings: concentric circles that are the app icon, the new-tab mark and the tab button, whose outer ring fills in peach while a page loads. The look is a nod, not a copy: there is no sidebar, no compact mode, and no gesture the user has to discover. Material You wallpaper colour is off; the palette is fixed.
+The nod to Zen desktop is the frame and the Zen rings: the concentric circles of the tab button, whose outer ring fills in peach while a page loads. The logo is its own mark: four nested pentagons on a dark tile. The look is a nod, not a copy: there is no sidebar, no compact mode, and no gesture the user has to discover. Material You wallpaper colour is off; the palette is fixed.
 
 **Key Characteristics:**
 - One gradient ground per mode, painted window-wide, under the status bar too.
@@ -186,7 +186,7 @@ A 16dp-corner FAB in the accent, with ink-on-accent icon.
 Material dropdowns with 16dp corners on surfaceContainerHigh.
 
 ### Zen Mark
-Three concentric rings: accent outer, then ink at reduced opacity. It is used at 72dp on the new-tab page, on the error page and as the adaptive and themed launcher icon.
+The logo (2026-12-22): four nested ivory (#F1EDE1) pentagons, the inner two slightly turned, on a rounded tile with a grey gradient (#3C3C3C top left to #0F0F0F). The tile looks the same in light and dark mode. It is used at 72dp on the new-tab page, in the welcome animation, on the splash screen and as the launcher icon (the themed icon is the pentagons alone). `PocketZenMark.kt` and `ic_pocket_zen.xml` hold the same traced numbers; never redraw it by eye.
 
 ## Do's and Don'ts
 

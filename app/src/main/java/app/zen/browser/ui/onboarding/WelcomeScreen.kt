@@ -147,10 +147,10 @@ private fun WelcomeScene(
     var exitJob by remember { mutableStateOf<Job?>(null) }
     var lastError by remember { mutableStateOf(ui.error) }
     val enabled = !ui.busy && !exiting && !submitted
-    val words = remember(title) { title.split(' ').filter { it.isNotEmpty() } }
-    val accentIndex = if (returning != null) words.lastIndex else words.indexOfFirst { it == "Null" }
+    val words = remember(title) { welcomeWords(title) }
+    val accentIndex = if (returning != null) words.lastIndex else words.indexOfFirst { it == WelcomeProductName }
     val lastWordStart = words.indices.maxOfOrNull {
-        welcomeWordStart(it, it == accentIndex && words[it] == "Null")
+        welcomeWordStart(it, it == accentIndex && words[it] == WelcomeProductName)
     } ?: 700
     val descriptionStart = lastWordStart + 140
     val actionsStart = descriptionStart + 290

@@ -1,6 +1,6 @@
 # Security policy
 
-Null Browser is a one-person community project. It has not had a professional security review.
+Pocket Zen is a one-person community project. It has not had a professional security review.
 
 ## Reporting a vulnerability
 

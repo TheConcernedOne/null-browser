@@ -71,7 +71,7 @@ class ReleaseUpdates(private val context: Context, private val prefs: Preference
                 prefs.update(PrefKeys.UPDATE_AVAILABLE_URL, if (newer) release.url else "")
                 prefs.update(PrefKeys.UPDATE_AVAILABLE_TAG, if (newer) release.tag else "")
                 _available.value = release.takeIf { newer }
-                _result.value = if (newer) "Null ${release.tag} is available" else "You're up to date"
+                _result.value = if (newer) "Pocket Zen ${release.tag} is available" else "You're up to date"
                 if (newer && enabled) notifyOnce(release)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -86,7 +86,7 @@ class ReleaseUpdates(private val context: Context, private val prefs: Preference
     private fun fetchLatest(): AvailableRelease {
         val request = Request.Builder().url(LATEST_RELEASE_API)
             .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "Null-Browser")
+            .header("User-Agent", "Pocket-Zen")
             .build()
         return client.newCall(request).execute().use { response ->
             // A repository without a published release has no update available.
@@ -118,7 +118,7 @@ class ReleaseUpdates(private val context: Context, private val prefs: Preference
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         manager.notify(5101, NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_update_notification)
-            .setContentTitle("Null ${release.tag} is available")
+            .setContentTitle("Pocket Zen ${release.tag} is available")
             .setContentText("Open release page")
             .setContentIntent(pending)
             .setAutoCancel(true)

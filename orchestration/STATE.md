@@ -4,8 +4,8 @@ _Owner: the lead session. Update at the end of every task. Keep this file under 
 
 ## Current goal
 Personal daily driver on a public community repo. **Latest release: v0.6.1** (2026-12-19, BUG-025 fix: settings reads fall back to defaults; tag `v0.6.1` at 166224d, `BuildConfig.RELEASE_TAG = "v0.6.1"`, APK 101,062,671 B, SHA-256 `11f6fa12…20a3d12f`, debug-key signed). Roadmap: `orchestration/MVP.md`. Workflow rules: `AGENTS.md`, `docs/WORKFLOW.md`.
-Repo: https://github.com/TheConcernedOne/null-browser (public, MPL 2.0, branch `master`). Renamed 2026-12-20; the older names `zen-android-unofficial` and `Zen-android` redirect here; ignore any older URL.
-Version source of truth: `docs/WORKFLOW.md` > "Versions". The release in progress is `releaseTag = "v0.6.2"` (PR #41).
+Repo: https://github.com/TheConcernedOne/pocket-zen (public, MPL 2.0, branch `master`). Renamed 2026-12-20 and again 2026-12-22 (Pocket Zen); the older names `null-browser`, `zen-android-unofficial` and `Zen-android` redirect here; ignore any older URL.
+Version source of truth: `docs/WORKFLOW.md` > "Versions". The release in progress is `releaseTag = "v1.0.0"`: the first Pocket Zen release (v0.6.2 was skipped; PR #41 content ships in it).
 
 ## In flight
 | Task | Lane | Files locked | Status |
@@ -46,6 +46,6 @@ Add one row per live session (max 3 live sessions). Remove the row when the PR m
 - Handoff files: `orchestration/tasks/HANDOFF-*.md` (older phases); new sessions write theirs with the `handoff` skill.
 
 ## Notes
-- Releases: tag a commit on master with an annotated `vX.Y.Z`, bump `releaseTag` in `app/build.gradle.kts` first (it also names the APK), attach `null-browser-vX.Y.Z.apk` (release build signed with the debug key), record size and sha256 in the release notes.
+- Releases: tag a commit on master with an annotated `vX.Y.Z`, bump `releaseTag` in `app/build.gradle.kts` first (it also names the APK), attach `pocket-zen-vX.Y.Z.apk` (release build signed with the debug key), record size and sha256 in the release notes.
 - Wave 0 research summary: `docs/WORKFLOW.md` sections 1 and 9.
 - 2026-12-12: orchestration set up (baseline `bbfecf9`); MVP direction in `MVP.md` and `DECISIONS.md`.

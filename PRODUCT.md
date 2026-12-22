@@ -7,7 +7,7 @@
 android
 
 ## Users
-One person: the developer, using Null Browser as a personal daily-driver browser on a modern Android phone (Xiaomi, Android 13+, 360dp wide). Public GitHub releases (sideloaded APK); no store release. A tablet tab strip exists but is unverified on hardware.
+One person: the developer, using Pocket Zen as a personal daily-driver browser on a modern Android phone (Xiaomi, Android 13+, 360dp wide). Public GitHub releases (sideloaded APK); no store release. A tablet tab strip exists but is unverified on hardware.
 
 ## Product Purpose
 A Gecko-based (GeckoView) Android browser whose design is inspired by Zen Browser, made for the phone. Success: the user browses with it every day without switching back to another browser.
@@ -26,7 +26,7 @@ One-handed phone use, mostly in the dark theme; frequent tab switching (often 20
 - Dependency/version changes need explicit approval.
 
 ## Brand Commitments
-- Name: "Null Browser" (repo `null-browser`), an independent MPL 2.0 community project with a disclaimer that its design is inspired by Zen Browser and that it is not made or endorsed by Zen Browser or Mozilla (DECISIONS 2026-12-20; earlier name in DECISIONS 2026-12-16; renamed from "zen-android (unofficial)" because the Zen name is a trademark risk).
+- Name: "Pocket Zen" (repo `pocket-zen`), an independent MPL 2.0 community project with a disclaimer that its design is inspired by Zen Browser and that it is not made or endorsed by Zen Browser or Mozilla (DECISIONS 2026-12-22; earlier names Null Browser, DECISIONS 2026-12-20, and zen-android (unofficial), DECISIONS 2026-12-16; "Zen" in the name is covered by the independent-project disclaimer).
 - The UI must be a noticeable nod to Zen desktop's UI (user, 2026-12-15), yet a mobile take on it, not a 1:1 clone.
 - Fixed own palette; Material You wallpaper colour is off (user, 2026-12-15).
 - Private browsing stays visibly purple-marked.

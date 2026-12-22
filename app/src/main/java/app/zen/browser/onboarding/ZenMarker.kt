@@ -28,11 +28,11 @@ data class ZenMarker(
         internal const val MAX_CHARACTERS = 16_384
 
         /** App id written into new marker files. */
-        const val APP_ID = "null-browser"
+        const val APP_ID = "pocket-zen"
 
-        /** Marker files from installs made before the rename carry the old id; keep accepting it. */
-        internal const val LEGACY_APP_ID = "zen-android"
-        internal val ACCEPTED_APP_IDS = setOf(APP_ID, LEGACY_APP_ID)
+        /** Marker files written under earlier names ("null-browser" from 2026-12-20, "zen-android" before) stay valid. */
+        internal val LEGACY_APP_IDS = setOf("null-browser", "zen-android")
+        internal val ACCEPTED_APP_IDS = LEGACY_APP_IDS + APP_ID
 
         /** Strict JSON parsing uses the existing JVM library, independent of Android's org.json stubs. */
         fun parse(text: String): ZenMarker? {

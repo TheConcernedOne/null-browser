@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Null</string>
+    <string name="app_name">Pocket Zen</string>
     <string name="new_tab">New Tab</string>
     <string name="close_tab">Close Tab</string>
     <string name="pin_tab">Pin tab</string>
@@ -56,15 +56,15 @@
     <string name="remote_debugging">Remote Debugging</string>
     <string name="show_performance">Show Performance</string>
     <string name="custom_user_agent">Custom User Agent</string>
-    <string name="onboarding_welcome">Welcome to Null</string>
-    <string name="onboarding_description">Null is a calm, private browser built on GeckoView, Mozilla’s web engine. It is an independent community project; its design is inspired by the Zen desktop browser.</string>
+    <string name="onboarding_welcome">Welcome to Pocket Zen</string>
+    <string name="onboarding_description">Pocket Zen is a calm, private browser built on GeckoView, Mozilla’s web engine. It is an independent community project; its design is inspired by the Zen desktop browser.</string>
     <string name="onboarding_get_started">Get started</string>
-    <string name="onboarding_used_before">I\'ve used Null before</string>
-    <string name="onboarding_marker_note">Null keeps a small file in Documents/Null (Documents/Zen on older versions) so it can recognise you after a reinstall.</string>
+    <string name="onboarding_used_before">I\'ve used Pocket Zen before</string>
+    <string name="onboarding_marker_note">Pocket Zen keeps a small file in Documents/Pocket Zen (Documents/Null or Documents/Zen on older versions) so it can recognise you after a reinstall.</string>
     <string name="onboarding_welcome_back">Welcome back</string>
-    <string name="onboarding_first_used">First used Null on %1$s</string>
+    <string name="onboarding_first_used">First used Pocket Zen on %1$s</string>
     <string name="onboarding_continue">Continue</string>
-    <string name="onboarding_invalid_file">That isn\'t a Null file</string>
+    <string name="onboarding_invalid_file">That isn\'t a Pocket Zen file</string>
     <string name="onboarding_save_failed">Couldn\'t save your welcome preferences. Please try again.</string>
     <!-- Welcome tour -->
     <string name="onboarding_next">Next</string>
@@ -84,7 +84,7 @@
     <string name="accent_sky">Sky</string>
     <string name="accent_lavender">Lavender</string>
     <string name="accent_rose">Rose</string>
-    <string name="onboarding_tips_title">How Null works</string>
+    <string name="onboarding_tips_title">How Pocket Zen works</string>
     <string name="onboarding_tip_swipe_title">Swipe up for the address bar</string>
     <string name="onboarding_tip_swipe_body">Pages fill the screen. Swipe up to bring back the address bar and toolbar.</string>
     <string name="onboarding_tip_groups_title">Tab groups</string>
@@ -98,10 +98,10 @@
     <string name="onboarding_tip_settings_title">Settings has the rest</string>
     <string name="onboarding_tip_settings_body">Find it in the menu: toolbar position, privacy, passwords and more.</string>
     <string name="onboarding_ready_title">You’re all set</string>
-    <string name="onboarding_ready_description">Null is ready. You can bring your Firefox passwords, bookmarks and history over now, or later from Settings.</string>
+    <string name="onboarding_ready_description">Pocket Zen is ready. You can bring your Firefox passwords, bookmarks and history over now, or later from Settings.</string>
     <string name="onboarding_import_firefox">Import from Firefox</string>
     <string name="onboarding_start_browsing">Start browsing</string>
-    <string name="process_text_label">Search with Null</string>
+    <string name="process_text_label">Search with Pocket Zen</string>
 
     <!-- Pinned tabs -->
     <string name="tab_pinned">Tab pinned</string>
