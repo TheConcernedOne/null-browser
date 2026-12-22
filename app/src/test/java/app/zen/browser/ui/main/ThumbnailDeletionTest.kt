@@ -70,24 +70,24 @@ class ThumbnailDeletionTest {
     }
 
     @Test
-    fun slowDecode_cannotCacheAPictureThatWasReplacedMeanwhile() = runTest {
+    fun slowDecode_neverShowsAPictureThatWasReplacedMeanwhile() = runTest {
         val context = ApplicationProvider.getApplicationContext<Application>()
         lateinit var store: ThumbnailStore
         var decodes = 0
         store = ThumbnailStore(context) {
             // While the first decode runs, a newer picture is saved and then dropped from memory.
-            if (decodes++ == 0) runBlocking {
+            val size = if (decodes++ == 0) 4 else 8
+            if (size == 4) runBlocking {
                 store.save("raced", Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888))
                 store.trimMemory()
             }
-            Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+            Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         }
         store.save("raced", Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))
         store.trimMemory()
 
-        store.load("raced")
-        store.load("raced")
-
+        assertEquals(8, store.load("raced")?.width)
+        assertEquals(8, store.load("raced")?.width)
         assertEquals(2, decodes)
     }
 
