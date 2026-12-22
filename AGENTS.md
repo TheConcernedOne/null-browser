@@ -48,7 +48,7 @@ The auditor is never from the author's vendor. Run `.\scripts\audit.ps1 -Author 
 
 - **Risky:** database and schemas, passwords and passcode, permissions, backup and import, gecko extensions, updates, Gradle and build files, `.github/`, `scripts/`, release branches. The exact patterns are in `scripts/audit-rules.ps1`.
 - **Fallback:** if an outside auditor fails or is out of quota, try the other; only then a Claude Opus subagent, with a `Fallback:` line saying why. A risky change with no outside auditor waits.
-- CI runs the gate from `master`, so a change to the gate takes effect after it merges.
+- CI runs the audit script and rules from the PR's base commit, so a change to them takes effect after it merges. `audit.yml` itself comes from the PR, so read any PR that edits it.
 - The check reads the PR text; it cannot prove an audit ran. Never write an auditor line for a run that did not happen.
 
 ## Every issue becomes a check

@@ -163,3 +163,7 @@ Owner: "build the release APK (0.6.2)". `releaseTag` goes from `v1.0.0` to `v0.6
 
 ## 2026-12-22: Website moved to Cloudflare Pages
 - The site is now https://pocket-zen.pages.dev. Settings > About > Website, `README.md` and `PRIVACY.md` (and its app copy) use it. The old `zen-android.*.workers.dev` address is separate and was not changed. Installed builds keep the old link until they update.
+
+## 2026-12-22: Audit check uses the pull_request trigger
+- GitHub blocks `pull_request_target` on public repositories by default, so the check never ran (BUG-029). It now uses `pull_request` and takes the script and rules from the PR's base commit.
+- Trade-off: `audit.yml` itself now comes from the PR, so a PR could edit its own check. Edits under `.github/` count as risky and show in the diff.

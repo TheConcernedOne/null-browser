@@ -91,6 +91,9 @@ foreach ($c in @(@('codex', $true, 1, 0, $true), @('claude', $true, 1, 1, $false
 if ((Get-Content (Join-Path $PSScriptRoot '..\..\.github\workflows\audit-tests.yml') -Raw) -match '(?m)^  test:') { Write-Output 'FAIL: audit-tests.yml job name collides with ci.yml'; exit 1 }; $script:count++
 # The gate must run from the base branch and never check out the PR's code.
 $yml = Get-Content (Join-Path $PSScriptRoot '..\..\.github\workflows\audit.yml') -Raw
-if ($yml -notmatch 'pull_request_target:' -or $yml -match '(?m)^\s*ref:') { Write-Output 'FAIL: audit.yml must use pull_request_target and check out the base'; exit 1 }; $script:count++
+# BUG-029: GitHub blocks pull_request_target on public repositories, so the check never started.
+if ($yml -notmatch '(?m)^  pull_request:' -or $yml -match '(?m)^\s*pull_request_target:') { Write-Output 'FAIL: audit.yml must use the pull_request trigger'; exit 1 }; $script:count++
+$refs = @([regex]::Matches($yml, '(?m)^\s*ref:[ \t]*(.*?)[ \t]*\r?$') | ForEach-Object { $_.Groups[1].Value })
+if ($refs.Count -ne 1 -or $refs[0] -ne '${{ github.event.pull_request.base.sha }}') { Write-Output 'FAIL: audit.yml must check out only the base commit'; exit 1 }; $script:count++
 
 Write-Output "audit-rules: $($script:count + 1) checks passed"
