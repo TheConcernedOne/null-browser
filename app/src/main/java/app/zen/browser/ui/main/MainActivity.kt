@@ -351,6 +351,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     val addressFocus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     var addressFocused by remember { mutableStateOf(false) }
+    // Keyed on the tab too: a second new tab keeps the focus the field already had.
+    LaunchedEffect(addressFocused, currentTabId) { if (addressFocused) viewModel.warmUpNewTab() }
     var siteInfoOpen by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var external by remember { mutableStateOf<BrowserEvent.OpenExternal?>(null) }

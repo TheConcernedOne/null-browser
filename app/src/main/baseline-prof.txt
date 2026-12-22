@@ -1,0 +1,4 @@
+# Null's own code in the bundled baseline profile. The libraries (Compose and others) bring their own rules.
+# When Android applies it depends on how the APK was installed.
+HSPLapp/zen/browser/**;->**(**)**
+Lapp/zen/browser/**;

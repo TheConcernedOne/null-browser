@@ -45,6 +45,7 @@ import app.zen.browser.service.DownloadOffer
 import app.zen.browser.service.Downloads
 import app.zen.browser.service.resolveDownloadName
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -63,6 +64,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -70,6 +72,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.WebResponse
 import javax.inject.Inject
@@ -125,6 +128,8 @@ sealed interface BrowserEvent {
 }
 
 const val NEW_TAB_URL = "about:blank"
+private const val WARM_UP_TIMEOUT_MS = 1_000L
+private const val PASSCODE_CHECK_DEBOUNCE_MS = 100L
 const val DEFAULT_WORKSPACE_ID = "default"
 private const val THUMBNAIL_DELAY_MS = 600L
 
@@ -242,6 +247,7 @@ class MainViewModel @Inject constructor(
 
     fun setBrowserVisible(visible: Boolean) {
         browserVisible = visible
+        if (!visible) earlySession.keepOnly(null)
         sessions.values.toList().forEach { it.setBrowserVisible(visible) }
     }
 
@@ -332,7 +338,8 @@ class MainViewModel @Inject constructor(
         val open = tabs.value + if (privateHidden.value) emptyList() else _privateTabs.value
         val private = currentTab()?.isIncognito == true
         val passcode = privatePasscode // plain var: read it on the caller's thread
-        // One PBKDF2 per pause in typing (the caller debounces 100 ms and cancels); matches() runs it off the main thread.
+        // One PBKDF2 per pause in typing (the caller cancels on each key); matches() runs it off the main thread.
+        if (passcode.isNotEmpty()) delay(PASSCODE_CHECK_DEBOUNCE_MS)
         if (passcodes.matches(query, passcode)) return AddressSuggestionResult()
         return withContext(Dispatchers.IO) {
             val bookmarks = bookmarkDao.search(query.trim()).first()
@@ -391,6 +398,11 @@ class MainViewModel @Inject constructor(
     // their history is kept in savedStates and the session is recreated when the tab is shown again.
     private val sessions = LinkedHashMap<String, ZenGeckoSession>(16, 0.75f, true)
     private val savedStates = mutableMapOf<String, GeckoSession.SessionState>()
+    /** Opened while the user types and kept out of [sessions] until a page loads in it ([warmUpNewTab]). */
+    private val earlySession = EarlySession<ZenGeckoSession> { id, session ->
+        session.destroy()
+        sitePermissions.remove(id)
+    }
     // Holds the cookie jar if closing loaded private tabs leaves only suspended/blank private tabs.
     // It has no page, listeners or saved state, so blank tabs still show the private new-tab page.
     private var privateCookieKeeper: ZenGeckoSession? = null
@@ -550,6 +562,9 @@ class MainViewModel @Inject constructor(
                 val anchor = list.firstOrNull { it.id == afterTabId }
                 val insertion = anchor?.let { list.indexOf(it) + 1 } ?: list.size
                 val newTab = Tab(
+                    // The first load from the page without a tab takes over the session opened for it.
+                    id = earlySession.tabId.takeIf { _currentTabId.value == null && !isPrivate && select && url != NEW_TAB_URL }
+                        ?: UUID.randomUUID().toString(),
                     workspaceId = DEFAULT_WORKSPACE_ID,
                     parentId = anchor?.parentId,
                     url = url,
@@ -579,6 +594,23 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Opens the engine session of the new-tab page while the user is still typing. The first load otherwise waits for
+     * Gecko to start a page process: about 1.0 s for a search instead of 0.35 s (BUG-023). Private tabs are left out,
+     * because closing an unused private session could drop the private cookie jar.
+     */
+    suspend fun warmUpNewTab() {
+        startup.join()
+        val id = _currentTabId.value
+        // Room may not have listed a tab that was created a moment ago. With no tab at all, the first load creates one.
+        val tab = if (id == null) Tab(workspaceId = DEFAULT_WORKSPACE_ID)
+        else withTimeoutOrNull(WARM_UP_TIMEOUT_MS) { tabs.mapNotNull { list -> list.firstOrNull { it.id == id } }.first() }
+        if (tab == null || _currentTabId.value != id || tab.url != NEW_TAB_URL || tab.id in sessions || tab.id in savedStates) return
+        // The app may have left the screen while this waited.
+        if (!browserVisible || (id == null && earlySession.tabId != null)) return
+        earlySession.open(tab.id) { newSession(tab) }
+    }
+
     fun selectTab(tabId: String) {
         val tab = openTab(tabId) ?: return
         if (tab.isIncognito && privateHidden.value) return
@@ -591,6 +623,7 @@ class MainViewModel @Inject constructor(
             return
         }
         if (_currentTabId.value != tab?.id) { closeFind(); dismissLinkContext() }
+        earlySession.keepOnly(tab?.id)
         val previous = _currentTabId.value?.let { sessions[it] }
         val next = tab?.let { t ->
             // A new-tab page needs no engine session until something loads in it.
@@ -960,7 +993,10 @@ class MainViewModel @Inject constructor(
     fun exitFullscreen() = _currentSession.value?.session?.exitFullScreen()
     fun toggleReaderView() { _currentSession.value?.toggleReaderView() }
 
-    fun currentUrl(): String? = currentTab()?.let { sessions[it.id]?.getUrl() ?: it.url }?.takeUnless { it == NEW_TAB_URL }
+    /** A session that hasn't reached its first page still reports the blank one; the tab already knows where it is going. */
+    fun currentUrl(): String? = currentTab()?.let { tab ->
+        sessions[tab.id]?.getUrl()?.takeUnless { it == NEW_TAB_URL } ?: tab.url.takeUnless { it == NEW_TAB_URL }
+    }
 
     fun toggleBookmark() {
         val url = currentUrl() ?: return
@@ -995,16 +1031,18 @@ class MainViewModel @Inject constructor(
     // Sessions
     // ---------------------------------------------------------------------------------------------------------
 
+    private fun newSession(tab: Tab) = ZenGeckoSession(
+        context = getApplication(),
+        tabId = tab.id,
+        isIncognito = tab.isIncognito,
+        userAgent = tab.userAgent,
+        historyRecorder = historyRecorder.takeUnless { tab.isIncognito },
+        sitePermissions = sitePermissions.getOrPut(tab.id) { SitePermissionState() },
+    )
+
     private fun sessionFor(tab: Tab): ZenGeckoSession {
         sessions[tab.id]?.let { return it }
-        val session = ZenGeckoSession(
-            context = getApplication(),
-            tabId = tab.id,
-            isIncognito = tab.isIncognito,
-            userAgent = tab.userAgent,
-            historyRecorder = historyRecorder.takeUnless { tab.isIncognito },
-            sitePermissions = sitePermissions.getOrPut(tab.id) { SitePermissionState() },
-        )
+        val session = earlySession.take(tab.id) ?: newSession(tab)
         session.setBrowserVisible(browserVisible)
         if (tab.isIncognito) {
             // The new private session is open before the temporary cookie keeper closes.
@@ -1202,6 +1240,7 @@ class MainViewModel @Inject constructor(
 
     /** Keep playback, the visible session, and a private cookie keeper through memory pressure. */
     fun onTrimMemory() {
+        earlySession.keepOnly(null)
         val current = _currentTabId.value
         suspendableSessionIds(sessions.keys.toList(), current, _privateTabs.value.mapTo(HashSet()) { it.id }, playingSessionIds())
             .filterNot { it in pendingPagePrompts }.forEach { id ->
@@ -1256,6 +1295,7 @@ class MainViewModel @Inject constructor(
     override fun onCleared() {
         super.onCleared()
         cancelDownload()
+        earlySession.keepOnly(null)
         sessions.values.forEach { it.destroy() }
         sessions.clear()
         sitePermissions.clear()
