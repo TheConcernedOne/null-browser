@@ -81,10 +81,10 @@ fun Modifier.zenRaised(shape: Shape): Modifier = with(ZenTheme.chrome.surfaces) 
 @Composable
 fun Modifier.zenCard(shape: Shape): Modifier = with(ZenTheme.chrome.surfaces) { background(card, shape).topLight(shape, light) }
 
-/** Bottom sheets, menus and popovers. */
+/** Bottom sheets, menus, popovers and prompts. It takes the touches on it, so a page underneath never reacts. */
 @Composable
 fun Modifier.zenSheet(shape: Shape): Modifier = with(ZenTheme.chrome.surfaces) {
-    softShadow(shape, shadow).background(sheet, shape).topLight(shape, light)
+    pointerInput(Unit) {}.softShadow(shape, shadow).background(sheet, shape).topLight(shape, light)
 }
 
 /** The address field, search fields and the track of a segmented control. */

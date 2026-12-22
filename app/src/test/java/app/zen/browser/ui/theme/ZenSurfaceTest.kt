@@ -63,9 +63,12 @@ class ZenSurfaceTest {
     }
 
     /** What sits on glass must take the touch, or a row scrolled under a bar reacts to it. */
-    @Test fun glassTakesTouches() {
+    @Test fun glassAndSheetsTakeTouches() {
         val source = File("src/main/java/app/zen/browser/ui/theme/ZenSurface.kt").readText()
         assertTrue(source.substringAfter("fun Modifier.zenGlass").contains("pointerInput(Unit)"))
+        // Prompts such as "Translate this page?" float over a live page.
+        assertTrue(source.substringAfter("fun Modifier.zenSheet").substringBefore("fun Modifier.zenWell").contains("pointerInput(Unit)"))
+        assertTrue(File("src/main/java/app/zen/browser/ui/main/MainActivity.kt").readText().contains("Column(chromeInsets.pointerInput(Unit) {})"))
     }
 
     /** Private pages take their colours from the mode theme, and each tray mode records its own glass. */

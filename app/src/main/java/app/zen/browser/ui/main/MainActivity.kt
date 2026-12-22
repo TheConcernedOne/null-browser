@@ -6,6 +6,7 @@
 
 package app.zen.browser.ui.main
 
+import androidx.compose.ui.input.pointer.pointerInput
 import app.zen.browser.ui.theme.ZenPrivateColorScheme
 import app.zen.browser.ui.theme.ZenSnackbarHost
 import androidx.compose.foundation.layout.padding
@@ -805,7 +806,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                                         WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Horizontal + edge),
                                     )
                                 } else Modifier
-                                Column(chromeInsets) {
+                                // Takes the touches between its buttons: in full-screen browsing it lies over the page.
+                                Column(chromeInsets.pointerInput(Unit) {}) {
                                     if (immersivePage && tablet && position == ToolbarPosition.TOP) tabStrip()
                                     toolbar()
                                 }
