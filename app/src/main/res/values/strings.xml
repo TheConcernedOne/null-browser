@@ -137,4 +137,30 @@
         <item quantity="one">%d pinned stays</item>
         <item quantity="other">%d pinned stay</item>
     </plurals>
+
+    <!-- Essentials -->
+    <string name="essentials">Essentials</string>
+    <string name="essentials_edit">Edit</string>
+    <string name="essentials_edit_label">Edit Essentials</string>
+    <string name="essentials_done">Done</string>
+    <string name="essentials_done_label">Done editing Essentials</string>
+    <string name="essentials_hint">Keep up to %1$d sites one tap away. Each one stays open where you left it.</string>
+    <string name="essentials_add_tile">Add</string>
+    <string name="essentials_add">Add to Essentials</string>
+    <string name="essentials_remove">Remove from Essentials</string>
+    <string name="essentials_go_home">Go to home page</string>
+    <string name="essentials_move_earlier">Move earlier</string>
+    <string name="essentials_move_later">Move later</string>
+    <string name="essentials_used">%1$d of %2$d used</string>
+    <string name="essentials_choose_tab">Choose an open tab.</string>
+    <string name="essentials_no_tabs">No open tabs to add. Open a site first, then choose Add to Essentials in its menu.</string>
+    <string name="essentials_added">Added to Essentials</string>
+    <string name="essentials_removed">Moved back to your tabs</string>
+    <!-- Read by TalkBack: page title, then address -->
+    <string name="essentials_tile_label">%1$s, %2$s</string>
+    <string name="essentials_tile_edit_label">Edit %1$s, %2$s</string>
+    <string name="essentials_moved">Moved to %1$d of %2$d</string>
+    <!-- Heading over the tab cards when Essentials are shown above them -->
+    <string name="tabs_heading">Tabs</string>
+    <string name="delete_open_tabs_note">This closes all tabs, including pinned tabs, and removes your Essentials.</string>
 </resources>

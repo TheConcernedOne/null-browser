@@ -67,6 +67,20 @@ class TabDaoTest {
     }
 
     @Test
+    fun setTabPlace_movesATabToEssentialsWithoutTouchingItsPage() = runTest {
+        val tab = Tab(id = "t", workspaceId = "A", url = "https://example.com/", title = "Example", isPinned = true, parentId = "g")
+        dao.insertTab(tab)
+
+        dao.setTabPlace("t", isEssential = true, homeUrl = "https://example.com/", isPinned = false, parentId = null)
+        dao.setTabUrl("t", "https://example.com/deep", tab.lastAccessed)
+
+        assertEquals(
+            tab.copy(isEssential = true, homeUrl = "https://example.com/", isPinned = false, parentId = null, url = "https://example.com/deep"),
+            dao.allTabs().single(),
+        )
+    }
+
+    @Test
     fun deleteTabsByWorkspace_removesOnlyTabsInThatWorkspace() = runTest {
         val otherTab = Tab(id = "b1", workspaceId = "B")
         dao.insertTab(Tab(id = "a1", workspaceId = "A"))

@@ -1,0 +1,148 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package app.zen.browser.ui.main
+
+import app.zen.browser.model.Tab
+
+// Essentials: up to 8 sites with a fixed place on every surface. Each one is a tab that left the tab list, with the
+// page it stands for in [Tab.homeUrl]. Pure helpers, so the rules are unit-tested.
+
+const val MAX_ESSENTIALS = 8
+
+/** The normal (not private) open tabs, split once so no surface can show a tab in both places. */
+data class OpenTabs(
+    val normal: List<Tab> = emptyList(),
+    val essentials: List<Tab> = emptyList(),
+    /** False until the database answers, so a start doesn't flash the "no Essentials yet" page. */
+    val loaded: Boolean = true,
+) {
+    val all: List<Tab> get() = essentials + normal
+
+    /** Built with the lists, off the UI's composition. */
+    val tiles: List<EssentialTile> = essentials.map(::essentialTile)
+}
+
+/** [tabs] in stored order. Normal tabs come out in tab manager order (pinned first). */
+internal fun splitEssentials(tabs: List<Tab>): OpenTabs {
+    val (essentials, normal) = tabs.partition { it.isEssential }
+    return OpenTabs(pinnedFirst(normal), essentials)
+}
+
+/** Only http and https pages can be Essentials. Prefix check, because real page addresses often fail URI parsing. */
+internal fun isWebPage(url: String): Boolean =
+    (url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)) &&
+        displayHost(url).isNotEmpty()
+
+internal fun canBeEssential(tab: Tab): Boolean = !tab.isIncognito && !tab.isEssential && isWebPage(tab.url)
+
+/** Open tabs the Add list offers, most recently used first. */
+internal fun essentialCandidates(normalTabs: List<Tab>): List<Tab> =
+    normalTabs.filter(::canBeEssential).sortedByDescending { it.lastAccessed }
+
+/**
+ * [tabId] becomes the last Essential, leaving its pin and group. [liveUrl] is what its page shows now, which the
+ * stored address can lag behind. Null when it can't be added or all places are taken.
+ */
+internal fun withEssential(open: OpenTabs, tabId: String, liveUrl: String? = null): OpenTabs? {
+    if (open.essentials.size >= MAX_ESSENTIALS) return null
+    val tab = open.normal.firstOrNull { it.id == tabId } ?: return null
+    val home = listOfNotNull(liveUrl, tab.url).firstOrNull(::isWebPage) ?: return null
+    return OpenTabs(
+        normal = open.normal.filter { it.id != tabId },
+        essentials = open.essentials + tab.copy(isEssential = true, homeUrl = home, isPinned = false, parentId = null),
+    )
+}
+
+/** [tabId] becomes the first unpinned tab. */
+internal fun withoutEssential(open: OpenTabs, tabId: String): OpenTabs? {
+    val tab = open.essentials.firstOrNull { it.id == tabId } ?: return null
+    val (pinned, others) = open.normal.partition { it.isPinned }
+    return OpenTabs(
+        normal = pinned + tab.copy(isEssential = false, homeUrl = null, isPinned = false, parentId = null) + others,
+        essentials = open.essentials.filter { it.id != tabId },
+    )
+}
+
+/**
+ * Puts the tab back where [before] had it: as an Essential, pinned, in its group (if that still exists) or plain.
+ * [order] is every id before the change; tabs opened since then go last.
+ */
+internal fun withEssentialUndone(open: OpenTabs, before: Tab, order: List<String>, groupIds: Set<String>): OpenTabs? {
+    val tab = open.all.firstOrNull { it.id == before.id } ?: return null
+    if (tab.isEssential == before.isEssential) return null
+    if (before.isEssential && open.essentials.size >= MAX_ESSENTIALS) return null
+    val restored = tab.copy(
+        isEssential = before.isEssential, homeUrl = before.homeUrl, isPinned = before.isPinned,
+        parentId = before.parentId?.takeIf { it in groupIds },
+    )
+    val place = order.withIndex().associate { (i, id) -> id to i }
+    return splitEssentials(
+        open.all.map { if (it.id == tab.id) restored else it }.sortedBy { place[it.id] ?: Int.MAX_VALUE },
+    )
+}
+
+/** Moves [tabId] one place earlier (-1) or later (1). Null at either end. */
+internal fun movedEssential(open: OpenTabs, tabId: String, step: Int): OpenTabs? {
+    val from = open.essentials.indexOfFirst { it.id == tabId }
+    val to = from + step
+    if (from < 0 || to !in open.essentials.indices) return null
+    return open.copy(essentials = open.essentials.toMutableList().apply { add(to, removeAt(from)) })
+}
+
+/** What a tile shows. All of it comes from the home page except [title] and [url], which follow the live tab. */
+data class EssentialTile(
+    val id: String,
+    val label: String,
+    val title: String,
+    val host: String,
+    val address: String,
+    val url: String,
+    val avatar: SiteAvatar,
+)
+
+internal fun essentialTile(tab: Tab): EssentialTile {
+    val home = tab.homeUrl ?: tab.url
+    val host = displayHost(home)
+    return EssentialTile(
+        id = tab.id,
+        label = essentialLabel(host),
+        title = tab.title.ifBlank { host },
+        host = host,
+        address = suggestionDisplayUrl(home),
+        url = tab.url,
+        avatar = siteAvatar(home, tab.title),
+    )
+}
+
+/** The tray's search over the tiles: like a tab, by title or address, plus the home page. */
+internal fun filterEssentials(tiles: List<EssentialTile>, query: String): List<EssentialTile> {
+    val term = query.trim()
+    return if (term.isEmpty()) tiles else tiles.filter { tile ->
+        listOf(tile.title, tile.address, tile.url).any { it.contains(term, ignoreCase = true) }
+    }
+}
+
+private val hostPrefixes = setOf("www", "m", "mobile")
+private val secondLevelEndings = setOf("co", "com", "org", "net", "gov", "ac", "edu")
+
+/** The site's name in a [displayHost]: without www. and the ending ("news.bbc.co.uk" is "news.bbc"). */
+internal fun essentialLabel(host: String): String {
+    val name = host.lowercase()
+    var labels = name.split('.').filter { it.isNotEmpty() }
+    // An IP address has no ending to drop.
+    if (labels.size < 2 || name.startsWith('[') || labels.all { part -> part.all { it.isDigit() } }) return name
+    while (labels.size > 2 && labels.first() in hostPrefixes) labels = labels.drop(1)
+    val country = labels.last().length == 2
+    labels = labels.dropLast(1)
+    if (country && labels.size > 1 && labels.last() in secondLevelEndings) labels = labels.dropLast(1)
+    return labels.joinToString(".")
+}
+
+/** Tiles per row: fewer at large text, so labels keep their room. */
+internal fun essentialColumns(fontScale: Float): Int = when {
+    fontScale >= 2f -> 2
+    fontScale >= 1.3f -> 3
+    else -> 4
+}

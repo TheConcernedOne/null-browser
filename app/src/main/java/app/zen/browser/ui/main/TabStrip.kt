@@ -6,6 +6,7 @@ package app.zen.browser.ui.main
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -81,6 +83,21 @@ private val STRIP_HEIGHT = 48.dp
 private fun hasDivider(tabs: List<Tab>): Boolean = tabs.any { it.isPinned } && tabs.any { !it.isPinned }
 private val TAB_HEIGHT = 40.dp
 
+/**
+ * Place of [currentTabId] in the strip: Essentials, then pinned tabs, then the others, with a divider (a list item of
+ * its own) between the parts that exist. -1 when it isn't there.
+ */
+internal fun stripIndex(tabs: List<Tab>, essentialIds: List<String>, currentTabId: String?): Int {
+    essentialIds.indexOf(currentTabId).let { if (it >= 0) return it }
+    val index = tabs.indexOfFirst { it.id == currentTabId }
+    if (index < 0) return -1
+    val afterPinned = if (!tabs[index].isPinned && hasDivider(tabs)) 1 else 0
+    return index + afterPinned + if (essentialIds.isEmpty()) 0 else essentialIds.size + 1
+}
+
+/** What the Essentials, their gaps and the divider take from the tabs' room. */
+private fun essentialsWidthDp(count: Int): Int = if (count == 0) 0 else count * (48 + 4) + 1 + 4
+
 @Composable
 fun TabStrip(
     tabs: List<Tab>,
@@ -91,17 +108,16 @@ fun TabStrip(
     onNewTab: () -> Unit,
     modifier: Modifier = Modifier,
     onUnpinTab: (String) -> Unit = {},
+    essentials: List<EssentialTile> = emptyList(),
+    onEssentialMenu: (String) -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val groupsById = remember(groups) { groups.associateBy { it.id } }
     val state = rememberLazyListState()
     val motion = ZenTheme.motion
     // Keep the selected tab in view, as Firefox does when a tab is opened or picked elsewhere.
-    LaunchedEffect(currentTabId, tabs.size) {
-        // The divider after the pinned tabs is a list item of its own, so unpinned tabs sit one place later.
-        val index = tabs.indexOfFirst { it.id == currentTabId }.let { i ->
-            if (i >= 0 && !tabs[i].isPinned && hasDivider(tabs)) i + 1 else i
-        }
+    LaunchedEffect(currentTabId, tabs.size, essentials.size) {
+        val index = stripIndex(tabs, essentials.map { it.id }, currentTabId)
         if (index >= 0) {
             val visible = state.layoutInfo.visibleItemsInfo
             if (visible.none { it.index == index && it.offset >= 0 && it.offset + it.size <= state.layoutInfo.viewportEndOffset }) {
@@ -118,7 +134,7 @@ fun TabStrip(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-            val tabWidth = stripTabWidthDp(maxWidth.value.toInt(), tabs.size).dp
+            val tabWidth = stripTabWidthDp(maxWidth.value.toInt() - essentialsWidthDp(essentials.size), tabs.size).dp
             LazyRow(
                 state = state,
                 horizontalArrangement = Arrangement.spacedBy(ZenSpacing.xs),
@@ -142,6 +158,12 @@ fun TabStrip(
                 val itemMotion: LazyItemScope.() -> Modifier = {
                     Modifier.animateItem(fadeInSpec = motion.standard(), placementSpec = motion.standard(), fadeOutSpec = motion.exit())
                 }
+                items(essentials, key = { it.id }) { tile ->
+                    StripEssential(tile, tile.id == currentTabId, { onSelectTab(tile.id) }, { onEssentialMenu(tile.id) }, itemMotion())
+                }
+                if (essentials.isNotEmpty() && tabs.isNotEmpty()) item(key = "essentials-divider") {
+                    Box(Modifier.width(1.dp).height(20.dp).background(colors.outlineVariant))
+                }
                 items(pinned, key = { it.id }) { stripTab(it, itemMotion()) }
                 if (hasDivider(tabs)) item(key = "pinned-divider") {
                     Box(Modifier.width(1.dp).height(20.dp).background(colors.outlineVariant))
@@ -153,6 +175,27 @@ fun TabStrip(
             Icon(Icons.Default.Add, contentDescription = if (tabs.any { it.isIncognito }) "New private tab" else "New tab")
         }
     }
+}
+
+/** An Essential in the strip: its disc alone, as wide as it can be pressed. */
+@Composable
+private fun StripEssential(tile: EssentialTile, selected: Boolean, onOpen: () -> Unit, onMenu: () -> Unit, modifier: Modifier) {
+    val label = stringResource(R.string.essentials_tile_label, tile.title, tile.address)
+    Box(
+        modifier
+            .width(ZenSize.touchTarget)
+            .height(TAB_HEIGHT)
+            .clip(RoundedCornerShape(ZenRadius.s))
+            .background(if (selected) ZenTheme.chrome.layerStrong else Color.Transparent)
+            .combinedClickable(
+                role = Role.Tab, onLongClickLabel = stringResource(R.string.essentials_edit), onLongClick = onMenu, onClick = onOpen,
+            )
+            .semantics {
+                contentDescription = label
+                this.selected = selected
+            },
+        contentAlignment = Alignment.Center,
+    ) { LetterDisc(tile.avatar) }
 }
 
 @Composable

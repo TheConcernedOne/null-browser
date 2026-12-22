@@ -118,6 +118,10 @@ sealed interface BrowserEvent {
     ) : BrowserEvent
     /** A swipe or close hit a pinned tab; the snackbar offers Unpin. */
     data class PinnedStayPut(val tabIds: Set<String>) : BrowserEvent
+    /** A tab became an Essential or went back to the tabs. [before] and [order] let Undo put it back. */
+    data class EssentialsChanged(val before: Tab, val order: List<String>) : BrowserEvent {
+        val added: Boolean get() = !before.isEssential
+    }
     data class InactiveTabsClosed(val count: Int) : BrowserEvent
     data class TabOpened(val tabId: String, val isPrivate: Boolean) : BrowserEvent
     data class PermissionBlocked(val notice: PermissionNotice) : BrowserEvent
@@ -168,10 +172,13 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    /** Normal tabs, in tab manager order. Room remains their source of truth. */
-    val tabs: StateFlow<List<Tab>> = tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID)
-        .map { pinnedFirst(it) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    /** Normal tabs and Essentials, in order. One flow, so a tab moves between them in one step. Room is the source of truth. */
+    val openTabs: StateFlow<OpenTabs> = tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID)
+        .map { splitEssentials(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, OpenTabs(loaded = false))
+
+    /** What the tab counter, tray and swipe work on. Lookups of any open tab use [openTab], which includes Essentials. */
+    private val tabs: List<Tab> get() = openTabs.value.normal
 
     /** Private tabs and their metadata live only in this ViewModel, never in a DAO or saved instance state. */
     private val _privateTabs = MutableStateFlow<List<Tab>>(emptyList())
@@ -218,7 +225,7 @@ class MainViewModel @Inject constructor(
         if (!_privateLockEnabled.value) return
         setPrivateUnlocked(false)
         if (currentTab()?.isIncognito == true) {
-            showTab(tabs.value.filterNot { it.isIncognito }.maxByOrNull { it.lastAccessed })
+            showTab(tabs.filterNot { it.isIncognito }.maxByOrNull { it.lastAccessed })
         }
     }
 
@@ -229,8 +236,8 @@ class MainViewModel @Inject constructor(
     private val _currentTabId = MutableStateFlow<String?>(null)
     val currentTabId: StateFlow<String?> = _currentTabId.asStateFlow()
 
-    val isBookmarked: StateFlow<Boolean> = combine(tabs, privateTabs, currentTabId) { normal, private, id ->
-        findOpenTab(normal, private, id)?.url.orEmpty()
+    val isBookmarked: StateFlow<Boolean> = combine(openTabs, privateTabs, currentTabId) { open, private, id ->
+        findOpenTab(open.all, private, id)?.url.orEmpty()
     }.distinctUntilChanged().flatMapLatest { bookmarkDao.isBookmarked(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
@@ -333,7 +340,7 @@ class MainViewModel @Inject constructor(
     }
 
     suspend fun suggestAddress(query: String): AddressSuggestionResult {
-        val open = tabs.value + if (privateHidden.value) emptyList() else _privateTabs.value
+        val open = openTabs.value.all + if (privateHidden.value) emptyList() else _privateTabs.value
         val private = currentTab()?.isIncognito == true
         val passcode = privatePasscode // plain var: read it on the caller's thread
         // One PBKDF2 per pause in typing (the caller cancels on each key); matches() runs it off the main thread.
@@ -461,18 +468,18 @@ class MainViewModel @Inject constructor(
                 .distinctUntilChanged().collect { value ->
                     val list = tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID).first()
                     val ids = inactiveTabIds(list, _currentTabId.value, CloseInactiveTabs.fromPref(value), System.currentTimeMillis()) - playingSessionIds()
-                    closeTabsInternal(ids, normalTabs = list, inactive = true)?.join()
+                    closeTabsInternal(ids, normalTabs = splitEssentials(list).normal, inactive = true)?.join()
                 }
         }
         viewModelScope.launch {
             // If the selected tab disappears from the database (closed elsewhere) fall back to another one.
-            tabs.collect { list ->
+            openTabs.collect { open ->
                 val current = _currentTabId.value
                 if (current != null && _privateTabs.value.none { it.id == current } &&
-                    list.none { it.id == current } && !autoSelectOnLoad &&
+                    open.all.none { it.id == current } && !autoSelectOnLoad &&
                     tabDao.getTab(current).first() == null
                 ) {
-                    showTab(list.maxByOrNull { it.lastAccessed })
+                    showTab(open.normal.maxByOrNull { it.lastAccessed })
                 }
             }
         }
@@ -482,7 +489,8 @@ class MainViewModel @Inject constructor(
         prefs.observe(key, default).asFlow().stateIn(viewModelScope, SharingStarted.Eagerly, default)
 
     private suspend fun selectMostRecentTab() {
-        val list = tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID).first()
+        // Never an Essential: a tile loads only when it is tapped.
+        val list = splitEssentials(tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID).first()).normal
         showTab(list.maxByOrNull { it.lastAccessed })
         autoSelectOnLoad = false
     }
@@ -491,13 +499,13 @@ class MainViewModel @Inject constructor(
     // Tabs
     // ---------------------------------------------------------------------------------------------------------
 
-    private fun openTab(tabId: String?): Tab? = findOpenTab(tabs.value, _privateTabs.value, tabId)
+    private fun openTab(tabId: String?): Tab? = findOpenTab(openTabs.value.all, _privateTabs.value, tabId)
 
-    private fun normalTab(tabId: String): Tab? = tabs.value.firstOrNull { it.id == tabId && !it.isIncognito }
+    private fun normalTab(tabId: String): Tab? = openTabs.value.all.firstOrNull { it.id == tabId && !it.isIncognito }
 
     /** Tabs that may join a group: normal and not pinned (a pinned tab belongs to the pinned section). */
     private fun normalIds(ids: Set<String>): Set<String> =
-        tabs.value.filter { it.id in ids && !it.isIncognito && !it.isPinned }.mapTo(HashSet()) { it.id }
+        tabs.filter { it.id in ids && !it.isIncognito && !it.isPinned }.mapTo(HashSet()) { it.id }
 
     private fun updatePrivateTab(tabId: String, change: (Tab) -> Tab) {
         _privateTabs.update { list -> list.map { if (it.id == tabId) change(it) else it } }
@@ -555,7 +563,8 @@ class MainViewModel @Inject constructor(
             startup.join()
             if (isPrivate && privateHidden.value) return@launch
             val tab = tabWrites.withLock {
-                val list = if (isPrivate) _privateTabs.value else tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID).first()
+                val list = if (isPrivate) _privateTabs.value
+                else tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID).first().filterNot { it.isEssential }
                 val anchor = list.firstOrNull { it.id == afterTabId }
                 val insertion = anchor?.let { list.indexOf(it) + 1 } ?: list.size
                 val newTab = Tab(
@@ -597,7 +606,7 @@ class MainViewModel @Inject constructor(
         val id = _currentTabId.value ?: return
         viewModelScope.launch {
             // Room may not have listed a tab that was created a moment ago.
-            val tab = withTimeoutOrNull(WARM_UP_TIMEOUT_MS) { tabs.mapNotNull { list -> list.firstOrNull { it.id == id } }.first() }
+            val tab = withTimeoutOrNull(WARM_UP_TIMEOUT_MS) { openTabs.mapNotNull { open -> open.all.firstOrNull { it.id == id } }.first() }
             if (tab == null || _currentTabId.value != id || !isUnusedNewTab(tab, sessions.keys, savedStates.keys, null)) return@launch
             warmTabId = id
             sessionFor(tab)
@@ -647,7 +656,7 @@ class MainViewModel @Inject constructor(
 
     /** Closes the shown mode; the tray can show a different mode from the current page. */
     fun closeAllTabs(isPrivate: Boolean = currentTab()?.isIncognito == true) =
-        closeTabs(closeAllIds(if (isPrivate) _privateTabs.value else tabs.value, isPrivate))
+        closeTabs(closeAllIds(if (isPrivate) _privateTabs.value else tabs, isPrivate))
 
     /** Browsing-data deletion: no Undo, no close event, and private tabs remain in memory. */
     fun deleteAllNormalTabs(onDone: (Boolean) -> Unit) {
@@ -692,9 +701,9 @@ class MainViewModel @Inject constructor(
     /** Closes [ids]; one Undo restores all of them with their history. */
     fun closeTabs(ids: Set<String>) {
         // Pinned tabs never close from here: unpin first. Deleting browsing data is the one path that closes them.
-        val pinned = tabs.value.filter { it.id in ids && it.isPinned }
+        val pinned = tabs.filter { it.id in ids && it.isPinned }
         if (pinned.isEmpty()) { closeTabsInternal(ids); return }
-        val allowed = closableIds(tabs.value, ids)
+        val allowed = closableIds(tabs, ids)
         if (allowed.isEmpty()) _events.tryEmit(BrowserEvent.PinnedStayPut(pinned.mapTo(HashSet()) { it.id }))
         else closeTabsInternal(allowed, pinnedKept = pinned.size)
     }
@@ -709,7 +718,7 @@ class MainViewModel @Inject constructor(
         pinnedKept: Int = 0,
     ): Job? {
         // A cached download can finish before Room's tab-list flow observes the new insert.
-        val normal = (normalTabs ?: tabs.value).let { list ->
+        val normal = (normalTabs ?: tabs).let { list ->
             if (justOpened != null && !justOpened.isIncognito && list.none { it.id == justOpened.id }) list + justOpened else list
         }
         val privateList = _privateTabs.value
@@ -828,7 +837,7 @@ class MainViewModel @Inject constructor(
         tabId: String, pinned: Boolean, announce: Boolean = true, undoable: Boolean = false,
         regroupId: String? = null, restoreOrder: List<String> = emptyList(),
     ) {
-        if (tabs.value.none { it.id == tabId && !it.isIncognito }) return
+        if (tabs.none { it.id == tabId && !it.isIncognito }) return
         viewModelScope.launch {
             // Under the write lock, from the database: two quick taps each see the other's result, not a stale list.
             val event = tabWrites.withLock {
@@ -854,14 +863,17 @@ class MainViewModel @Inject constructor(
     }
 
     /** Normal tabs as stored, in tab manager order (pinned first). Call inside the write lock. */
-    private suspend fun freshNormalTabs(): List<Tab> = pinnedFirst(
+    private suspend fun freshNormalTabs(): List<Tab> = freshTabs().normal
+
+    /** Every tab but private ones, as stored. Call inside the write lock. */
+    private suspend fun freshTabs(): OpenTabs = splitEssentials(
         tabDao.allTabs().filter { !it.isIncognito && it.workspaceId == DEFAULT_WORKSPACE_ID }
             .sortedWith(compareBy<Tab> { it.sortOrder }.thenByDescending { it.lastAccessed }),
     )
 
     /** Unpins every pinned tab in [ids] in one write (selection mode); the first selected stays the first unpinned. */
     fun unpinTabs(ids: Set<String>) {
-        if (tabs.value.none { it.id in ids && it.isPinned }) return
+        if (tabs.none { it.id in ids && it.isPinned }) return
         viewModelScope.launch {
             val count = tabWrites.withLock {
                 db.withTransaction {
@@ -887,13 +899,75 @@ class MainViewModel @Inject constructor(
 
     /** Moves [tabId] to [targetId]'s position within the same section (pinned or not). */
     fun moveTab(tabId: String, targetId: String) {
-        val list = tabs.value.filterNot { it.isIncognito }
+        val list = tabs.filterNot { it.isIncognito }
         val dragged = list.firstOrNull { it.id == tabId } ?: return
         val target = list.firstOrNull { it.id == targetId } ?: return
         if (dragged.isPinned != target.isPinned || tabId == targetId) return
         val ordered = reorderedTabs(list, dragged, target)
         // One transaction, so the list observes a single reordering instead of one emission per row.
         viewModelScope.launch { db.withTransaction { ordered.forEachIndexed { i, t -> tabDao.updateTabOrder(t.id, i) } } }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Essentials (rules in Essentials.kt)
+    // ---------------------------------------------------------------------------------------------------------
+
+    /** Applies [change] to the stored tabs in one write, or nothing when it returns null. Returns the tabs before it. */
+    private suspend fun changeEssentials(change: (OpenTabs) -> OpenTabs?): OpenTabs? = tabWrites.withLock {
+        db.withTransaction {
+            val before = freshTabs()
+            val after = change(before) ?: return@withTransaction null
+            val stored = before.all.associateBy { it.id }
+            for (section in listOf(after.essentials, after.normal)) section.forEachIndexed { i, tab ->
+                val old = stored.getValue(tab.id)
+                if (tab != old) tabDao.setTabPlace(tab.id, tab.isEssential, tab.homeUrl, tab.isPinned, tab.parentId)
+                if (i != old.sortOrder) tabDao.updateTabOrder(tab.id, i)
+            }
+            before
+        }
+    }
+
+    private fun emitEssentialsChanged(tabId: String, before: OpenTabs?) {
+        val all = before?.all ?: return
+        _events.tryEmit(BrowserEvent.EssentialsChanged(all.first { it.id == tabId }, all.map { it.id }))
+    }
+
+    /** The page [tabId] shows now becomes its home page. */
+    fun addEssential(tabId: String) {
+        // An Essential must never close itself the way a tab opened for a download does.
+        downloadTabCandidates.remove(tabId)
+        val liveUrl = sessions[tabId]?.getUrl()
+        viewModelScope.launch { emitEssentialsChanged(tabId, changeEssentials { withEssential(it, tabId, liveUrl) }) }
+    }
+
+    /** Back to the normal tabs, open or not. */
+    fun removeEssential(tabId: String) {
+        viewModelScope.launch {
+            val before = changeEssentials { withoutEssential(it, tabId) } ?: return@launch
+            // Counts as used now, or "Close inactive tabs" could take a tile that was not opened for a while.
+            tabDao.updateLastAccessed(tabId, System.currentTimeMillis())
+            emitEssentialsChanged(tabId, before)
+        }
+    }
+
+    fun undoEssential(event: BrowserEvent.EssentialsChanged) {
+        val groupIds = groups.value.mapTo(HashSet()) { it.id }
+        viewModelScope.launch { changeEssentials { withEssentialUndone(it, event.before, event.order, groupIds) } }
+    }
+
+    /** [step] is -1 for earlier, 1 for later. */
+    fun moveEssential(tabId: String, step: Int) {
+        viewModelScope.launch { changeEssentials { movedEssential(it, tabId, step) } }
+    }
+
+    /** Opens the home page in the Essential's own tab, so Back returns to the page it was on. */
+    fun openEssentialHome(tabId: String) {
+        val tab = openTabs.value.essentials.firstOrNull { it.id == tabId } ?: return
+        val home = tab.homeUrl ?: return
+        // A tab with no page yet loads its address when shown: let that be the home page instead of loading twice.
+        val cold = tabId !in sessions && tabId !in savedStates
+        showTab(if (cold) tab.copy(url = home) else tab)
+        if (!cold) loadUrl(home)
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -957,7 +1031,7 @@ class MainViewModel @Inject constructor(
      * with them; until then a group without tabs simply isn't shown.
      */
     fun deleteGroup(groupId: String) {
-        closeTabs(tabs.value.filter { it.parentId == groupId }.mapTo(HashSet()) { it.id })
+        closeTabs(tabs.filter { it.parentId == groupId }.mapTo(HashSet()) { it.id })
     }
 
     /** One-time move from workspaces to tab groups; does nothing once every tab is in the default list. */
@@ -1307,8 +1381,12 @@ class MainViewModel @Inject constructor(
 internal fun isUnusedNewTab(tab: Tab, liveIds: Set<String>, savedIds: Set<String>, warmId: String?): Boolean =
     tab.url == NEW_TAB_URL && tab.id !in savedIds && (tab.id !in liveIds || tab.id == warmId)
 
-/** The visible new-tab page counts as one even before a persistent tab exists. Saved blank tabs count normally. */
-internal fun visibleTabCount(tabs: List<Tab>): Int = tabs.size.coerceAtLeast(1)
+/**
+ * The visible new-tab page counts as one even before a persistent tab exists. Saved blank tabs count normally.
+ * An Essential on screen is not one of the tabs, so then the count can be 0.
+ */
+internal fun visibleTabCount(tabs: List<Tab>, onEssential: Boolean = false): Int =
+    if (onEssential) tabs.size else tabs.size.coerceAtLeast(1)
 
 /** The page's title, or its host when the page has none; null when there's nothing to show yet. */
 internal fun tabTitleFor(title: String, url: String?): String? = when {

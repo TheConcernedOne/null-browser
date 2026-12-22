@@ -5,16 +5,13 @@
 package app.zen.browser.ui.main
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -41,11 +38,10 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.zen.browser.gecko.PageSwipe
@@ -180,13 +176,18 @@ private fun PageMessage(
 }
 
 /**
- * New-tab page: the ring mark and the tabs you used most recently. The toolbar holds the only address field.
+ * New-tab page: the ring mark, Essentials and the tabs you used most recently. The toolbar holds the only address field.
  * No feeds, no suggestions from the network.
  */
 @Composable
 fun NewTabPage(
     recentTabs: List<Tab>,
     onOpenTab: (String) -> Unit,
+    /** Null while the tabs are still being read. */
+    essentials: List<EssentialTile>?,
+    editingEssentials: Boolean,
+    essentialActions: EssentialActions,
+    bottomSpace: Dp,
     isPrivate: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -203,10 +204,9 @@ fun NewTabPage(
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = ZenSpacing.xl, vertical = ZenSpacing.xxxl),
+                .padding(start = ZenSpacing.l, end = ZenSpacing.l, top = 40.dp, bottom = bottomSpace + ZenSpacing.xl),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(ZenSpacing.xxl))
             val markModifier = if (!isPrivate) {
                 val anchor = LocalZenMarkAnchor.current
                 DisposableEffect(anchor) {
@@ -217,7 +217,6 @@ fun NewTabPage(
             } else Modifier
             ZenMarkLarge(accent = colors.primary, ink = colors.onSurface, modifier = markModifier)
             Spacer(Modifier.height(ZenSpacing.l))
-            Spacer(Modifier.height(ZenSpacing.xl))
             if (isPrivate) {
                 Text(
                     "Private tab: Null won't save history or this tab.",
@@ -225,46 +224,12 @@ fun NewTabPage(
                     color = colors.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-            } else if (recent.isNotEmpty()) {
-                Text(
-                    "Recent tabs",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = ZenSpacing.s)
-                        .semantics { heading() },
-                )
-                recent.forEach { tab ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = ZenSize.touchTarget)
-                            .clickable(role = Role.Button, onClickLabel = "Switch to tab") { onOpenTab(tab.id) }
-                            .padding(vertical = ZenSpacing.s),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TabAvatar(tab, selected = false)
-                        Spacer(Modifier.size(ZenSpacing.m))
-                        Column(Modifier.weight(1f)) {
-                            Text(tab.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                displayHost(tab.url),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
             } else {
-                Text(
-                    "Nothing open here yet. Search or type an address to start.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
+                if (essentials != null) EssentialsSection(essentials, currentTabId = null, essentialActions, editing = editingEssentials, canAdd = true)
+                if (recent.isNotEmpty()) {
+                    SectionHeader("Recent tabs", Modifier.padding(top = ZenSpacing.m))
+                    recent.forEach { tab -> TabRow(tab, onClickLabel = "Switch to tab") { onOpenTab(tab.id) } }
+                }
             }
         }
     }

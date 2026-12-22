@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -58,7 +59,9 @@ import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.AddToHomeScreen
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DashboardCustomize
 import androidx.compose.material.icons.outlined.DesktopWindows
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
@@ -76,6 +79,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -174,6 +178,8 @@ class ToolbarActions(
     val onFind: () -> Unit,
     val onToggleBookmark: () -> Unit,
     val onTogglePin: () -> Unit = {},
+    val onToggleEssential: () -> Unit = {},
+    val onEssentialHome: () -> Unit = {},
     val onBookmarks: () -> Unit,
     val onAddToHomeScreen: () -> Unit,
     /** Suspends while the passcode hash is checked off the main thread. */
@@ -214,6 +220,9 @@ fun BrowserToolbar(
     swipeActive: () -> Boolean = { false },
     swipeHint: Boolean = false,
     onSwipeHintDismiss: (turnOff: Boolean) -> Unit = {},
+    essentials: List<EssentialTile> = emptyList(),
+    /** Null hides the tiles by the address field. */
+    essentialActions: EssentialActions? = null,
     modifier: Modifier = Modifier,
 ) {
     val motion = ZenTheme.motion
@@ -323,7 +332,28 @@ fun BrowserToolbar(
         }
     }
 
-    val pageSide: @Composable () -> Unit = {
+    // Tapping the address of a page shows the tiles until something is typed; then suggestions take their place.
+    val showEssentials = focused && pageUrl.isNotEmpty() && tab?.isIncognito != true && essentials.isNotEmpty() &&
+        (!editing || address.text.isBlank())
+    val openEssential = remember(essentialActions, keyboard, focusManager) {
+        essentialActions?.let { given ->
+            EssentialActions(
+                onOpen = { keyboard?.hide(); focusManager.clearFocus(); given.onOpen(it) },
+                onMenu = given.onMenu, onEditingChange = given.onEditingChange, onAdd = given.onAdd,
+            )
+        }
+    }
+
+    val pageSide: @Composable ColumnScope.() -> Unit = {
+        if (openEssential != null) AnimatedVisibility(
+            visible = showEssentials,
+            // Takes what the address row leaves, so a landscape keyboard can't push the row off the screen.
+            modifier = Modifier.weight(1f, fill = false),
+            enter = expandVertically(motion.standard()) + fadeIn(motion.standard()),
+            exit = shrinkVertically(motion.exit()) + fadeOut(motion.exit()),
+        ) {
+            EssentialsPanel(essentials, tab?.id, openEssential)
+        }
         AnimatedVisibility(
             visible = editing && intent !is AddressIntent.Empty,
             enter = expandVertically(motion.standard()) + fadeIn(motion.standard()),
@@ -461,6 +491,8 @@ fun BrowserToolbar(
                         ToolbarMenu(hasPage = pageUrl.isNotEmpty(), hasSession = hasSession, runtime = runtime,
                             isPrivate = tab?.isIncognito == true, isBookmarked = isBookmarked,
                             isPinned = tab?.isPinned == true,
+                            isEssential = tab?.isEssential == true, essentialCount = essentials.size,
+                            canAddEssential = tab != null && canBeEssential(tab),
                             canRead = runtime.readerable || runtime.readerView,
                             canTranslate = translationsSupported && isHttpPage(pageUrl) && !runtime.readerView,
                             privateHidden = privateHidden, ublockAction = ublockAction, actions = actions)
@@ -595,6 +627,9 @@ private fun ToolbarMenu(
     isPrivate: Boolean,
     isBookmarked: Boolean,
     isPinned: Boolean,
+    isEssential: Boolean,
+    essentialCount: Int,
+    canAddEssential: Boolean,
     privateHidden: Boolean,
     ublockAction: ExtensionBrowserAction?,
     canTranslate: Boolean,
@@ -640,11 +675,32 @@ private fun ToolbarMenu(
                 leadingIcon = { Icon(Icons.Outlined.VisibilityOff, contentDescription = null) },
                 onClick = { run(actions.onNewPrivateTab) },
             )
-            if (canPinTab(isPrivate, hasPage)) DropdownMenuItem(
+            if (isEssential) DropdownMenuItem(
+                text = { Text(stringResource(R.string.essentials_go_home)) },
+                leadingIcon = { Icon(Icons.Outlined.Home, contentDescription = null) },
+                onClick = { run(actions.onEssentialHome) },
+            ) else if (canPinTab(isPrivate, hasPage)) DropdownMenuItem(
                 text = { Text(stringResource(if (isPinned) R.string.unpin_tab else R.string.pin_tab)) },
                 leadingIcon = { Icon(if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, contentDescription = null) },
                 onClick = { run(actions.onTogglePin) },
             )
+            if (isEssential || canAddEssential) {
+                val full = !isEssential && essentialCount >= MAX_ESSENTIALS
+                // Readable, not faded: the row has to say why it can't be used.
+                val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+                DropdownMenuItem(
+                    text = { Text(stringResource(if (isEssential) R.string.essentials_remove else R.string.essentials_add)) },
+                    leadingIcon = { Icon(Icons.Outlined.DashboardCustomize, contentDescription = null) },
+                    trailingIcon = if (full) {
+                        { Text(stringResource(R.string.essentials_used, essentialCount, MAX_ESSENTIALS)) }
+                    } else null,
+                    enabled = !full,
+                    colors = MenuDefaults.itemColors(
+                        disabledTextColor = quiet, disabledLeadingIconColor = quiet, disabledTrailingIconColor = quiet,
+                    ),
+                    onClick = { run(actions.onToggleEssential) },
+                )
+            }
             DropdownMenuItem(
                 text = { Text("Bookmarks") },
                 leadingIcon = { Icon(Icons.Default.Star, contentDescription = null) },

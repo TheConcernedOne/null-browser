@@ -268,3 +268,12 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-20 (branch `fix/mods-pref-key`): `ENABLED_MODS` is now `"zen.mods.enabled_ids"`. New `PreferenceKeysTest.everyKeyHasItsOwnName` fails on any duplicate name (failed before the fix: build-20261220-135953.log; passes after: build-20261220-140558.log).
 - tried and failed: none.
 - tags: datastore, prefs
+
+## BUG-027: The letter on yellow site discs is hard to read in the dark theme
+- first seen / last seen: 2026-12-22 / 2026-12-22   (found while building Essentials; calculated, not reported)
+- symptom: none reported. The disc letter had 4.18:1 contrast at hue 60, under the 4.5:1 minimum.
+- where: `ui/main/TabTray.kt`, `TabAvatar` (now `discColor`).
+- root cause: one lightness (32%) for every hue, and yellow is the brightest hue at the same lightness.
+- fix: 2026-12-22 (branch `feat/essentials`): dark discs use 30% lightness, 4.6:1 at the worst hue. `LetterDiscTest` checks all 360 hues in both themes (passes, run outside Gradle).
+- tried and failed: 31% lightness still gives 4.36:1.
+- tags: contrast, accessibility, theme

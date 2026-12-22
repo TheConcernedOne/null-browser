@@ -4,6 +4,7 @@
 
 package app.zen.browser.model
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import androidx.room.TypeConverters
@@ -35,6 +36,10 @@ data class Tab(
     val isDiscarded: Boolean = false, // For memory management
     val userAgent: String? = null,
     val customStyles: String? = null, // Per-tab CSS (boosts)
+    /** One of the fixed tiles (see Essentials.kt). Such a tab is in no other tab list. */
+    @ColumnInfo(defaultValue = "0") val isEssential: Boolean = false,
+    /** The page an Essential stands for and returns to; null for every other tab. */
+    val homeUrl: String? = null,
 )
 
 @Serializable

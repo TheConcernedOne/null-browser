@@ -28,9 +28,10 @@ class BookmarkMigrationTest {
     @Before fun removeOldDatabase() { context.deleteDatabase(DATABASE_NAME) }
     @After fun deleteDatabase() { context.deleteDatabase(DATABASE_NAME) }
 
-    @Test fun upgrade2To4PreservesTabsAndHistoryAndCreatesEmptyBookmarks() = checkUpgrade(2)
-    @Test fun upgrade1To4UsesAllRegisteredMigrations() = checkUpgrade(1)
-    @Test fun upgrade3To4PreservesTabsHistoryAndBookmarksAndCreatesPasswordTables() = checkUpgrade(3)
+    @Test fun upgrade2To5PreservesTabsAndHistoryAndCreatesEmptyBookmarks() = checkUpgrade(2)
+    @Test fun upgrade1To5UsesAllRegisteredMigrations() = checkUpgrade(1)
+    @Test fun upgrade3To5PreservesTabsHistoryAndBookmarksAndCreatesPasswordTables() = checkUpgrade(3)
+    @Test fun upgrade4To5KeepsTabsAsNormalTabs() = checkUpgrade(4)
 
     private fun checkUpgrade(version: Int) {
         createOldDatabase(version).use { helper ->
@@ -55,11 +56,12 @@ class BookmarkMigrationTest {
         }
         // No destructive fallback: Room must find the path and validate it against the current schema.
         val room = Room.databaseBuilder(context, ZenDatabase::class.java, DATABASE_NAME)
-            .addMigrations(ZenDatabase.MIGRATION_1_2, ZenDatabase.MIGRATION_2_3, ZenDatabase.MIGRATION_3_4)
+            .addMigrations(ZenDatabase.MIGRATION_1_2, ZenDatabase.MIGRATION_2_3, ZenDatabase.MIGRATION_3_4,
+                ZenDatabase.MIGRATION_4_5)
             .allowMainThreadQueries().build()
         try {
             val database = room.openHelper.writableDatabase
-            assertEquals(4, database.version)
+            assertEquals(5, database.version)
             database.query("SELECT id, parentId, title, url, isPinned, scrollX, zoomLevel FROM tabs").use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals("saved-tab", cursor.getString(0))
@@ -70,6 +72,11 @@ class BookmarkMigrationTest {
                 assertEquals(12, cursor.getInt(5))
                 assertEquals(1.25, cursor.getDouble(6), 0.0)
                 assertFalse(cursor.moveToNext())
+            }
+            database.query("SELECT isEssential, homeUrl FROM tabs").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+                assertTrue(cursor.isNull(1))
             }
             database.query("SELECT title FROM tab_folders").use { cursor ->
                 assertTrue(cursor.moveToFirst())

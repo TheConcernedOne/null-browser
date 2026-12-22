@@ -184,7 +184,7 @@ class SettingsViewModel @Inject constructor(
     val remoteDebugging = state(PrefKeys.REMOTE_DEBUGGING, false)
 
     val normalTabCount = database.tabDao().getTabsByWorkspace(DEFAULT_WORKSPACE_ID)
-        .map { tabs -> tabs.count { !it.isIncognito } }
+        .map { tabs -> tabs.count { !it.isIncognito && !it.isEssential } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     val historyCount = database.historyDao().observeCount()
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
@@ -265,7 +265,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     enum class ClearTarget(val title: String, val flags: Long = 0L) {
-        OPEN_TABS("Open tabs (pinned tabs close too)"),
+        OPEN_TABS("Open tabs and Essentials"),
         HISTORY("Browsing history"),
         PASSWORDS("Saved passwords"),
         /** Cookies, local storage, IndexedDB, service workers and other per-site storage. */

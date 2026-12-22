@@ -834,6 +834,7 @@ private fun DataSettings(viewModel: SettingsViewModel) {
                 Text(
                     "Delete the following for all sites?\n\n" +
                         SettingsViewModel.ClearTarget.entries.filter { it in selected }.joinToString("\n") { it.title } +
+                        (if (SettingsViewModel.ClearTarget.OPEN_TABS in selected) "\n\n" + stringResource(R.string.delete_open_tabs_note) else "") +
                         "\n\nThis can't be undone."
                 )
             },
