@@ -3,9 +3,9 @@
 _Owner: the lead session. Update at the end of every task. Keep this file under ~10 KB: finished work goes to `orchestration/archive/` (full pre-trim copy: `archive/STATE-history-2026-12-19.md`, grep it, do not read it whole)._
 
 ## Current goal
-Personal daily driver on a public community repo. **Latest release: v0.6.1** (2026-12-19, BUG-025 fix: settings reads fall back to defaults; tag `v0.6.1` at 166224d, `BuildConfig.RELEASE_TAG = "v0.6.1"`, APK 101,062,671 B, SHA-256 `11f6fa12…20a3d12f`, debug-key signed). Roadmap: `orchestration/MVP.md`. Workflow rules: `AGENTS.md`, `docs/WORKFLOW.md`.
+Personal daily driver on a public community repo. **Latest release: v1.0.0** (2026-12-22, first Pocket Zen release; tag `v1.0.0` at 71d5c7f, APK 101,458,825 B, SHA-256 `e768c05c…968dbfce6`). It uses a new signing key, so it does not install over v0.6.1 or older (BUG-030). Roadmap: `orchestration/MVP.md`. Workflow rules: `AGENTS.md`, `docs/WORKFLOW.md`.
 Repo: https://github.com/oauracle/pocket-zen (public, MPL 2.0, branch `master`). Renamed 2026-12-20 and again 2026-12-22 (Pocket Zen); the older names `null-browser`, `zen-android-unofficial` and `Zen-android` redirect here; ignore any older URL.
-Version source of truth: `docs/WORKFLOW.md` > "Versions". The release in progress is `releaseTag = "v1.0.0"`: the first Pocket Zen release (v0.6.2 was skipped; PR #41 content ships in it).
+Version source of truth: `docs/WORKFLOW.md` > "Versions". The code is at `releaseTag = "v1.0.0"`, which is published (v0.6.2 was skipped; PR #41 content is in it).
 
 ## In flight
 | Task | Lane | Files locked | Status |
@@ -41,7 +41,8 @@ Add one row per live session (max 3 live sessions). Remove the row when the PR m
 - Not device-checked: tablet tab strip (`ui/main/TabStrip.kt`; needs `wm density 190`, user OK each time), TalkBack custom actions on tab groups/tabs, light theme in places, Welcome-back flight, Always/Never app links, inactive-tab closing on real old tabs.
 - L4 "default view for new tabs" from the UX audit (`docs/ux-audit-2026-12-15/REPORT.md`) is not done; containers (F4) deferred.
 - Known deprecation warnings: value-based `BasicTextField` (`ZenChrome.kt`), `Slider` (`SettingsActivity.kt`).
-- History search field is still outlined (cosmetic).
+- Accepted for v1.0.0, fix in the next release (audits of PR #48): low contrast of the selected option in segmented controls (light) and of a checked switch's thumb (dark); keyboard focus in Settings can land behind the frosted bar; light status icons over a bright private page on phones; welcome button highlight spills out; private title cut off in very short windows; glass content recorded when no glass is drawn; cookie line in the design mock; trailing space in `OFL-1.1.txt`.
+- Seen on the phone 2026-12-22: a key pressed at the instant the address bar auto-completes can get lost (only at machine speed so far); an Essential keeps the full address it was added from, with one-time tokens (Reddit).
 - Bugs seen, not fixed: after a download, a link opened in a new tab leaves an empty tab behind; select-all on focus is racy and the address field once focused itself on a cold launch; the "vertical tabs" pref only hides the rail; downloads list with real files (open/share/delete) never phone-checked. Details in the archive (grep `empty tab`, `racy`).
 - Handoff files: `orchestration/tasks/HANDOFF-*.md` (older phases); new sessions write theirs with the `handoff` skill.
 

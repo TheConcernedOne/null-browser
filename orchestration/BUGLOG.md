@@ -295,3 +295,9 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-22 (branch `workflow-audit-trigger`): use `pull_request` and check out the PR's base commit, so the script and rules still come from `master`. `audit-rules.tests.ps1` checks the trigger and the ref.
 - tried and failed: none. Not chosen: allowing `pull_request_target` with an Actions policy, because the check needs no secrets.
 - tags: ci, github-actions, audit
+
+## BUG-030: v1.0.0 cannot be installed over v0.6.1 or older
+- symptom: found right after publishing: the release notes promised an in-place update, but Android refuses an APK with another signing key.
+- cause: v0.2 to v0.6.1 were signed with the debug key of TheConcernedOne's PC (certificate `a36d8565...`); v1.0.0 with this PC's (`6ecf6d3b...`). The update test only used the unpublished v0.6.2, built here.
+- fix: release pages and README corrected. The owner keeps the new key; people on older versions start fresh.
+- test: `scripts/tests/check-release-apk.tests.ps1` (CI) checks `scripts/check-release-apk.ps1`, which is run before tagging (`docs/WORKFLOW.md` section 8). On the real files it passes v1.0.0 and rejects v0.6.1.

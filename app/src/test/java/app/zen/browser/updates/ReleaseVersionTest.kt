@@ -28,14 +28,6 @@ class ReleaseVersionTest {
         assertEquals(setOf(tag), found)
     }
 
-    @Test fun releaseChipShowsThisVersion() {
-        assertContains("README.md", "Latest release: $tag")
-        for (theme in listOf("dark", "light")) {
-            assertContains("docs/readme/chip-release-$theme.svg", "aria-label=\"Latest release: $tag\"")
-            assertContains("docs/readme/chip-release-$theme.svg", ">$tag</tspan>")
-        }
-    }
-
     @Test fun privacyNoticeCoversThisVersion() = assertContains("PRIVACY.md", "version ${tag.removePrefix("v")} ")
 
     @Test fun bundledPrivacyNoticeMatchesTheRepository() =

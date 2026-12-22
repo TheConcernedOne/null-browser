@@ -11,39 +11,41 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-license-dark.svg"><img src="docs/readme/chip-license-light.svg" alt="License: MPL-2.0" width="118" height="22"></picture></a>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-platform-dark.svg"><img src="docs/readme/chip-platform-light.svg" alt="Platform: Android 8.0 and newer" width="96" height="22"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-engine-dark.svg"><img src="docs/readme/chip-engine-light.svg" alt="Engine: GeckoView" width="125" height="22"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-kotlin-dark.svg"><img src="docs/readme/chip-kotlin-light.svg" alt="Built with Kotlin and Jetpack Compose" width="111" height="22"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-status-dark.svg"><img src="docs/readme/chip-status-light.svg" alt="Status: alpha" width="94" height="22"></picture>
-  <a href="https://github.com/oauracle/pocket-zen/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-release-dark.svg"><img src="docs/readme/chip-release-light.svg" alt="Latest release: v1.0.0" width="105" height="22"></picture></a>
+  <a href="https://github.com/oauracle/pocket-zen/releases/latest"><img src="https://img.shields.io/github/v/release/oauracle/pocket-zen?label=release" alt="Latest release"></a>
+  <a href="https://github.com/oauracle/pocket-zen/releases"><img src="https://img.shields.io/github/downloads/oauracle/pocket-zen/total" alt="Total downloads"></a>
+  <a href="https://github.com/oauracle/pocket-zen/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/oauracle/pocket-zen/ci.yml?branch=master&label=build" alt="Build status"></a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 8.0 or newer">
+  <img src="https://img.shields.io/badge/Kotlin-Jetpack_Compose-7F52FF?logo=kotlin&logoColor=white" alt="Built with Kotlin and Jetpack Compose">
+  <img src="https://img.shields.io/badge/engine-GeckoView-FF7139?logo=firefoxbrowser&logoColor=white" alt="Engine: GeckoView">
 </p>
-
-<p align="center">Independent community project with a design inspired by Zen Browser. Not made, endorsed or supported by the Zen Browser team or Mozilla</p>
-
-## Features
-
-<p>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/features-1-dark.svg"><img src="docs/readme/features-1-light.svg" alt="Tabs and groups: thumbnails, search, Undo. Private tabs: in memory, optional passcode. Add-ons: Firefox add-ons, uBlock Origin. Passwords: encrypted on the device." width="330"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/features-2-dark.svg"><img src="docs/readme/features-2-light.svg" alt="Import from Firefox: bookmarks, history, logins. Media: background audio and picture-in-picture. Translation: on-device, per page. No account, no usage data." width="330"></picture>
-</p>
-
-Besides the pages you visit and the search engine you choose, the app only calls out for a daily update check (can be turned off), add-on downloads and translation models.
-
-## Screenshots
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/phones-dark.svg"><img src="docs/readme/phones-light.svg" alt="Three phone screens, screenshots coming soon: browsing, tab manager, settings" width="600"></picture>
+  <img src="docs/readme/shot-newtab.png" alt="New tab page with Essentials" width="24%">
+  <img src="docs/readme/shot-tabs.png" alt="Tab manager" width="24%">
+  <img src="docs/readme/shot-private.png" alt="Private tab" width="24%">
+  <img src="docs/readme/shot-appearance.png" alt="Appearance settings" width="24%">
 </p>
 
-<p align="center">Browse, tabs and settings. Real screenshots coming soon.</p>
+<h2 align="center">Features</h2>
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/panel-features-1-dark.png"><img src="docs/readme/panel-features-1-light.png" alt="Essentials: Your 8 favourite sites, always one tap away. Tabs: Groups, pinned tabs, search and Undo. Private tabs: Not saved, with an optional passcode. Full-screen browsing: Swipe up for the address bar. Add-ons: uBlock Origin and other Firefox add-ons. Privacy: Tracking protection and HTTPS-Only mode." width="380"></picture><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/panel-features-2-dark.png"><img src="docs/readme/panel-features-2-light.png" alt="Passwords: Encrypted on the phone, with autofill. Import from Firefox: Bookmarks, history and passwords. Reader view: Clean articles without the clutter. Translation: Pages translated on the phone. Media: Background audio and picture-in-picture. Your look: Light or dark, five accent colours." width="380"></picture>
+</p>
+
+<p align="center">No account, and the app sends no usage data. The engine still downloads Safe Browsing lists,<br>and Android may back up your settings, tabs, history and bookmarks. Details are in the <a href="PRIVACY.md">privacy notice</a>.</p>
+
+<h2 align="center">Coming soon</h2>
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/panel-soon-1-dark.png"><img src="docs/readme/panel-soon-1-light.png" alt="Glance: Peek at a link without leaving the page. Compact mode: One setting for how much toolbar you see. Launcher shortcuts: New tab or private tab from the app icon. Save as PDF: Keep a page to read later." width="380"></picture><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/panel-soon-2-dark.png"><img src="docs/readme/panel-soon-2-light.png" alt="Clear on exit: Leave nothing behind when you close the app. Desktop site per website: Remembered for each site. Bookmark folders: And a new-tab page to match. Mods: Options for layout, reading and gestures." width="380"></picture>
+</p>
 
 ## Install
 
 1. Download `pocket-zen-v1.0.0.apk` (101 MB) from [Releases](https://github.com/oauracle/pocket-zen/releases/latest).
 2. Open it and allow installs from that source.
 
-Already have Null Browser or Zen Android? Install this over it to keep your tabs and settings. Older versions cannot announce this update, because the project moved.
+Coming from v0.6.1 or older? This version is signed with a different key, so Android will not install it over those. Uninstalling the old app deletes its tabs, bookmarks, passwords and settings.
 
 Needs Android 8.0+ and an arm64 phone. Debug-signed, so Android will warn you and updates only install over builds signed with the same key. SHA-256 is in the release notes.
 
