@@ -65,12 +65,14 @@ class ThumbnailStore(
         val version = _versions.value[tabId]
         val file = fileFor(tabId)
         val decoded = if (file.exists()) runCatching { decode(file.path)?.asImageBitmap() }.getOrNull() else null
-        operations.withLock {
-            if (tabId in deleted) null
-            // A picture saved meanwhile is newer than the decoded one: never cache the old one over it. The version
-            // change makes the tray load again.
-            else memory.get(tabId) ?: decoded?.also { if (_versions.value[tabId] == version) memory.put(tabId, it) }
+        var outdated = false
+        val picture = operations.withLock {
+            if (tabId in deleted) return@withLock null
+            // A picture saved meanwhile is newer than the decoded one.
+            outdated = _versions.value[tabId] != version
+            memory.get(tabId)?.also { outdated = false } ?: decoded?.takeUnless { outdated }?.also { memory.put(tabId, it) }
         }
+        if (outdated) load(tabId) else picture
     }
 
     /** Drops the picture cache from memory; the files stay, so the tray decodes them again when it needs them. */

@@ -247,6 +247,7 @@ class MainViewModel @Inject constructor(
 
     fun setBrowserVisible(visible: Boolean) {
         browserVisible = visible
+        if (!visible) earlySession.keepOnly(null)
         sessions.values.toList().forEach { it.setBrowserVisible(visible) }
     }
 
@@ -606,7 +607,8 @@ class MainViewModel @Inject constructor(
             val tab = if (id == null) Tab(workspaceId = DEFAULT_WORKSPACE_ID)
             else withTimeoutOrNull(WARM_UP_TIMEOUT_MS) { tabs.mapNotNull { list -> list.firstOrNull { it.id == id } }.first() }
             if (tab == null || _currentTabId.value != id || tab.url != NEW_TAB_URL || tab.id in sessions || tab.id in savedStates) return@launch
-            if (id == null && earlySession.tabId != null) return@launch
+            // The app may have left the screen while this waited.
+            if (!browserVisible || (id == null && earlySession.tabId != null)) return@launch
             earlySession.open(tab.id) { newSession(tab) }
         }
     }
