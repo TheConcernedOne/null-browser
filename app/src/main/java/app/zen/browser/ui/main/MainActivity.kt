@@ -714,7 +714,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                         position = position,
                         showTabsButton = true,
                         focusRequester = addressFocus,
-                        onFocusChange = { addressFocused = it },
+                        onFocusChange = { addressFocused = it; if (it) viewModel.warmUpNewTab() },
                         actions = toolbarActions,
                         suggest = viewModel::suggestAddress,
                         onSwitchTab = viewModel::selectTab,

@@ -57,13 +57,14 @@ class ThumbnailStore(context: Context) {
     }
 
     suspend fun load(tabId: String): ImageBitmap? = withContext(Dispatchers.IO) {
+        memory.get(tabId)?.let { return@withContext it }
+        // Decode outside the lock, so the tray's cards load side by side and never wait for a save.
+        val file = fileFor(tabId)
+        val decoded = if (file.exists()) runCatching { BitmapFactory.decodeFile(file.path)?.asImageBitmap() }.getOrNull() else null
         operations.withLock {
-            if (tabId in deleted) return@withLock null
-            memory.get(tabId)?.let { return@withLock it }
-            val file = fileFor(tabId)
-            if (!file.exists()) return@withLock null
-            runCatching { BitmapFactory.decodeFile(file.path)?.asImageBitmap() }.getOrNull()
-                ?.also { memory.put(tabId, it) }
+            if (tabId in deleted) null
+            // A picture saved meanwhile is newer than the decoded file.
+            else memory.get(tabId) ?: decoded?.also { memory.put(tabId, it) }
         }
     }
 

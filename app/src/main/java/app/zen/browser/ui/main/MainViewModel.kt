@@ -63,6 +63,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -70,6 +71,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.WebResponse
 import javax.inject.Inject
@@ -125,6 +127,8 @@ sealed interface BrowserEvent {
 }
 
 const val NEW_TAB_URL = "about:blank"
+private const val WARM_UP_TIMEOUT_MS = 1_000L
+private const val PASSCODE_CHECK_DEBOUNCE_MS = 100L
 const val DEFAULT_WORKSPACE_ID = "default"
 private const val THUMBNAIL_DELAY_MS = 600L
 
@@ -332,7 +336,8 @@ class MainViewModel @Inject constructor(
         val open = tabs.value + if (privateHidden.value) emptyList() else _privateTabs.value
         val private = currentTab()?.isIncognito == true
         val passcode = privatePasscode // plain var: read it on the caller's thread
-        // One PBKDF2 per pause in typing (the caller debounces 100 ms and cancels); matches() runs it off the main thread.
+        // One PBKDF2 per pause in typing (the caller cancels on each key); matches() runs it off the main thread.
+        if (passcode.isNotEmpty()) delay(PASSCODE_CHECK_DEBOUNCE_MS)
         if (passcodes.matches(query, passcode)) return AddressSuggestionResult()
         return withContext(Dispatchers.IO) {
             val bookmarks = bookmarkDao.search(query.trim()).first()
@@ -391,6 +396,8 @@ class MainViewModel @Inject constructor(
     // their history is kept in savedStates and the session is recreated when the tab is shown again.
     private val sessions = LinkedHashMap<String, ZenGeckoSession>(16, 0.75f, true)
     private val savedStates = mutableMapOf<String, GeckoSession.SessionState>()
+    /** The new tab whose session was opened early and has not loaded anything yet ([warmUpNewTab]). */
+    private var warmTabId: String? = null
     // Holds the cookie jar if closing loaded private tabs leaves only suspended/blank private tabs.
     // It has no page, listeners or saved state, so blank tabs still show the private new-tab page.
     private var privateCookieKeeper: ZenGeckoSession? = null
@@ -504,7 +511,9 @@ class MainViewModel @Inject constructor(
         if (tab == null) {
             createNewTab(url)
         } else {
-            if (tab.url == NEW_TAB_URL && tab.id !in sessions && tab.id !in savedStates) {
+            val unused = isUnusedNewTab(tab, sessions.keys, savedStates.keys, warmTabId)
+            warmTabId = null
+            if (unused) {
                 downloadTabCandidates.add(tab.id)
             } else {
                 downloadTabCandidates.remove(tab.id)
@@ -579,6 +588,28 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Opens the engine session of an empty normal tab while the user is still typing. The first load otherwise waits
+     * for Gecko to start a page process: about 1.0 s for a search instead of 0.35 s (BUG-023). Private tabs are left
+     * out, because closing an unused private session could drop the private cookie jar.
+     */
+    fun warmUpNewTab() {
+        val id = _currentTabId.value ?: return
+        viewModelScope.launch {
+            // Room may not have listed a tab that was created a moment ago.
+            val tab = withTimeoutOrNull(WARM_UP_TIMEOUT_MS) { tabs.mapNotNull { list -> list.firstOrNull { it.id == id } }.first() }
+            if (tab == null || _currentTabId.value != id || !isUnusedNewTab(tab, sessions.keys, savedStates.keys, null)) return@launch
+            warmTabId = id
+            sessionFor(tab)
+        }
+    }
+
+    /** Leaving a new tab without loading anything in it: its session never showed a page, so nothing is saved. */
+    private fun dropWarmSession() {
+        warmTabId?.let { sessions.remove(it)?.destroy() }
+        warmTabId = null
+    }
+
     fun selectTab(tabId: String) {
         val tab = openTab(tabId) ?: return
         if (tab.isIncognito && privateHidden.value) return
@@ -590,11 +621,11 @@ class MainViewModel @Inject constructor(
             showTab(null)
             return
         }
-        if (_currentTabId.value != tab?.id) { closeFind(); dismissLinkContext() }
+        if (_currentTabId.value != tab?.id) { closeFind(); dismissLinkContext(); dropWarmSession() }
         val previous = _currentTabId.value?.let { sessions[it] }
         val next = tab?.let { t ->
             // A new-tab page needs no engine session until something loads in it.
-            if (t.url == NEW_TAB_URL && t.id !in sessions && t.id !in savedStates) null else sessionFor(t)
+            if (isUnusedNewTab(t, sessions.keys, savedStates.keys, warmTabId)) null else sessionFor(t)
         }
         if (previous !== next) {
             previous?.setVisible(false)
@@ -1083,6 +1114,7 @@ class MainViewModel @Inject constructor(
         private var lastUrl: String? = null
 
         override fun onLocationChange(url: String) {
+            if (warmTabId == tabId) return // the empty page of a session opened early
             lastUrl = url
             val now = System.currentTimeMillis()
             if (tab.isIncognito) updatePrivateTab(tabId) { it.copy(url = url, lastAccessed = now) }
@@ -1126,6 +1158,7 @@ class MainViewModel @Inject constructor(
         }
 
         override fun onPageStart(url: String) {
+            if (warmTabId == tabId) return
             if (_currentTabId.value == tabId) {
                 dismissLinkContext()
                 if (_findOpen.value) closeFind()
@@ -1134,6 +1167,7 @@ class MainViewModel @Inject constructor(
         }
 
         override fun onPageStop(success: Boolean) {
+            if (warmTabId == tabId) return
             updateRuntime(tabId) { it.copy(progress = null) }
             // Refresh the tab manager picture once the page has had a moment to paint.
             if (success && !tab.isIncognito) viewModelScope.launch {
@@ -1268,6 +1302,10 @@ class MainViewModel @Inject constructor(
         privateCookieKeeper = null
     }
 }
+
+/** A new tab that never loaded anything shows the new-tab page, even if its session is already open ([warmId]). */
+internal fun isUnusedNewTab(tab: Tab, liveIds: Set<String>, savedIds: Set<String>, warmId: String?): Boolean =
+    tab.url == NEW_TAB_URL && tab.id !in savedIds && (tab.id !in liveIds || tab.id == warmId)
 
 /** The visible new-tab page counts as one even before a persistent tab exists. Saved blank tabs count normally. */
 internal fun visibleTabCount(tabs: List<Tab>): Int = tabs.size.coerceAtLeast(1)

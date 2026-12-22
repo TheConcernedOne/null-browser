@@ -1,0 +1,3 @@
+# Compile Null's own code ahead of time on every install. The libraries (Compose and others) bring their own rules.
+HSPLapp/zen/browser/**;->**(**)**
+Lapp/zen/browser/**;

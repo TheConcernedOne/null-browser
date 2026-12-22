@@ -278,7 +278,6 @@ fun BrowserToolbar(
     LaunchedEffect(typedText, editing, tab?.id) {
         suggestions = AddressSuggestionResult()
         if (editing && typedText.isNotBlank()) {
-            delay(100)
             suggestions = suggest(typedText)
         }
     }
