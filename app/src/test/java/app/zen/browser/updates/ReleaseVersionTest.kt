@@ -5,6 +5,7 @@
 package app.zen.browser.updates
 
 import app.zen.browser.BuildConfig
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -22,10 +23,17 @@ class ReleaseVersionTest {
         assertContains("docs/release-notes-template.md", "null-browser-<vX.Y.Z>.apk")
     }
 
+    @Test fun websiteNamesNoOtherVersion() {
+        val found = Regex("""\bv\d+\.\d+\.\d+""").findAll(File("../website/index.html").readText()).map { it.value }.toSet()
+        assertEquals(setOf(tag), found)
+    }
+
     @Test fun releaseChipShowsThisVersion() {
         assertContains("README.md", "Latest release: $tag")
-        assertContains("docs/readme/chip-release-dark.svg", tag)
-        assertContains("docs/readme/chip-release-light.svg", tag)
+        for (theme in listOf("dark", "light")) {
+            assertContains("docs/readme/chip-release-$theme.svg", "aria-label=\"Latest release: $tag\"")
+            assertContains("docs/readme/chip-release-$theme.svg", ">$tag</tspan>")
+        }
     }
 
     @Test fun privacyNoticeCoversThisVersion() = assertContains("PRIVACY.md", "version ${tag.removePrefix("v")} ")

@@ -6,7 +6,7 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-// Single version source (also names the release APK, null-browser-<tag>.apk): bump only this, then the README chip and install filename (docs/WORKFLOW.md "Versions").
+// Single version source (also names the release APK, null-browser-<tag>.apk): bump only this, then follow the checklist in docs/WORKFLOW.md "Versions" (ReleaseVersionTest checks it).
 val releaseTag = "v0.6.2"
 val releaseParts = releaseTag.removePrefix("v").split(".").map { it.toIntOrNull() ?: -1 }
 require(releaseParts.size == 3 && releaseParts.all { it >= 0 } && releaseParts.drop(1).all { it < 100 }) { "releaseTag must be vMAJOR.MINOR.PATCH (digits only) with minor and patch below 100" }
