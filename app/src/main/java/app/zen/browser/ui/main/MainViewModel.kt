@@ -943,10 +943,11 @@ class MainViewModel @Inject constructor(
         // An Essential must never close itself the way a tab opened for a download does.
         downloadTabCandidates.remove(tabId)
         val liveUrl = sessions[tabId]?.getUrl()
-        essentialIds += tabId
+        val added = essentialIds.add(tabId)
         viewModelScope.launch {
             val before = changeEssentials { withEssential(it, tabId, liveUrl) }
-            if (before == null) essentialIds -= tabId
+            // A second tap changes nothing, and must not lift the guard the first one set.
+            if (before == null && added) essentialIds -= tabId
             emitEssentialsChanged(tabId, before)
         }
     }

@@ -218,6 +218,11 @@ class EssentialsTest {
         assertEquals("Gmail", withEssential(OpenTabs(listOf(tab)), "a")!!.tiles.single().label)
     }
 
+    @Test fun searchFindsTheNameOnTheTile() {
+        val gmail = Tab(id = "g", title = "Sign in", url = "https://accounts.google.com/", isEssential = true, homeUrl = "https://mail.google.com/")
+        assertEquals(1, filterEssentials(essentialTiles(listOf(gmail)), "gmail").size)
+    }
+
     @Test fun messagesStayOnAShortScreen() {
         assertEquals(500, messageLift(toolbar = 100, essentials = 400, screen = 2000, message = 150))
         assertEquals(650, messageLift(toolbar = 100, essentials = 1200, screen = 800, message = 150))

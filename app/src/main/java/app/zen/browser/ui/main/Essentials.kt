@@ -152,11 +152,11 @@ private fun essentialTile(tab: Tab, label: String): EssentialTile {
     )
 }
 
-/** The tray's search over the tiles: like a tab, by title or address, plus the home page. */
+/** The tray's search over the tiles: like a tab, by title or address, plus its name and home page. */
 internal fun filterEssentials(tiles: List<EssentialTile>, query: String): List<EssentialTile> {
     val term = query.trim()
     return if (term.isEmpty()) tiles else tiles.filter { tile ->
-        listOf(tile.title, tile.address, tile.url).any { it.contains(term, ignoreCase = true) }
+        listOf(tile.label, tile.title, tile.address, tile.url).any { it.contains(term, ignoreCase = true) }
     }
 }
 
