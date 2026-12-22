@@ -312,13 +312,6 @@ private fun WelcomeScene(
                                         if (returning == null) {
                                             WelcomeSecondaryAction(stringResource(R.string.onboarding_used_before),
                                                 enabled, actionsStart + 120, motion, openPicker)
-                                            Text(
-                                                stringResource(R.string.onboarding_marker_note),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                textAlign = TextAlign.Center,
-                                                modifier = Modifier.welcomeReveal(motion, actionsStart + 220, 520, 10.dp, 0),
-                                            )
                                         }
                                     }
                                 }

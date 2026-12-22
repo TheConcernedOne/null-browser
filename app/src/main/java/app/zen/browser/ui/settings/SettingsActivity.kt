@@ -924,6 +924,7 @@ private fun AboutSettings(viewModel: SettingsViewModel, onPrivacyNotice: () -> U
     NavRow(null, Section.LICENSES.title, Section.LICENSES.summary, onLicenses)
     Note("Pocket Zen has no account and sends no usage data. Searches go to the search engine you choose.")
     Note("Pocket Zen is an independent community project. Its design is inspired by Zen Browser. It is not made, endorsed or supported by the Zen Browser team or by Mozilla. Open source under the Mozilla Public License 2.0.")
+    Note(stringResource(R.string.about_welcome_file))
     Divider()
     GroupLabel("For developers")
     SwitchRow(

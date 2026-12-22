@@ -57,10 +57,10 @@
     <string name="show_performance">Show Performance</string>
     <string name="custom_user_agent">Custom User Agent</string>
     <string name="onboarding_welcome">Welcome to Pocket Zen</string>
-    <string name="onboarding_description">Pocket Zen is a calm, private browser built on GeckoView, Mozilla’s web engine. It is an independent community project; its design is inspired by the Zen desktop browser.</string>
+    <string name="onboarding_description">A calm, private browser.</string>
     <string name="onboarding_get_started">Get started</string>
     <string name="onboarding_used_before">I\'ve used Pocket Zen before</string>
-    <string name="onboarding_marker_note">Pocket Zen keeps a small file in Documents/Pocket Zen (Documents/Null or Documents/Zen on older versions) so it can recognise you after a reinstall.</string>
+    <string name="about_welcome_file">Pocket Zen keeps a small file in Documents/Pocket Zen so it can recognise you after a reinstall. Older versions used Documents/Null or Documents/Zen.</string>
     <string name="onboarding_welcome_back">Welcome back</string>
     <string name="onboarding_first_used">First used Pocket Zen on %1$s</string>
     <string name="onboarding_continue">Continue</string>
