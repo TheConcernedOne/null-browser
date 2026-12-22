@@ -10,10 +10,11 @@ Open `index.html`. Research: `docs/research/essentials-2026-12-20.md`.
 - The name "Essentials" stays.
 
 ## Proposed here
-- **One tile grid, same order, on all three surfaces** (4 x 2), so each site keeps its place. No sideways scroll.
+- **One tile grid, same order, on all three surfaces.** Every row is full: 1 site is one wide button, 2 split the row, then 3, 4, 3+2, 3+3, 4+3, 4+4 (owner, 2026-12-22; replaces the fixed 4 x 2). The bigger tiles are nearest the thumb. No sideways scroll.
+- **Thumb reach:** with the toolbar at the bottom, the new-tab page shows Essentials directly above it; with the toolbar at the top they stay at the top. In the tab manager they stay at the top.
 - **Address bar:** tapping it on a page selects the full address, it does not empty it. So the tiles show until the text is edited, then suggestions take over. On the new-tab page they are already visible, so they are not repeated.
-- **Letter discs with a label.** The app does not fetch favicons. The disc reuses `TabAvatar`'s colours; the label is the site's address without `www.` and its ending. TalkBack reads the page title and full address.
-- **Add:** page menu, or the Add tile (lists open tabs). The tab moves into Essentials; it is not copied. Its current page becomes the home page. At 8, the menu row is disabled and says "8 of 8 used".
+- **Logos for common sites** (about 60, bundled, single colour, from Simple Icons), only on the site's real address. **Other sites get a letter disc.** The app does not fetch favicons. The disc reuses `TabAvatar`'s colours; the label is the site's name, or its address without `www.` and its ending. TalkBack reads the page title and full address.
+- **Add:** page menu, or the + beside Edit (lists open tabs); with no sites yet, one wide "Add your first site" button. The tab moves into Essentials; it is not copied. Its current page becomes the home page. At 8, the menu row is disabled and says "8 of 8 used". A Google sign-in page is saved as the site it leads to, so a signed-out Gmail is still Gmail.
 - **Go to home page** is in the page menu while an Essential is open.
 - **Change:** Edit, then tap a tile: Go to home page, Move earlier, Move later, Remove. Long press opens the same menu.
 - **Remove:** the tab moves back to the normal tabs, with Undo.
