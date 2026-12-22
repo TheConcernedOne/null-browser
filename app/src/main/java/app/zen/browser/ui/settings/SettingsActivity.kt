@@ -919,7 +919,7 @@ private fun AboutSettings(viewModel: SettingsViewModel, onPrivacyNotice: () -> U
             openSettingsTab(context, available.url)
         }
     }
-    NavRow(null, "Website", "zen-android.j4515415.workers.dev") { openSettingsTab(context, WEBSITE_URL) }
+    NavRow(null, "Website", "pocket-zen.pages.dev") { openSettingsTab(context, WEBSITE_URL) }
     NavRow(null, Section.PRIVACY_NOTICE.title, Section.PRIVACY_NOTICE.summary, onPrivacyNotice)
     NavRow(null, Section.LICENSES.title, Section.LICENSES.summary, onLicenses)
     Note("Pocket Zen has no account and sends no usage data. Searches go to the search engine you choose.")
@@ -1043,7 +1043,7 @@ private fun InfoRow(title: String, value: String) {
 @Composable
 private fun Divider() = HorizontalDivider(Modifier.padding(vertical = ZenSpacing.s))
 
-private const val WEBSITE_URL = "https://zen-android.j4515415.workers.dev/"
+private const val WEBSITE_URL = "https://pocket-zen.pages.dev/"
 
 private fun openSettingsTab(context: Context, url: String) {
     (context as? Activity)?.let { activity ->

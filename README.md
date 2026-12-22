@@ -7,7 +7,7 @@
 <p align="center">A calm, private browser for Android, built on Firefox's engine.</p>
 
 <p align="center">
-  <a href="https://github.com/oauracle/pocket-zen/releases/latest"><b>Download</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="https://zen-android.j4515415.workers.dev/">Website</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="https://github.com/oauracle/pocket-zen/releases">Releases</a>
+  <a href="https://github.com/oauracle/pocket-zen/releases/latest"><b>Download</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="https://pocket-zen.pages.dev/">Website</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="https://github.com/oauracle/pocket-zen/releases">Releases</a>
 </p>
 
 <p align="center">
@@ -72,7 +72,7 @@ importer/ service/ updates/  Firefox import, downloads, update check
 
 ## Documentation
 
-**Use it** &nbsp; [Website](https://zen-android.j4515415.workers.dev/) · [Releases and notes](https://github.com/oauracle/pocket-zen/releases) · [Install](#install)
+**Use it** &nbsp; [Website](https://pocket-zen.pages.dev/) · [Releases and notes](https://github.com/oauracle/pocket-zen/releases) · [Install](#install)
 
 **Build it** &nbsp; [Design](DESIGN.md) · [Product goals](PRODUCT.md)
 
