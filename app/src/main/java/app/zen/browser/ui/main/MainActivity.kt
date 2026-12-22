@@ -60,9 +60,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.layout.layout
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -876,7 +875,13 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                                 // Above the Essentials, or it hides the tile that was just added.
                                 val aboveEssentials = session == null && position == ToolbarPosition.BOTTOM && !addressFocused
                                 if (!trayOpen && !pictureInPicture) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)
-                                    .offset { IntOffset(0, -visibleToolbar - if (aboveEssentials) essentialsHeight else 0) })
+                                    .layout { message, constraints ->
+                                        val placed = message.measure(constraints)
+                                        layout(placed.width, placed.height) {
+                                            placed.place(0, -messageLift(visibleToolbar, if (aboveEssentials) essentialsHeight else 0,
+                                                constraints.maxHeight, placed.height))
+                                        }
+                                    })
                             }
                         },
                     )

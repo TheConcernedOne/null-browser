@@ -6,6 +6,7 @@ package app.zen.browser.ui.main
 
 import app.zen.browser.model.Tab
 import app.zen.browser.prefs.CloseInactiveTabs
+import app.zen.browser.ui.settings.openTabsSummary
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -208,11 +209,25 @@ class EssentialsTest {
         for (kept in listOf(
             signIn + "https%3A%2F%2Fevil.example%2F", signIn + "https%3A%2F%2Fnotgoogle.com%2F",
             signIn + "http%3A%2F%2Fmail.google.com%2F", signIn + "https%3A%2F%2Fmail.google.com%40evil.example%2F",
-            signIn + "%zz", "https://accounts.google.com/",
+            signIn + "%zz", "https://accounts.google.com/", signIn + "https%3A%2F%2Fevil.example%5C%40mail.google.com%2F",
+            signIn + "https%3A%2F%2Fmail.google.com%5C.evil.example%2F",
             "https://accounts.google.com.evil.example/?continue=https%3A%2F%2Fmail.google.com%2F",
         )) assertEquals(kept, pastGoogleSignIn(kept))
+        assertEquals("https://www.google.co.uk/", pastGoogleSignIn(signIn + "https%3A%2F%2Fwww.google.co.uk%2F"))
         val tab = page("a").copy(url = signIn + "https%3A%2F%2Fmail.google.com%2Fmail%2F")
         assertEquals("Gmail", withEssential(OpenTabs(listOf(tab)), "a")!!.tiles.single().label)
+    }
+
+    @Test fun messagesStayOnAShortScreen() {
+        assertEquals(500, messageLift(toolbar = 100, essentials = 400, screen = 2000, message = 150))
+        assertEquals(650, messageLift(toolbar = 100, essentials = 1200, screen = 800, message = 150))
+        assertEquals(100, messageLift(toolbar = 100, essentials = 400, screen = 200, message = 150))
+    }
+
+    @Test fun deletingOpenTabsCountsEssentials() {
+        assertEquals("0 tabs, 1 Essential", openTabsSummary(essentials(1)))
+        assertEquals("1 tab, 2 Essentials", openTabsSummary(essentials(2) + page("a")))
+        assertEquals("2 tabs", openTabsSummary(listOf(page("a"), page("b"), page("p").copy(isIncognito = true))))
     }
 
     @Test fun everyRowIsFull() {

@@ -19,6 +19,11 @@ internal fun siteLogo(host: String): SiteLogo? {
     return siteLogos.firstOrNull { logo -> logo.hosts.any { name == it || name.endsWith(".$it") } }
 }
 
+internal val GOOGLE_SITES = arrayOf(
+    "google.com", "google.co.uk", "google.com.ph", "google.de", "google.fr",
+    "google.at", "google.ca", "google.co.in", "google.com.au",
+)
+
 /** First match wins, so a product (mail.google.com) comes before its company (google.com). */
 internal val siteLogos = listOf(
     SiteLogo(R.drawable.logo_gmail, "Gmail", 0xFFEA4335, "mail.google.com", "gmail.com"),
@@ -83,5 +88,5 @@ internal val siteLogos = listOf(
     SiteLogo(R.drawable.logo_perplexity, "Perplexity", 0xFF1FB8CD, "perplexity.ai"),
     SiteLogo(R.drawable.logo_imdb, "IMDb", 0xFFF5C518, "imdb.com"),
     SiteLogo(R.drawable.logo_steam, "Steam", 0xFF000000, "steampowered.com", "steamcommunity.com"),
-    SiteLogo(R.drawable.logo_google, "Google", 0xFF4285F4, "google.com", "google.co.uk", "google.com.ph", "google.de", "google.fr", "google.at", "google.ca", "google.co.in", "google.com.au"),
+    SiteLogo(R.drawable.logo_google, "Google", 0xFF4285F4, *GOOGLE_SITES),
 )

@@ -15,6 +15,7 @@ import app.zen.browser.gecko.EngineConfig
 import app.zen.browser.gecko.TrackingProtection
 import app.zen.browser.gecko.StoredSitePermissions
 import app.zen.browser.gecko.groupStoredPermissions
+import app.zen.browser.model.Tab
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission
 import app.zen.browser.prefs.PrefKeys
@@ -183,9 +184,8 @@ class SettingsViewModel @Inject constructor(
     // For developers
     val remoteDebugging = state(PrefKeys.REMOTE_DEBUGGING, false)
 
-    val normalTabCount = database.tabDao().getTabsByWorkspace(DEFAULT_WORKSPACE_ID)
-        .map { tabs -> tabs.count { !it.isIncognito && !it.isEssential } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    val openTabsSummary = database.tabDao().getTabsByWorkspace(DEFAULT_WORKSPACE_ID).map(::openTabsSummary)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, openTabsSummary(emptyList()))
     val historyCount = database.historyDao().observeCount()
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     private val _deleting = MutableStateFlow(false)
@@ -292,3 +292,14 @@ private suspend fun <T> GeckoResult<T>.awaitPermissions(): T? =
             { if (continuation.isActive) continuation.resumeWithException(it ?: IllegalStateException("Permission operation failed")) },
         )
     }
+
+/** What "Open tabs and Essentials" would delete. */
+internal fun openTabsSummary(tabs: List<Tab>): String {
+    val (essentials, normal) = tabs.filterNot { it.isIncognito }.partition { it.isEssential }
+    val open = if (normal.size == 1) "1 tab" else "${normal.size} tabs"
+    return when (essentials.size) {
+        0 -> open
+        1 -> "$open, 1 Essential"
+        else -> "$open, ${essentials.size} Essentials"
+    }
+}

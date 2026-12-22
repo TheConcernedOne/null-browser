@@ -5,6 +5,7 @@
 package app.zen.browser.ui.main
 
 import app.zen.browser.model.Tab
+import java.net.URI
 import java.net.URLDecoder
 
 // Essentials: up to 8 sites with a fixed place on every surface. Each one is a tab that left the tab list, with the
@@ -65,9 +66,11 @@ internal fun pastGoogleSignIn(url: String): String {
     val next = url.substringBefore('#').substringAfter('?', "").split('&')
         .firstOrNull { it.startsWith("continue=") }?.substringAfter('=') ?: return url
     val target = runCatching { URLDecoder.decode(next, "UTF-8") }.getOrNull() ?: return url
-    val host = displayHost(target)
-    val google = listOf("google.com", "youtube.com").any { host == it || host.endsWith(".$it") }
-    return if (google && target.startsWith("https://") && host != "accounts.google.com") target else url
+    // Strict: anything odd in the address (a user name, a backslash) is refused, not guessed at.
+    val uri = runCatching { URI(target) }.getOrNull() ?: return url
+    val host = uri.host?.lowercase() ?: return url
+    val google = (GOOGLE_SITES + "youtube.com").any { host == it || host.endsWith(".$it") }
+    return if (google && uri.scheme == "https" && uri.rawAuthority.equals(host, ignoreCase = true) && host != "accounts.google.com") target else url
 }
 
 /** [tabId] becomes the first unpinned tab. */

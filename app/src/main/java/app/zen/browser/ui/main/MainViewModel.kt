@@ -152,6 +152,8 @@ class MainViewModel @Inject constructor(
     private val bookmarkDao = db.bookmarkDao()
     private val bookmarkWrites = Mutex()
     private val tabWrites = Mutex()
+    /** Set as soon as a tab is made an Essential: the cached tab list lags behind, and a close would end its page. */
+    private val essentialIds = HashSet<String>()
     // Acquire on Main in callback order, then write on IO so a title cannot overtake its visit insert.
     private val historyWrites = Mutex()
     private val historyRecorder = object : HistoryRecorder {
@@ -711,7 +713,7 @@ class MainViewModel @Inject constructor(
     }
 
     private fun closeTabsInternal(
-        ids: Set<String>,
+        requested: Set<String>,
         rememberClosed: Boolean = true,
         returnToPrevious: Boolean = false,
         justOpened: Tab? = null,
@@ -719,6 +721,7 @@ class MainViewModel @Inject constructor(
         inactive: Boolean = false,
         pinnedKept: Int = 0,
     ): Job? {
+        val ids = requested - essentialIds
         // A cached download can finish before Room's tab-list flow observes the new insert.
         val normal = (normalTabs ?: tabs).let { list ->
             if (justOpened != null && !justOpened.isIncognito && list.none { it.id == justOpened.id }) list + justOpened else list
@@ -940,13 +943,19 @@ class MainViewModel @Inject constructor(
         // An Essential must never close itself the way a tab opened for a download does.
         downloadTabCandidates.remove(tabId)
         val liveUrl = sessions[tabId]?.getUrl()
-        viewModelScope.launch { emitEssentialsChanged(tabId, changeEssentials { withEssential(it, tabId, liveUrl) }) }
+        essentialIds += tabId
+        viewModelScope.launch {
+            val before = changeEssentials { withEssential(it, tabId, liveUrl) }
+            if (before == null) essentialIds -= tabId
+            emitEssentialsChanged(tabId, before)
+        }
     }
 
     /** Back to the normal tabs, open or not. */
     fun removeEssential(tabId: String) {
         viewModelScope.launch {
             val before = changeEssentials { withoutEssential(it, tabId) } ?: return@launch
+            essentialIds -= tabId
             // Counts as used now, or "Close inactive tabs" could take a tile that was not opened for a while.
             tabDao.updateLastAccessed(tabId, System.currentTimeMillis())
             emitEssentialsChanged(tabId, before)
@@ -955,7 +964,12 @@ class MainViewModel @Inject constructor(
 
     fun undoEssential(event: BrowserEvent.EssentialsChanged) {
         val groupIds = groups.value.mapTo(HashSet()) { it.id }
-        viewModelScope.launch { changeEssentials { withEssentialUndone(it, event.before, event.order, groupIds) } }
+        val id = event.before.id
+        if (event.before.isEssential) essentialIds += id
+        viewModelScope.launch {
+            val undone = changeEssentials { withEssentialUndone(it, event.before, event.order, groupIds) } != null
+            if (undone != event.before.isEssential) essentialIds -= id
+        }
     }
 
     /** [step] is -1 for earlier, 1 for later. */

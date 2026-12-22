@@ -183,6 +183,10 @@ private fun PageMessage(
  * New-tab page: the ring mark, Essentials and the tabs you used most recently. The toolbar holds the only address field.
  * No feeds, no suggestions from the network.
  */
+/** How far up a message goes: over the toolbar and the Essentials, but never off the top of a short screen. */
+internal fun messageLift(toolbar: Int, essentials: Int, screen: Int, message: Int): Int =
+    toolbar + essentials.coerceAtMost(screen - message - toolbar).coerceAtLeast(0)
+
 @Composable
 fun NewTabPage(
     recentTabs: List<Tab>,
@@ -211,12 +215,13 @@ fun NewTabPage(
     ) {
         // With the toolbar at the bottom, Essentials sit right above it, where the thumb already is. A page that is
         // taller than the screen starts at that end.
-        val scroll = key(thumbAtBottom) { rememberScrollState(if (thumbAtBottom) Int.MAX_VALUE else 0) }
+        // Counted from that end, so it also stays there when the tiles arrive or a row is added.
+        val scroll = key(thumbAtBottom) { rememberScrollState() }
         Column(
             modifier = Modifier
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
-                .verticalScroll(scroll)
+                .verticalScroll(scroll, reverseScrolling = thumbAtBottom)
                 .heightIn(min = maxHeight)
                 .padding(start = ZenSpacing.l, end = ZenSpacing.l, top = 40.dp, bottom = bottomSpace + ZenSpacing.l),
             verticalArrangement = if (thumbAtBottom) Arrangement.SpaceBetween else Arrangement.Top,
