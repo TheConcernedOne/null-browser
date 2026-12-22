@@ -187,7 +187,7 @@ class EssentialsTest {
     }
 
     @Test fun searchFindsTitleHomeAndLivePage() {
-        val tiles = listOf(essentialTile(essential("mail").copy(title = "Inbox", url = "https://login.other/")), essentialTile(essential("cal")))
+        val tiles = essentialTiles(listOf(essential("mail").copy(title = "Inbox", url = "https://login.other/"), essential("cal")))
         assertEquals(tiles, filterEssentials(tiles, "  "))
         for (query in listOf("inbox", " MAIL.example ", "login")) assertEquals(query, listOf("mail"), filterEssentials(tiles, query).map { it.id })
         assertTrue(filterEssentials(tiles, "absent").isEmpty())

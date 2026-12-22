@@ -277,3 +277,12 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-22 (branch `feat/essentials`): dark discs use 30% lightness, 4.6:1 at the worst hue. `LetterDiscTest` checks all 360 hues in both themes (passes, run outside Gradle).
 - tried and failed: 31% lightness still gives 4.36:1.
 - tags: contrast, accessibility, theme
+
+## BUG-028: Site letters drop out of their discs at large text sizes
+- first seen / last seen: 2026-12-22 / 2026-12-22   (rendered with Robolectric native graphics; not yet seen on a phone)
+- symptom: at 200% font the letter in every tab avatar sits at the bottom edge of its disc and is cut off; at 130% it is visibly low.
+- where: `ui/main/TabTray.kt` `LetterDisc` (before Essentials: `TabAvatar`).
+- root cause: the letter's font size is fixed in dp, but its line height was inherited from the text style and grew with the font scale.
+- fix: 2026-12-22 (branch `feat/essentials`): `lineHeight = fontSize`. New `LetterDiscRenderTest` draws the disc at 100% and 200% and checks the letter's middle.
+- tried and failed: none.
+- tags: ui, accessibility, font-scale
