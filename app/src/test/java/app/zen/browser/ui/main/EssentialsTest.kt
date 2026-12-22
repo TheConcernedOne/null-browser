@@ -154,25 +154,32 @@ class EssentialsTest {
     // Tiles
 
     @Test fun tileShowsTheHomePageAfterTheTabMovedOn() {
-        val tile = essentialTile(
+        val tile = essentialTiles(listOf(
             Tab(id = "e", title = "Login", url = "https://accounts.other.org/x", isEssential = true, homeUrl = "https://www.mail.example.com/inbox/"),
-        )
-        assertEquals("mail.example", tile.label)
+        )).single()
+        assertEquals("example", tile.label)
         assertEquals("mail.example.com", tile.host)
         assertEquals("mail.example.com/inbox", tile.address)
         assertEquals("Login", tile.title)
-        assertEquals("M", tile.avatar.letter)
-        assertEquals("mail.example.com", essentialTile(essential("x").copy(homeUrl = "https://mail.example.com/", title = " ")).title)
+        assertEquals("E", tile.avatar.letter)
+        assertEquals("mail.example.com", essentialTiles(listOf(essential("x").copy(homeUrl = "https://mail.example.com/", title = " "))).single().title)
     }
 
     @Test fun labels() {
         val expected = mapOf(
-            "example.com" to "example", "docs.example.com" to "docs.example", "m.example.com" to "example",
-            "news.bbc.co.uk" to "news.bbc", "bbc.co.uk" to "bbc", "m.co" to "m", "x.com" to "x", "gov.uk" to "gov",
-            "en.wikipedia.org" to "en.wikipedia", "com.google.com" to "com.google", "Example.COM" to "example",
+            "example.com" to "example", "docs.example.com" to "example", "m.example.com" to "example",
+            "news.bbc.co.uk" to "bbc", "bbc.co.uk" to "bbc", "m.co" to "m", "x.com" to "x", "gov.uk" to "gov",
+            "en.wikipedia.org" to "wikipedia", "com.google.com" to "google", "Example.COM" to "example",
             "localhost" to "localhost", "192.168.1.10" to "192.168.1.10", "[::1]" to "[::1]", "" to "",
         )
-        expected.forEach { (host, label) -> assertEquals(host, label, essentialLabel(host)) }
+        expected.forEach { (host, label) -> assertEquals(host, label, essentialLabels(listOf(host)).single()) }
+    }
+
+    @Test fun sitesThatShareANameUseTheSubdomain() {
+        assertEquals(
+            listOf("mail", "calendar", "github", "gist", "proton"),
+            essentialLabels(listOf("mail.google.com", "calendar.google.com", "github.com", "gist.github.com", "mail.proton.me")),
+        )
     }
 
     @Test fun columnsFollowTextSize() {

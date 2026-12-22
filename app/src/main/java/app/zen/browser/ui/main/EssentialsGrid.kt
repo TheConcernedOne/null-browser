@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.zen.browser.R
@@ -302,7 +303,7 @@ private fun AddTile(onClick: () -> Unit) {
         Modifier
             .heightIn(min = TILE_MIN_HEIGHT)
             .clip(shape)
-            .border(1.dp, colors.onSurfaceVariant, shape)
+            .border(1.dp, ZenTheme.chrome.cardEdge, shape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
     ) {
@@ -324,7 +325,8 @@ private fun TileContent(label: String, color: Color, modifier: Modifier, picture
         picture()
         Text(
             label,
-            style = MaterialTheme.typography.bodySmall,
+            // No tracking: it costs a letter or two at this width.
+            style = MaterialTheme.typography.bodySmall.copy(letterSpacing = 0.sp),
             color = color,
             textAlign = TextAlign.Center,
             maxLines = 1,

@@ -1598,7 +1598,8 @@ internal fun LetterDisc(avatar: SiteAvatar, modifier: Modifier = Modifier, selec
             .clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
     ) {
-        Text(avatar.letter, color = content, fontSize = fontSize, fontWeight = FontWeight.SemiBold)
+        // The line must follow the fixed letter size: the inherited one grows with the font scale and pushes the letter out.
+        Text(avatar.letter, color = content, fontSize = fontSize, lineHeight = fontSize, fontWeight = FontWeight.SemiBold)
     }
 }
 

@@ -21,7 +21,7 @@ data class OpenTabs(
     val all: List<Tab> get() = essentials + normal
 
     /** Built with the lists, off the UI's composition. */
-    val tiles: List<EssentialTile> = essentials.map(::essentialTile)
+    val tiles: List<EssentialTile> = essentialTiles(essentials)
 }
 
 /** [tabs] in stored order. Normal tabs come out in tab manager order (pinned first). */
@@ -102,17 +102,24 @@ data class EssentialTile(
     val avatar: SiteAvatar,
 )
 
-internal fun essentialTile(tab: Tab): EssentialTile {
+internal fun essentialTiles(tabs: List<Tab>): List<EssentialTile> {
+    val labels = essentialLabels(tabs.map { displayHost(it.homeUrl ?: it.url) })
+    return tabs.mapIndexed { i, tab -> essentialTile(tab, labels[i]) }
+}
+
+private fun essentialTile(tab: Tab, label: String): EssentialTile {
     val home = tab.homeUrl ?: tab.url
     val host = displayHost(home)
     return EssentialTile(
         id = tab.id,
-        label = essentialLabel(host),
+        label = label,
         title = tab.title.ifBlank { host },
         host = host,
         address = suggestionDisplayUrl(home),
         url = tab.url,
-        avatar = siteAvatar(home, tab.title),
+        avatar = siteAvatar(home, tab.title).let { avatar ->
+            label.firstOrNull { it.isLetterOrDigit() }?.let { avatar.copy(letter = it.uppercase()) } ?: avatar
+        },
     )
 }
 
@@ -127,17 +134,27 @@ internal fun filterEssentials(tiles: List<EssentialTile>, query: String): List<E
 private val hostPrefixes = setOf("www", "m", "mobile")
 private val secondLevelEndings = setOf("co", "com", "org", "net", "gov", "ac", "edu")
 
-/** The site's name in a [displayHost]: without www. and the ending ("news.bbc.co.uk" is "news.bbc"). */
-internal fun essentialLabel(host: String): String {
+/**
+ * Short names for [hosts], so they fit a tile: "news.bbc.co.uk" is "bbc". Sites that share a name use the part that
+ * tells them apart: "mail.google.com" and "calendar.google.com" are "mail" and "calendar".
+ */
+internal fun essentialLabels(hosts: List<String>): List<String> {
+    val parts = hosts.map(::siteParts)
+    val shared = parts.groupingBy { it.last() }.eachCount()
+    return parts.map { if (shared.getValue(it.last()) > 1) it.first() else it.last() }
+}
+
+/** A [displayHost] without www. and the ending: the subdomains, then the site's own name. */
+private fun siteParts(host: String): List<String> {
     val name = host.lowercase()
     var labels = name.split('.').filter { it.isNotEmpty() }
     // An IP address has no ending to drop.
-    if (labels.size < 2 || name.startsWith('[') || labels.all { part -> part.all { it.isDigit() } }) return name
+    if (labels.size < 2 || name.startsWith('[') || labels.all { part -> part.all { it.isDigit() } }) return listOf(name)
     while (labels.size > 2 && labels.first() in hostPrefixes) labels = labels.drop(1)
     val country = labels.last().length == 2
     labels = labels.dropLast(1)
     if (country && labels.size > 1 && labels.last() in secondLevelEndings) labels = labels.dropLast(1)
-    return labels.joinToString(".")
+    return labels
 }
 
 /** Tiles per row: fewer at large text, so labels keep their room. */
