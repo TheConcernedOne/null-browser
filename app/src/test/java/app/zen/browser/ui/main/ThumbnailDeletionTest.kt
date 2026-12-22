@@ -8,7 +8,9 @@ import android.app.Application
 import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -65,6 +67,28 @@ class ThumbnailDeletionTest {
         assertTrue(big.isRecycled)
         assertFalse(small.isRecycled)
         assertNotNull(store.load("big"))
+    }
+
+    @Test
+    fun slowDecode_cannotCacheAPictureThatWasReplacedMeanwhile() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        lateinit var store: ThumbnailStore
+        var decodes = 0
+        store = ThumbnailStore(context) {
+            // While the first decode runs, a newer picture is saved and then dropped from memory.
+            if (decodes++ == 0) runBlocking {
+                store.save("raced", Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888))
+                store.trimMemory()
+            }
+            Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        }
+        store.save("raced", Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))
+        store.trimMemory()
+
+        store.load("raced")
+        store.load("raced")
+
+        assertEquals(2, decodes)
     }
 
     @Test

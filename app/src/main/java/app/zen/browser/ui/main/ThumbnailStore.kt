@@ -26,7 +26,10 @@ import java.io.File
  * memory cache and in the app's cache folder, which Android may clear; a missing one falls back to the tab's
  * letter avatar.
  */
-class ThumbnailStore(context: Context) {
+class ThumbnailStore(
+    context: Context,
+    private val decode: (String) -> Bitmap? = BitmapFactory::decodeFile,
+) {
     private val dir = File(context.cacheDir, "thumbnails")
     private val operations = Mutex()
     // A capture already in flight must never recreate a permanently deleted tab's picture.
@@ -59,12 +62,14 @@ class ThumbnailStore(context: Context) {
     suspend fun load(tabId: String): ImageBitmap? = withContext(Dispatchers.IO) {
         memory.get(tabId)?.let { return@withContext it }
         // Decode outside the lock, so the tray's cards load side by side and never wait for a save.
+        val version = _versions.value[tabId]
         val file = fileFor(tabId)
-        val decoded = if (file.exists()) runCatching { BitmapFactory.decodeFile(file.path)?.asImageBitmap() }.getOrNull() else null
+        val decoded = if (file.exists()) runCatching { decode(file.path)?.asImageBitmap() }.getOrNull() else null
         operations.withLock {
             if (tabId in deleted) null
-            // A picture saved meanwhile is newer than the decoded file.
-            else memory.get(tabId) ?: decoded?.also { memory.put(tabId, it) }
+            // A picture saved meanwhile is newer than the decoded one: never cache the old one over it. The version
+            // change makes the tray load again.
+            else memory.get(tabId) ?: decoded?.also { if (_versions.value[tabId] == version) memory.put(tabId, it) }
         }
     }
 
