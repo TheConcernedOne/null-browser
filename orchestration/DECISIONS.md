@@ -171,3 +171,9 @@ Owner: "build the release APK (0.6.2)". `releaseTag` goes from `v1.0.0` to `v0.6
 ## 2026-12-22: Audit check uses the pull_request trigger
 - GitHub blocks `pull_request_target` on public repositories by default, so the check never ran (BUG-029). It now uses `pull_request` and takes the script and rules from the PR's base commit.
 - Trade-off: `audit.yml` itself now comes from the PR, so a PR could edit its own check. Edits under `.github/` count as risky and show in the diff.
+
+## 2026-12-22: README and releases
+- Owner: the README is centred, with standard live badges (release, downloads, build, Android, Kotlin, engine) instead of the drawn chips, real screenshots right below them without a heading, and a "Coming soon" list. License and status badges are gone.
+- Owner: the "Independent community project" line leaves the README. It stays on the website, in Settings > About, in `NOTICE.md` and in `CONTRIBUTING.md`; README Credits still names Zen Browser and the trademarks.
+- The release badge reads GitHub, so there is no version chip to update at a release. Screenshots are cropped below the status bar, so no notifications show.
+- Older releases share one title style (`vX.Y: what it is`) and open with a link to the latest version. Files and tags are unchanged.
