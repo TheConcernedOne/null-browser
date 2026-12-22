@@ -59,7 +59,7 @@ The release identity is the **annotated git tag `vX.Y.Z` on `master`**, and it h
 
 Release checklist (`ReleaseVersionTest` fails if one is missed): bump `releaseTag` in the release commit, then change the version in `PRIVACY.md` and its copy in `app/src/main/assets/legal/` (re-read the notice first), the APK name in `website/index.html`, the version in `STATE.md` and the install filename in `README.md` Install in the same commit, then tag.
 
-**Signing key:** since v1.0.0 every release must be signed with the key whose certificate SHA-256 is `6ecf6d3b0640b11b4aa64568164db025bf7ad10a46a4e7b371d26a2abce04d9a`. Check it before tagging with `apksigner verify --print-certs <apk>`. Any other value means nobody can update in place (BUG-030). Keep a private backup of the key; never commit it.
+**Signing key:** since v1.0.0 every release must be signed with the key whose certificate SHA-256 is `6ecf6d3b0640b11b4aa64568164db025bf7ad10a46a4e7b371d26a2abce04d9a`. Before tagging, run `.\scripts\check-release-apk.ps1 <apk>` on the exact file you will upload; it fails on any other key. A wrong key means nobody can update in place (BUG-030). Keep a private backup of the key; never commit it.
 
 ## 9. What was not adopted, and why
 - **OpenWolf `.wolf/` bookkeeping** (per-file anatomy, memory ledger, buglog JSON, validator): two extra writes per file edit and a large directory contract. For one Gradle module, `git log`, `STATE.md`, `BUGLOG.md` and a short handoff cover continuity at far lower cost.

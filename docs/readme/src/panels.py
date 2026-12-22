@@ -5,7 +5,7 @@ Each panel is its own picture, so two sit side by side on a computer and stack o
 """
 import pathlib, re, subprocess, sys
 
-chrome, icons, tmp = sys.argv[1], pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
+chrome, icons, tmp = sys.argv[1], pathlib.Path(sys.argv[2]).resolve(), pathlib.Path(sys.argv[3]).resolve()
 root = pathlib.Path(__file__).resolve().parents[3]
 fonts = root / "app/src/main/res/font"
 
