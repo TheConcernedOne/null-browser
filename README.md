@@ -28,45 +28,26 @@
 
 <h2 align="center">Features</h2>
 
-<table align="center">
-  <tr><td><b>Essentials</b></td><td>Up to 8 favourite sites on the new-tab page</td></tr>
-  <tr><td><b>Tabs</b></td><td>Groups, pinned tabs, thumbnails, search and Undo</td></tr>
-  <tr><td><b>Private tabs</b></td><td>Not saved, and can be hidden behind a passcode</td></tr>
-  <tr><td><b>Full-screen browsing</b></td><td>The page fills the screen; swipe up for the address bar</td></tr>
-  <tr><td><b>Add-ons</b></td><td>uBlock Origin and other Firefox add-ons</td></tr>
-  <tr><td><b>Privacy</b></td><td>Tracking protection, cookie controls and HTTPS-Only mode</td></tr>
-  <tr><td><b>Passwords</b></td><td>Saved and encrypted on the phone, with autofill</td></tr>
-  <tr><td><b>Import from Firefox</b></td><td>Bookmarks, history and passwords</td></tr>
-  <tr><td><b>Reader view and translation</b></td><td>Clean articles, and pages translated on the phone</td></tr>
-  <tr><td><b>Media</b></td><td>Background audio and picture-in-picture</td></tr>
-  <tr><td><b>Your look</b></td><td>Light and dark, five accent colours, toolbar at the top or bottom</td></tr>
-</table>
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/panel-features-1-dark.png"><img src="docs/readme/panel-features-1-light.png" alt="Essentials: Your 8 favourite sites, always one tap away. Tabs: Groups, pinned tabs, search and Undo. Private tabs: Not saved, with an optional passcode. Full-screen browsing: Swipe up for the address bar. Add-ons: uBlock Origin and other Firefox add-ons. Privacy: Tracking protection and HTTPS-Only mode." width="380"></picture><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/panel-features-2-dark.png"><img src="docs/readme/panel-features-2-light.png" alt="Passwords: Encrypted on the phone, with autofill. Import from Firefox: Bookmarks, history and passwords. Reader view: Clean articles without the clutter. Translation: Pages translated on the phone. Media: Background audio and picture-in-picture. Your look: Light or dark, five accent colours." width="380"></picture>
+</p>
 
 <p align="center">No account and no usage data. Besides the pages you visit and the search engine you choose,<br>the app only calls out for a daily update check (can be turned off), add-ons and translation models.</p>
 
 <h2 align="center">Coming soon</h2>
 
-<table align="center">
-  <tr><td><b>Glance</b></td><td>Peek at a link without leaving the page</td></tr>
-  <tr><td><b>Compact mode</b></td><td>One simple setting for how much toolbar you see</td></tr>
-  <tr><td><b>Everyday extras</b></td><td>Launcher shortcuts, save as PDF, clear data on exit, desktop site per website</td></tr>
-  <tr><td><b>Bookmark folders</b></td><td>And a new-tab page to match</td></tr>
-  <tr><td><b>Mods</b></td><td>Built-in options for layout, reading and gestures</td></tr>
-</table>
-
-<h2 align="center">Install</h2>
-
 <p align="center">
-  Download <code>pocket-zen-v1.0.0.apk</code> (101 MB) from <a href="https://github.com/oauracle/pocket-zen/releases/latest">Releases</a>, open it, and allow installs from that source.<br>
-  Needs Android 8.0 or newer and an arm64 phone.
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/panel-soon-1-dark.png"><img src="docs/readme/panel-soon-1-light.png" alt="Glance: Peek at a link without leaving the page. Compact mode: One setting for how much toolbar you see. Launcher shortcuts: New tab or private tab from the app icon. Save as PDF: Keep a page to read later." width="380"></picture><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/panel-soon-2-dark.png"><img src="docs/readme/panel-soon-2-light.png" alt="Clear on exit: Leave nothing behind when you close the app. Desktop site per website: Remembered for each site. Bookmark folders: And a new-tab page to match. Mods: Options for layout, reading and gestures." width="380"></picture>
 </p>
 
-<p align="center">
-  Already have Null Browser or Zen Android? Install this over it to keep your tabs and settings.<br>
-  Older versions cannot announce this update, because the project moved.
-</p>
+## Install
 
-<p align="center">Debug-signed, so Android will warn you, and updates only install over builds signed with the same key.<br>SHA-256 is in the release notes.</p>
+1. Download `pocket-zen-v1.0.0.apk` (101 MB) from [Releases](https://github.com/oauracle/pocket-zen/releases/latest).
+2. Open it and allow installs from that source.
+
+Coming from v0.6.1 or older? This version is signed with a different key, so Android will not install it over those. Uninstalling the old app deletes its tabs, bookmarks, passwords and settings.
+
+Needs Android 8.0+ and an arm64 phone. Debug-signed, so Android will warn you and updates only install over builds signed with the same key. SHA-256 is in the release notes.
 
 <details>
 <summary><b>Build from source</b></summary>
@@ -91,16 +72,16 @@ importer/ service/ updates/  Firefox import, downloads, update check
 
 </details>
 
-<h2 align="center">Documentation</h2>
+## Documentation
 
-<p align="center"><b>Use it</b> &nbsp; <a href="https://pocket-zen.pages.dev/">Website</a> · <a href="https://github.com/oauracle/pocket-zen/releases">Releases and notes</a> · <a href="#install">Install</a></p>
+**Use it** &nbsp; [Website](https://pocket-zen.pages.dev/) · [Releases and notes](https://github.com/oauracle/pocket-zen/releases) · [Install](#install)
 
-<p align="center"><b>Build it</b> &nbsp; <a href="DESIGN.md">Design</a> · <a href="PRODUCT.md">Product goals</a></p>
+**Build it** &nbsp; [Design](DESIGN.md) · [Product goals](PRODUCT.md)
 
-<p align="center"><b>Contribute</b> &nbsp; <a href="CONTRIBUTING.md">Contributing</a> · <a href="AGENTS.md">Rules for people and agents</a> · <a href="CLAUDE.md">Claude Code guide</a> · <a href="docs/WORKFLOW.md">Agent workflow</a> · <a href="SECURITY.md">Security</a></p>
+**Contribute** &nbsp; [Contributing](CONTRIBUTING.md) · [Rules for people and agents](AGENTS.md) · [Claude Code guide](CLAUDE.md) · [Agent workflow](docs/WORKFLOW.md) · [Security](SECURITY.md)
 
-<p align="center"><b>Project</b> &nbsp; <a href="orchestration/MVP.md">Roadmap</a> · <a href="orchestration/STATE.md">State</a> · <a href="orchestration/DECISIONS.md">Decisions</a> · <a href="orchestration/BUGLOG.md">Bug log</a> · <a href="LICENSE">License</a> · <a href="NOTICE.md">Third-party notices</a> · <a href="PRIVACY.md">Privacy notice</a></p>
+**Project** &nbsp; [Roadmap](orchestration/MVP.md) · [State](orchestration/STATE.md) · [Decisions](orchestration/DECISIONS.md) · [Bug log](orchestration/BUGLOG.md) · [License](LICENSE) · [Third-party notices](NOTICE.md) · [Privacy notice](PRIVACY.md)
 
-<h2 align="center">Credits</h2>
+## Credits
 
-<p align="center">Design ideas from <a href="https://github.com/zen-browser/desktop">Zen Browser</a>, engine by <a href="https://mozilla.github.io/geckoview/">Mozilla GeckoView</a>, ad blocking by <a href="https://github.com/gorhill/uBlock">uBlock Origin</a>. "Zen Browser", "Firefox" and "Mozilla" are trademarks of their respective owners, named only to say what this project is inspired by and built on. For the real Zen Browser, see <a href="https://zen-browser.app">zen-browser.app</a>. Much of the code was written with AI coding assistants.</p>
+Design ideas from [Zen Browser](https://github.com/zen-browser/desktop), engine by [Mozilla GeckoView](https://mozilla.github.io/geckoview/), ad blocking by [uBlock Origin](https://github.com/gorhill/uBlock). "Zen Browser", "Firefox" and "Mozilla" are trademarks of their respective owners, named only to say what this project is inspired by and built on. For the real Zen Browser, see [zen-browser.app](https://zen-browser.app). Much of the code was written with AI coding assistants.
