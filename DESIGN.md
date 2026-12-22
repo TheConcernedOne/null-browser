@@ -29,32 +29,38 @@ colors:
   lilac-accent: "#DDB8FF"
 typography:
   title-large:
-    fontFamily: "Roboto, sans-serif"
+    fontFamily: "Rethink Sans, sans-serif"
     fontSize: "22sp"
     fontWeight: 600
     lineHeight: "28sp"
   title-medium:
-    fontFamily: "Roboto, sans-serif"
+    fontFamily: "Hanken Grotesk, sans-serif"
     fontSize: "16sp"
     fontWeight: 600
     lineHeight: "24sp"
   title-small:
-    fontFamily: "Roboto, sans-serif"
+    fontFamily: "Hanken Grotesk, sans-serif"
     fontSize: "14sp"
     fontWeight: 600
     lineHeight: "20sp"
   body-large:
-    fontFamily: "Roboto, sans-serif"
+    fontFamily: "Hanken Grotesk, sans-serif"
     fontSize: "16sp"
     fontWeight: 400
     lineHeight: "24sp"
   address:
-    fontFamily: "Roboto, sans-serif"
+    fontFamily: "Hanken Grotesk, sans-serif"
     fontSize: "16sp"
     fontWeight: 400
     lineHeight: "22sp"
+  label-medium:
+    fontFamily: "Hanken Grotesk, sans-serif"
+    fontSize: "12sp"
+    fontWeight: 600
+    lineHeight: "16sp"
+    letterSpacing: "0.07em"
   label-large:
-    fontFamily: "Roboto, sans-serif"
+    fontFamily: "Hanken Grotesk, sans-serif"
     fontSize: "14sp"
     fontWeight: 600
     lineHeight: "20sp"
@@ -64,7 +70,7 @@ rounded:
   m: "12dp"
   address: "14dp"
   l: "16dp"
-  page-card: "16dp"
+  page-card: "20dp"
   xl: "24dp"
   pill: "100dp"
 spacing:
@@ -101,7 +107,7 @@ components:
     rounded: "{rounded.l}"
   section-label:
     textColor: "{colors.pale-ink-muted}"
-    typography: "{typography.title-small}"
+    typography: "{typography.label-medium}"
 ---
 
 # Design System: Zen Browser for Android
@@ -109,16 +115,17 @@ components:
 ## Overview
 **Creative North Star: "The Floating Page"**
 
-The web page is the hero, and it floats. Every screen sits on one calm, softly graded ground (graphite in dark, warm stone in light, deep plum in private), and the content rests on it as a rounded card with a hairline edge. The browser's controls are not a bar bolted to the screen edge: they sit straight on the ground as faint translucent layers, so the page card is the only solid thing in view.
+The web page is the hero, and it floats. Every screen sits on one calm, softly graded ground (graphite in dark, warm stone in light, deep plum in private), and the content rests on it as a rounded card set apart by light. The browser's controls are not a bar bolted to the screen edge: they sit straight on the ground as faint translucent layers, so the page card is the only solid thing in view.
 
 The nod to Zen desktop is the frame and the Zen rings: the concentric circles of the tab button, whose outer ring fills in peach while a page loads. The logo is its own mark: four nested pentagons on a dark tile. The look is a nod, not a copy: there is no sidebar, no compact mode, and no gesture the user has to discover. Material You wallpaper colour is off; the palette is fixed.
 
 **Key Characteristics:**
 - One gradient ground per mode, painted window-wide, under the status bar too.
-- Content in a 16dp-radius card, inset 6dp, with a 1dp hairline edge.
+- Content in a 20dp-radius card, inset 6dp, with no outline.
+- Depth from light above: a thin light on the top edge, a soft shadow below.
 - Controls as translucent layers on the ground, never opaque bars.
 - One warm accent, used only on what can be pressed or is live.
-- State shown by ring form: count inside, loading arc outside, doubled ring for private.
+- State shown by ring form: count inside, loading arc on the rim, accent ring for private.
 
 ## Colors
 A near-monochrome graded ground with a single ember accent per mode.
@@ -143,54 +150,61 @@ A near-monochrome graded ground with a single ember accent per mode.
 **The Plum Means Private Rule.** Plum ground and lilac accent appear only on private surfaces: a private page, or the Private section of the tab manager. A screen that merely sits beside a private tab keeps the normal ground.
 
 ## Typography
-**Body and UI font:** the platform sans (Roboto), Material 3's type scale with titles and labels raised to SemiBold (600). There is no separate display voice: in an Operate-mode browser the page supplies the typography.
+**Titles:** Rethink Sans, SemiBold, letter spacing -0.02em. **Everything else:** Hanken Grotesk. Both are bundled (OFL) and set once in `ZenTheme.kt`; never name a font in a screen.
 
 ### Hierarchy
 - **Title Large** (600, 22sp/28sp): screen titles in top bars (Settings, History, "1 tab").
 - **Title Medium** (600, 16sp/24sp): tab titles and list headlines that need weight.
-- **Title Small** (600, 14sp/20sp): section labels and date groups, in muted ink.
+- **Title Small** (600, 14sp/20sp): small list titles.
+- **Section label** (600, 12sp/16sp, capitals, +0.07em): section headings and date groups, in the muted `caption` grey (`SectionLabel`). TalkBack reads the normal spelling. This is the only text in capitals.
 - **Body Large** (400, 16sp/24sp): list text and settings descriptions.
 - **Address** (400, 16sp/22sp): the address field; it does not shrink below this size.
 - **Label Large** (600, 14sp/20sp): buttons and tab-row labels.
 
 ## Layout
-A single column on phones. The page card fills the space between the status bar and the toolbar, inset 6dp at left, right and the side away from the toolbar, with 4dp between the card and a bottom toolbar. The toolbar sits on the ground at the bottom by default, or at the top by preference, with the same anatomy. Settings and History put their top bar on the ground and their content in the same 16dp, 6dp-inset card. In fullscreen video the card drops its frame and fills the screen. Spacing follows a 4dp grid (4, 8, 12, 16, 24, 32, 48dp); touch targets are at least 48dp.
+A single column on phones. The page card fills the space between the status bar and the toolbar, inset 6dp at left, right and the side away from the toolbar, with 4dp between the card and a bottom toolbar. The toolbar sits on the ground at the bottom by default, or at the top by preference, with the same anatomy. Settings and History put their top bar on the ground and their content in the same 6dp-inset space, Settings as raised groups straight on the ground. In fullscreen video the card drops its frame and fills the screen. Spacing follows a 4dp grid (4, 8, 12, 16, 24, 32, 48dp); touch targets are at least 48dp.
 
 ## Elevation & Depth
-**Changing before v1.0.0 (owner, 2026-12-22): no hard border lines.** Cards, tiles, buttons and sheets get depth from light, not from a 1dp outline. New work follows these rules; the hairlines described below and elsewhere in this file are the old look and go away with the overhaul.
-- **Soft lit surface (default):** slightly lighter at the top, a faint light catch on the top edge, a soft wide shadow below. The logo tile is the reference.
-- **Frosted glass and deep, tactile surfaces:** only in chosen places, named in the approved mock. Never blur a live web page.
-- **One lit accent button per screen:** the main action, in peach with light from above. Other buttons are quiet lit graphite.
-- **Lines that stay:** the ring or outline that shows selection or keyboard focus, and separators inside long lists where space alone is not enough.
-- Whole app, one shared set of surface styles in `ui/theme`, light, dark and private. Contrast stays at least 4.5:1 for text and 3:1 for control states.
-
-Flat with tonal layering. The only depth cues are the graded ground, the card's lighter fill and its 1dp hairline edge (white 8% on dark, ink 9% on light, lilac 14% in private). Menus and dialogs use Material 3's tonal containers (surfaceContainerHigh) and default elevation; there are no custom drop shadows.
+**No hard border lines (owner, 2026-12-22).** Depth comes from light above, never from an outline. The approved mock is `docs/design/surfaces-mock/index.html`; the code is `ui/theme/ZenSurface.kt` and `ZenControls.kt`. `ZenSurfaceTest` fails if a screen draws its own outline or if text on a surface drops below 4.5:1.
+- **Raised** (`zenRaised`): tiles, tab cards, quiet buttons, groups of settings. Lighter at the top, a thin light on the top edge, a soft wide shadow.
+- **Card** (`zenCard`) and **sheet** (`zenSheet`, `ZenBottomSheet`): full-page cards; menus, sheets and popovers.
+- **Well** (`zenWell`): pressed in. Address and search fields, text fields, the track of a segmented control, an empty slot.
+- **Glass** (`zenGlass`): only the Settings top bar and the tab tray's bottom bar, over the app's own content. Never over a live web page: it cannot be blurred, so sheets there are solid. Android 11 and older get the solid colour.
+- **One lit accent button per screen** (`ZenButton(main = true)` or `zenAccentSurface`). Other buttons are quiet and raised.
+- **Lines that stay** (`selectionRing`): what is selected, current or focused. Separators only inside long lists where space is not enough.
+- No new shadow on anything that redraws on every frame while a page scrolls.
 
 ### Named Rules
-**The One Solid Thing Rule.** Only the content card is opaque on the ground. Controls around it are translucent layers, so the eye goes to the page.
+**The Page First Rule.** Around a web page the controls stay quiet: a pressed-in address field and one raised tab button, so the eye goes to the page.
 
 ## Shapes
-Gently rounded throughout: 16dp for the page card, content cards, tab tiles and the New tab button; 14dp for the address pill; 12dp and 8dp for smaller controls; full pills only for chips. GeckoView cannot be clipped, so the page card's corners are made by painting the ground back over them with an even-odd mask, offset by the card's position so the gradient stays continuous.
+Gently rounded throughout: 28dp for the top of sheets; 20dp for the page card; 16dp for content cards, tab tiles and buttons; 14dp for the address pill; 12dp and 8dp for smaller controls; full pills only for chips. GeckoView cannot be clipped, so the page card's corners are made by painting the ground back over them with an even-odd mask, offset by the card's position so the gradient stays continuous.
 
 ## Components
 
 ### Page Card (signature)
-The page floats. A Box draws the page content, then a mask of the ground outside a 16dp round rect plus a 1dp hairline. In fullscreen the mask is off.
+The page floats. A Box draws the page content, then a mask of the ground outside a 20dp round rect. In fullscreen the mask is off.
 
 ### Ring Tab Button (signature)
-The Zen rings as the tab counter: a 40dp mark in a 48dp touch target. The inner ring (ink at 45%) holds the tab count; the outer ring (ink at 16%) is a track for a 2.5dp accent arc that shows page load. It spins while progress is unknown and is static when reduce-motion is on. Private tabs draw a second, accent-coloured inner ring. TalkBack reads "Tabs, N open" or "Private tabs, N open", plus ". Page loading" while loading.
+The Zen rings as the tab counter: a 40dp mark in a 48dp touch target. A raised rim around a pressed-in middle that holds the tab count; a 2.5dp accent arc on the rim shows page load. It spins while progress is unknown and is static when reduce-motion is on. Private tabs draw an accent-coloured ring around the count. TalkBack reads "Tabs, N open" or "Private tabs, N open", plus ". Page loading" while loading.
 
 ### Address Pill
-A 44dp translucent layer with 14dp corners: lock or search icon, then the host. The layer is stronger when focused. Text is Address style in ink.
+A 44dp pressed-in well with 14dp corners: lock or search icon, then the host. Text is Address style in ink.
 
 ### Tab Tiles
-Opaque tiles, so dragging doesn't show through. The current tab uses Tile Strong with a 2dp accent outline; selected tabs in selection mode use secondaryContainer. Groups use the same tile.
+Opaque tiles, so dragging doesn't show through. Tiles are raised; the current tab has a 2dp accent selection ring; selected tabs in selection mode use secondaryContainer. Groups use the same tile.
 
 ### New Tab Button
-A 16dp-corner FAB in the accent, with ink-on-accent icon.
+The one lit accent surface in the tab tray: 16dp corners, ink-on-accent icon.
 
 ### Menus
-Material dropdowns with 16dp corners on surfaceContainerHigh.
+The main menu is a solid lit sheet: quick actions as raised buttons, then rows in groups separated by space.
+
+### Private Page
+A 112dp raised tile (28dp corners) with the 64dp hat-and-glasses icon (`ic_private`) in lilac, and "Private tab" in the title font 24dp below, centred slightly above the middle. Nothing beside or under the title. The (i) sits alone in the card's top-right corner, 8dp in. The same icon marks "New private tab" and the Private side of the tab tray.
+
+### Info Button
+An (i) in a 48dp target that opens one short line in a small sheet. It belongs at the end of a section label or in a corner, never beside a page title.
 
 ### Zen Mark
 The logo (2026-12-22): four nested ivory (#F1EDE1) pentagons, the inner two slightly turned, on a rounded tile with a grey gradient (#3C3C3C top left to #0F0F0F). The tile looks the same in light and dark mode. It is used at 72dp on the new-tab page, in the welcome animation, on the splash screen and as the launcher icon (the themed icon is the pentagons alone). `PocketZenMark.kt` and `ic_pocket_zen.xml` hold the same traced numbers; never redraw it by eye.
@@ -198,10 +212,10 @@ The logo (2026-12-22): four nested ivory (#F1EDE1) pentagons, the inner two slig
 ## Do's and Don'ts
 
 ### Do:
-- **Do** paint the mode's ground across the whole window and put content in a 16dp, 6dp-inset card, set apart by light and shadow.
+- **Do** paint the mode's ground across the whole window and put content in a 6dp-inset card, set apart by light and shadow.
 - **Do** set the content colour (onSurface) on any transparent Scaffold or Surface, or text falls back to black.
 - **Do** use `LocalZenBaseChrome` for screens that sit beside a private tab but aren't private.
-- **Do** show state through ring form: count, loading arc, doubled ring.
+- **Do** show state through ring form: count, loading arc, accent ring.
 
 ### Don't:
 - **Don't** outline cards, tiles, buttons or sheets with a border line (see Elevation & Depth).

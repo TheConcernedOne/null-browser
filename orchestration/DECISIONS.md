@@ -160,4 +160,7 @@ Owner: "build the release APK (0.6.2)". `releaseTag` goes from `v1.0.0` to `v0.6
 - Look: soft lit surfaces everywhere; frosted glass and deep, tactile surfaces only where they fit (for example Settings), fixed in the mock. One lit peach button per screen, the rest quiet.
 - Welcome text is "A calm, private browser." The note about the small welcome file moved to Settings > About.
 - No helper subtexts; they are bloat. A one-line (i) popover where help is needed.
+- Mock approved by the owner on 2026-12-22 ("I like the new surfaces, approved").
+- Type pair: Rethink Sans for titles, Hanken Grotesk for the rest, replacing Roboto. Section headings are muted grey capitals.
+- Private page: the hat-and-glasses icon, large, above the title; the (i) sits in the card's corner, never beside a page title.
 - Mock: `docs/design/surfaces-mock/index.html`. Order: mock, owner OK, build, then release. Rules: `DESIGN.md` "Elevation & Depth", `AGENTS.md` rule 9.
