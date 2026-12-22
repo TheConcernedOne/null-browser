@@ -54,6 +54,11 @@ import androidx.compose.ui.unit.sp
 import app.zen.browser.ui.theme.ZenMotionSpec
 import app.zen.browser.ui.theme.ZenRadius
 
+/** The name counts as one word, so it gets one accent and never splits over two lines. */
+internal const val WelcomeProductName = "Pocket\u00A0Zen"
+internal fun welcomeWords(title: String): List<String> =
+    title.replace("Pocket Zen", WelcomeProductName).split(' ').filter { it.isNotEmpty() }
+
 internal fun welcomeWordStart(index: Int, accent: Boolean): Int = 700 + index * 70 + if (accent) 160 else 0
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -84,7 +89,7 @@ internal fun WelcomeTitle(title: String, words: List<String>, accentIndex: Int, 
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
         words.forEachIndexed { index, word ->
-            val start = welcomeWordStart(index, index == accentIndex && word == "Null")
+            val start = welcomeWordStart(index, index == accentIndex && word == WelcomeProductName)
             Text(
                 text = word,
                 style = if (index == accentIndex) style.copy(brush = accent) else style,

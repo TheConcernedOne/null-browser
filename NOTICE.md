@@ -1,8 +1,8 @@
 # Notices
 
-**Null Browser** is licensed under the Mozilla Public License 2.0 (see [LICENSE](LICENSE)).
+**Pocket Zen** is licensed under the Mozilla Public License 2.0 (see [LICENSE](LICENSE)).
 
-Null Browser is an independent community project. Its design is inspired by Zen Browser. It is not made, endorsed or supported by the Zen Browser team or by Mozilla. "Zen Browser", "Firefox" and "Mozilla" are trademarks of their respective owners and are used here only to describe what this project is inspired by and built on.
+Pocket Zen is an independent community project. Its design is inspired by Zen Browser. It is not made, endorsed or supported by the Zen Browser team or by Mozilla. "Zen Browser", "Firefox" and "Mozilla" are trademarks of their respective owners and are used here only to describe what this project is inspired by and built on.
 
 ## GeckoView (the web engine)
 
@@ -25,7 +25,7 @@ The versions are in `app/build.gradle.kts` and `gradle.properties`. Licenses are
 | Gson | Apache-2.0 |
 | Coil | Apache-2.0 |
 | RxJava 3 (pulled in by Compose runtime-rxjava3) | Apache-2.0 |
-| Simple Icons (the site logos on Essentials tiles; each logo is a trademark of its owner, and showing it does not mean that owner endorses Null Browser) | CC0-1.0 |
+| Simple Icons (the site logos on Essentials tiles; each logo is a trademark of its owner, and showing it does not mean that owner endorses Pocket Zen) | CC0-1.0 |
 | Readability.js and Readability-readerable.js, Arc90 Inc 2010 (reader mode; Apache headers at `app/src/main/assets/extensions/reader/Readability.js:1-15` and `Readability-readerable.js:9-20`) | Apache-2.0 |
 | Google Play services Tasks and Basement (pulled in by kotlinx-coroutines-play-services; not used by the app's own code) | Android Software Development Kit License, not Apache-2.0: <https://developer.android.com/studio/terms.html> |
 

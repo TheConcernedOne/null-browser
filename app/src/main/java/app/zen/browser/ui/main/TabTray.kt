@@ -694,7 +694,7 @@ private fun EmptyTrayMessage(isPrivate: Boolean, topSpace: Dp, modifier: Modifie
         )
         Spacer(Modifier.height(ZenSpacing.l))
         Text(
-            if (isPrivate) "Private tabs aren't saved and don't keep history. They close when Null is closed."
+            if (isPrivate) "Private tabs aren't saved and don't keep history. They close when Pocket Zen is closed."
             else "Create a new tab to start searching",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

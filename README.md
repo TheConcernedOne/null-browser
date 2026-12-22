@@ -1,13 +1,13 @@
 <p align="center">
-  <img src="docs/readme/app-icon.svg" alt="Null Browser app icon: an empty-set mark, a circle with a slash" width="96" height="96">
+  <img src="docs/readme/app-icon.svg" alt="Pocket Zen app icon: nested pentagons on a dark tile" width="112" height="112">
 </p>
 
-<h1 align="center">Null Browser</h1>
+<h1 align="center">Pocket Zen</h1>
 
 <p align="center">A calm, private browser for Android, built on Firefox's engine.</p>
 
 <p align="center">
-  <a href="https://github.com/TheConcernedOne/null-browser/releases/latest"><b>Download</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="https://zen-android.j4515415.workers.dev/">Website</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="https://github.com/TheConcernedOne/null-browser/releases">Releases</a>
+  <a href="https://github.com/oauracle/pocket-zen/releases/latest"><b>Download</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="https://zen-android.j4515415.workers.dev/">Website</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="https://github.com/oauracle/pocket-zen/releases">Releases</a>
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-engine-dark.svg"><img src="docs/readme/chip-engine-light.svg" alt="Engine: GeckoView" width="125" height="22"></picture>
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-kotlin-dark.svg"><img src="docs/readme/chip-kotlin-light.svg" alt="Built with Kotlin and Jetpack Compose" width="111" height="22"></picture>
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-status-dark.svg"><img src="docs/readme/chip-status-light.svg" alt="Status: alpha" width="94" height="22"></picture>
-  <a href="https://github.com/TheConcernedOne/null-browser/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-release-dark.svg"><img src="docs/readme/chip-release-light.svg" alt="Latest release: v0.6.1" width="105" height="22"></picture></a>
+  <a href="https://github.com/oauracle/pocket-zen/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/chip-release-dark.svg"><img src="docs/readme/chip-release-light.svg" alt="Latest release: v1.0.0" width="105" height="22"></picture></a>
 </p>
 
 <p align="center">Independent community project with a design inspired by Zen Browser. Not made, endorsed or supported by the Zen Browser team or Mozilla</p>
@@ -40,8 +40,10 @@ Besides the pages you visit and the search engine you choose, the app only calls
 
 ## Install
 
-1. Download `zen-browser-v0.6.1.apk` (101 MB) from [Releases](https://github.com/TheConcernedOne/null-browser/releases/latest).
+1. Download `pocket-zen-v1.0.0.apk` (101 MB) from [Releases](https://github.com/oauracle/pocket-zen/releases/latest).
 2. Open it and allow installs from that source.
+
+Already have Null Browser or Zen Android? Install this over it to keep your tabs and settings. Older versions cannot announce this update, because the project moved.
 
 Needs Android 8.0+ and an arm64 phone. Debug-signed, so Android will warn you and updates only install over builds signed with the same key. SHA-256 is in the release notes.
 
@@ -70,7 +72,7 @@ importer/ service/ updates/  Firefox import, downloads, update check
 
 ## Documentation
 
-**Use it** &nbsp; [Website](https://zen-android.j4515415.workers.dev/) · [Releases and notes](https://github.com/TheConcernedOne/null-browser/releases) · [Install](#install)
+**Use it** &nbsp; [Website](https://zen-android.j4515415.workers.dev/) · [Releases and notes](https://github.com/oauracle/pocket-zen/releases) · [Install](#install)
 
 **Build it** &nbsp; [Design](DESIGN.md) · [Product goals](PRODUCT.md)
 

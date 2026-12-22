@@ -139,7 +139,24 @@ Built as approved (`origin/qol-pin-mock`, not merged). Owner: Delete browsing da
 - Not done: GitHub repo rename and the `zen-android.*.workers.dev` site address (owner's call).
 - 2026-12-20 later: user asked to rename the GitHub repo too; now `TheConcernedOne/null-browser` (old URLs redirect). Release-page check accepts both repo paths. Builds up to v0.6.1 only accept the old path, so they will not show the update notice for the next release.
 
+## 2026-12-20: Next release is v0.6.2, not v1.0.0
+Owner: "build the release APK (0.6.2)". `releaseTag` goes from `v1.0.0` to `v0.6.2` (`versionCode` 602, still above v0.6.1's 1, so installs of v0.6.1 update in place). The "first public release is v1.0.0" plan above is deferred, not dropped. A dev or debug build from master between these two entries carries `versionCode` 10000, and 0.6.2 cannot install over it without an uninstall.
+
 ## 2026-12-22: Cross-vendor audit (supersedes "review is an Opus subagent" and "no review for Codex")
 - Owner: an AI that writes everything and reviews itself misses what another vendor would see, and Claude carries too much of the work.
 - Every PR is audited by a vendor that did not write it; risky changes by two; fallback to Claude Opus is recorded in the PR. Codex and Gemini also implement. `scripts/audit.ps1` runs it, `.github/workflows/audit.yml` checks the PR text.
 - Every real finding or bug gets an automated check in the same PR.
+
+## 2026-12-22: Renamed to Pocket Zen, new logo, one v1.0.0 release
+
+- Owner chose the name Pocket Zen (slug `pocket-zen`), replacing Null Browser. The new name contains "Zen", so README, website, app About and NOTICE keep the line that this is an independent community project, not affiliated with or endorsed by the Zen Browser project.
+- New logo: nested pentagons on a dark tile (app icon and README icon).
+- v0.6.2 is skipped. Everything (PR #41 and later work) ships as v1.0.0; `releaseTag` is `v1.0.0`, release APK `pocket-zen-v1.0.0.apk`.
+- Compatibility: package `app.zen.browser`, applicationId, `zen.*` keys, DB and DataStore names, `zen_identity.json` and Kotlin `Zen*` names are unchanged. New marker app id `pocket-zen`, shared file `Documents/Pocket Zen/pocket-zen-identity.json`; markers with app id `null-browser` or `zen-android` still validate when picked. Release links on `pocket-zen`, `null-browser` and `zen-android-unofficial` (same owner, exact tag path) are accepted.
+- The owner renamed the GitHub repo and moved it to the `oauracle` organisation the same day: `oauracle/pocket-zen`. Old URLs redirect. Installed builds up to now accept only the old release paths, so they will not show the update notice for v1.0.0.
+
+## 2026-12-22: Premium surfaces before v1.0.0
+- Owner: hard border lines around cards and buttons go; use lighting, highlights and shadows. v1.0.0 waits until the whole app has it.
+- Look: soft lit surfaces everywhere; frosted glass and deep, tactile surfaces only where they fit (for example Settings), fixed in the mock. One lit peach button per screen, the rest quiet.
+- Welcome text is "A calm, private browser." The note about the small welcome file moved to Settings > About.
+- Order: mock, owner OK, build, then release. Rules: `DESIGN.md` "Elevation & Depth", `AGENTS.md` rule 9.

@@ -1,4 +1,4 @@
-// Null Browser site behaviour. No storage, no network.
+// Pocket Zen site behaviour. No storage, no network.
 (function () {
   var root = document.documentElement;
   var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;

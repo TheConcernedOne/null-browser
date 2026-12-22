@@ -49,15 +49,15 @@ Each finding: severity, `file:line`, concrete fix. Verify each against the code 
 ## 7. PR rules
 - **Commit identity:** before any commit in a session or worktree, set `git config user.email` to the noreply address of the GitHub account you push as (`<id>+<login>@users.noreply.github.com`, id from `gh api user --jq .id` while that account is active) and `user.name` to the login. Never the owner's personal address. `.git/config` and the active `gh` account are shared by every worktree and session, so check `git config user.email` right before committing and run `gh auth switch --user <it>` right before pushing.
 - Branch from `master`, name `<area>-<slug>` (for example `wave0-workflow`). One topic per PR, small.
-- PR goes to `TheConcernedOne/null-browser`, base `master`, using `.github/pull_request_template.md`. Never merge your own PR; the owner merges.
+- PR goes to `oauracle/pocket-zen`, base `master`, using `.github/pull_request_template.md`. Never merge your own PR; the owner merges.
 - Conventional commits (`feat:`, `fix:`, `docs:`, `chore:`). No attribution lines. MPL header only on new source files.
 - Quote the commands you ran and their results. Say what was skipped or not verified.
 - CI runs the unit tests (`ci.yml`) and the audit check (`audit.yml`); wait for both to be green. `verify-build.ps1` is the local assemble check.
 
 ## 8. Versions (source of truth)
-The release identity is the **annotated git tag `vX.Y.Z` on `master`**, and it has one source in the code: `val releaseTag = "vX.Y.Z"` at the top of `app/build.gradle.kts`. `versionName` (`X.Y.Z`), `versionCode` (`X*10000 + Y*100 + Z`, so it only rises; minor and patch must stay below 100) and `BuildConfig.RELEASE_TAG` are derived from it, and the release APK is named `null-browser-<tag>.apk`. Settings > About shows `VERSION_NAME`; the in-app update notice (`updates/ReleaseUpdates.kt`) compares `RELEASE_TAG` with GitHub's latest release. Never edit those three separately (DECISIONS 2026-12-20).
+The release identity is the **annotated git tag `vX.Y.Z` on `master`**, and it has one source in the code: `val releaseTag = "vX.Y.Z"` at the top of `app/build.gradle.kts`. `versionName` (`X.Y.Z`), `versionCode` (`X*10000 + Y*100 + Z`, so it only rises; minor and patch must stay below 100) and `BuildConfig.RELEASE_TAG` are derived from it, and the release APK is named `pocket-zen-<tag>.apk`. Settings > About shows `VERSION_NAME`; the in-app update notice (`updates/ReleaseUpdates.kt`) compares `RELEASE_TAG` with GitHub's latest release. Never edit those three separately (DECISIONS 2026-12-20).
 
-Release checklist: bump `releaseTag` in the release commit, then change the README release chip (`docs/readme/chip-release-*.svg` text and alt, `README.md` chip alt) and the install filename in `README.md` Install in the same commit, then tag.
+Release checklist (`ReleaseVersionTest` fails if one is missed): bump `releaseTag` in the release commit, then change the version in `PRIVACY.md` and its copy in `app/src/main/assets/legal/` (re-read the notice first), the APK name in `website/index.html`, the version in `STATE.md`, the README release chip (`docs/readme/chip-release-*.svg` text and alt, `README.md` chip alt) and the install filename in `README.md` Install in the same commit, then tag.
 
 ## 9. What was not adopted, and why
 - **OpenWolf `.wolf/` bookkeeping** (per-file anatomy, memory ledger, buglog JSON, validator): two extra writes per file edit and a large directory contract. For one Gradle module, `git log`, `STATE.md`, `BUGLOG.md` and a short handoff cover continuity at far lower cost.

@@ -39,7 +39,7 @@ fun mediaNotificationContent(state: MediaPlaybackState): MediaNotificationConten
     if (state.private) return MediaNotificationContent("Private tab", null, null)
     val host = runCatching { URI(state.url.orEmpty()).host }.getOrNull()?.takeIf { it.isNotBlank() }
     return MediaNotificationContent(
-        state.title?.takeIf { it.isNotBlank() } ?: host ?: "Null media",
+        state.title?.takeIf { it.isNotBlank() } ?: host ?: "Pocket Zen media",
         state.artist?.takeIf { it.isNotBlank() } ?: host,
         state.album?.takeIf { it.isNotBlank() },
     )

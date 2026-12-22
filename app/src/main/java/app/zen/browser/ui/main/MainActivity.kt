@@ -1027,8 +1027,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
             title = { Text("Open in another app?") },
             text = {
                 Text(
-                    if (event.host.isNotEmpty()) "${event.host} wants to open a link outside Null."
-                    else "This link opens outside Null."
+                    if (event.host.isNotEmpty()) "${event.host} wants to open a link outside Pocket Zen."
+                    else "This link opens outside Pocket Zen."
                 )
             },
             confirmButton = { TextButton(onClick = { external = null; openExternal(event) }) { Text("Open") } },

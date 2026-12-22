@@ -147,7 +147,7 @@ class OnboardingViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val marker = updatedMarker((onboarding as? OnboardingState.WELCOME_BACK)?.marker ?: replayMarker)
-                check(markerStore.write(marker, pickedUri)) { "Internal Null marker was not saved" }
+                check(markerStore.write(marker, pickedUri)) { "Internal Pocket Zen marker was not saved" }
                 prefs.update(PrefKeys.ONBOARDING_DONE, true)
                 replayMarker = null
                 _uiState.value = OnboardingUiState(OnboardingState.NONE)

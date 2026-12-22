@@ -38,4 +38,11 @@ class WelcomeStepTest {
         assertEquals(WelcomeStep.MEET, WelcomeStep.fromOrdinal(-1))
         assertEquals(WelcomeStep.MEET, WelcomeStep.fromOrdinal(9))
     }
+
+    @Test fun `the product name stays one accented word in the title`() {
+        val words = app.zen.browser.ui.onboarding.welcomeWords("Welcome to Pocket Zen")
+        org.junit.Assert.assertEquals(
+            listOf("Welcome", "to", app.zen.browser.ui.onboarding.WelcomeProductName), words,
+        )
+    }
 }
