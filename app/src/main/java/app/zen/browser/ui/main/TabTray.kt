@@ -26,7 +26,9 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -112,6 +114,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -144,6 +147,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.zen.browser.model.Tab
@@ -156,6 +160,7 @@ import app.zen.browser.ui.theme.ZenPrivateColorScheme
 import app.zen.browser.ui.theme.ZenPrivateChrome
 import app.zen.browser.ui.theme.ZenTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Retain whole groups when any member matches, preserving group actions and tab order. */
@@ -196,7 +201,7 @@ class TabTrayActions(
  * with Back. Tabs show as a grid of page pictures (or a list, in Settings). Tap to switch, swipe to close,
  * long-press to select several, long-press and drag to reorder. A floating bar holds the menu and New tab.
  * Tab groups show as one card; tapping it opens the group's tabs in a sheet. Selected tabs can be added to a group,
- * and dropping a dragged tab on a group card adds it there.
+ * and dropping a dragged tab on a group card adds it there. Essentials sit above the tabs and scroll with them.
  */
 @Composable
 fun TabTray(
@@ -211,6 +216,9 @@ fun TabTray(
     recentlyClosed: List<Tab> = emptyList(),
     startPrivate: Boolean = privateTabs.any { it.id == currentTabId },
     privateHidden: Boolean = false,
+    essentials: List<EssentialTile> = emptyList(),
+    editingEssentials: Boolean = false,
+    essentialActions: EssentialActions,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -233,6 +241,9 @@ fun TabTray(
         if (privateMode) tabs.map { TrayEntry.Single(it) } else trayEntries(tabs, groups)
     }
     val entries = remember(allEntries, query) { filterTrayEntries(allEntries, query) }
+    val tiles = remember(essentials, query, privateMode) { if (privateMode) emptyList() else filterEssentials(essentials, query) }
+    // Edit mode is about the tiles: it ends when they leave the screen or tabs are being selected instead.
+    LaunchedEffect(privateMode, selecting) { if (privateMode || selecting) essentialActions.onEditingChange(false) }
     val pinnedCount = if (privateMode) 0 else tabs.count { it.isPinned }
     val groupMenu = GroupMenuActions(
         onEdit = { group -> groupDialog = GroupDialog.Edit(group) },
@@ -334,16 +345,31 @@ fun TabTray(
                     LocalSaveableStateRegistry provides if (privateMode) null else LocalSaveableStateRegistry.current,
                 ) {
                     key(privateMode) {
+                        val lead: (@Composable () -> Unit)? = if (tiles.isEmpty()) null else {
+                            {
+                                Column {
+                                    EssentialsSection(tiles, currentTabId, essentialActions, editing = editingEssentials, enabled = !selecting)
+                                    if (entries.isNotEmpty()) SectionHeader(
+                                        stringResource(R.string.tabs_heading), Modifier.padding(top = ZenSpacing.xs),
+                                        // The cards' own spacing adds the rest.
+                                        bottomSpace = if (gridView) 0.dp else ZenSpacing.xs,
+                                    )
+                                }
+                            }
+                        }
                         when {
-                            entries.isEmpty() && query.isNotBlank() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            tiles.isEmpty() && entries.isEmpty() && query.isNotBlank() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                                 Text("No tabs match", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            tabs.isEmpty() -> EmptyTray(isPrivate = privateMode, modifier = Modifier.weight(1f))
+                            tabs.isEmpty() && query.isBlank() -> EmptyTray(
+                                isPrivate = privateMode, lead = lead, sidePadding = if (gridView) ZenSpacing.l else ZenSpacing.m,
+                                modifier = Modifier.weight(1f),
+                            )
                             gridView -> TabGrid(
                                 entries, currentTabId, selecting, selection, drag, thumbnailVersions, loadThumbnail, callbacks,
-                                Modifier.weight(1f),
+                                lead, Modifier.weight(1f),
                             )
-                            else -> TabList(entries, currentTabId, selecting, selection, drag, callbacks, Modifier.weight(1f))
+                            else -> TabList(entries, currentTabId, selecting, selection, drag, callbacks, lead, Modifier.weight(1f))
                         }
                     }
                 }
@@ -640,15 +666,26 @@ private fun TrayBottomBar(
     }
 }
 
+/** No tabs open. [lead] is the Essentials section, which can be there without any tabs. */
 @Composable
-private fun EmptyTray(isPrivate: Boolean, modifier: Modifier = Modifier) {
+private fun EmptyTray(isPrivate: Boolean, lead: (@Composable () -> Unit)?, sidePadding: Dp, modifier: Modifier = Modifier) {
+    if (lead == null) return EmptyTrayMessage(isPrivate, topSpace = EMPTY_TOP_SPACE, modifier)
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = BOTTOM_BAR_SPACE)) {
+        Box(Modifier.padding(start = sidePadding, end = sidePadding, top = ZenSpacing.xs)) { lead() }
+        EmptyTrayMessage(isPrivate, topSpace = ZenSpacing.xxxl)
+    }
+}
+
+@Composable
+private fun EmptyTrayMessage(isPrivate: Boolean, topSpace: Dp, modifier: Modifier = Modifier) {
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val centred = landscape && topSpace == EMPTY_TOP_SPACE
     Column(
         modifier = modifier.fillMaxWidth().padding(horizontal = ZenSpacing.xl),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = if (landscape) Arrangement.Center else Arrangement.Top,
+        verticalArrangement = if (centred) Arrangement.Center else Arrangement.Top,
     ) {
-        if (!landscape) Spacer(Modifier.height(EMPTY_TOP_SPACE))
+        if (!centred) Spacer(Modifier.height(topSpace))
         Icon(
             if (isPrivate) Icons.Outlined.VisibilityOff else Icons.Outlined.Tab,
             contentDescription = null,
@@ -741,6 +778,7 @@ private fun TabGrid(
     thumbnailVersions: Map<String, Long>,
     loadThumbnail: suspend (String) -> ImageBitmap?,
     callbacks: ItemCallbacks,
+    lead: (@Composable () -> Unit)?,
     modifier: Modifier,
 ) {
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -757,12 +795,19 @@ private fun TabGrid(
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val columns = trayColumns(maxWidth.value.toInt(), landscape)
         LaunchedEffect(Unit) {
-            currentIndex(entries, currentTabId).takeIf { it >= 0 }?.let { index ->
-                // The empty cell after the pinned cards is an item of its own.
-                val pinnedCards = entries.takeWhile { it is TrayEntry.Single && it.tab.isPinned }.size
-                val gapItem = if (index >= pinnedCards && pinnedRowGap(pinnedCards, columns, entries.size) > 0) 1 else 0
-                state.scrollToItem(index + gapItem)
+            val index = currentIndex(entries, currentTabId)
+            if (index < 0) return@LaunchedEffect
+            // The empty cell after the pinned cards is an item of its own.
+            val pinnedCards = entries.takeWhile { it is TrayEntry.Single && it.tab.isPinned }.size
+            val gapItem = if (index >= pinnedCards && pinnedRowGap(pinnedCards, columns, entries.size) > 0) 1 else 0
+            val item = index + gapItem + if (lead == null) 0 else 1
+            if (lead != null) {
+                // Essentials stay in sight unless the current tab is below the screen.
+                val info = snapshotFlow { state.layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() }
+                val end = info.visibleItemsInfo.firstOrNull { it.index == item }?.let { it.offset.y + it.size.height }
+                if (end != null && end <= info.viewportEndOffset - info.afterContentPadding) return@LaunchedEffect
             }
+            state.scrollToItem(item)
         }
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
@@ -822,6 +867,8 @@ private fun TabGrid(
                     }
                 }
             }
+            // A number key: a dragged tab only drops on items with a text key.
+            if (lead != null) item(key = 0, span = { GridItemSpan(maxLineSpan) }) { lead() }
             // Pinned cards first; an empty cell after the last one keeps them out of the unpinned cards' row.
             itemsIndexed(entries.take(pinnedEntries), key = { _, e -> e.key }) { index, entry -> cell(index, entry) }
             if (gap > 0) item(key = "pinned-gap", span = { GridItemSpan(gap) }) { Spacer(Modifier.height(0.dp)) }
@@ -838,12 +885,21 @@ private fun TabList(
     selection: Set<String>,
     drag: TrayDrag,
     callbacks: ItemCallbacks,
+    lead: (@Composable () -> Unit)?,
     modifier: Modifier,
 ) {
     val state = rememberLazyListState()
     val motion = ZenTheme.motion
     LaunchedEffect(Unit) {
-        currentIndex(entries, currentTabId).takeIf { it >= 0 }?.let { state.scrollToItem(it) }
+        val index = currentIndex(entries, currentTabId)
+        if (index < 0) return@LaunchedEffect
+        val item = index + if (lead == null) 0 else 1
+        if (lead != null) {
+            val info = snapshotFlow { state.layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() }
+            val end = info.visibleItemsInfo.firstOrNull { it.index == item }?.let { it.offset + it.size }
+            if (end != null && end <= info.viewportEndOffset - info.afterContentPadding) return@LaunchedEffect
+        }
+        state.scrollToItem(item)
     }
     val bounds = {
         state.layoutInfo.visibleItemsInfo.map {
@@ -856,6 +912,7 @@ private fun TabList(
         verticalArrangement = Arrangement.spacedBy(ZenSpacing.xs),
         modifier = modifier.fillMaxWidth(),
     ) {
+        if (lead != null) item(key = 0) { lead() }
         itemsIndexed(entries, key = { _, e -> e.key }) { index, entry ->
             val itemMotion = Modifier.animateItem(
                 fadeInSpec = motion.standard(),
@@ -1504,19 +1561,35 @@ private fun GroupEditDialog(
 /** Initial-letter avatar with a colour derived from the site, so tabs are recognisable without fetching icons. */
 @Composable
 fun TabAvatar(tab: Tab, selected: Boolean, modifier: Modifier = Modifier) {
+    LetterDisc(remember(tab.url, tab.title) { siteAvatar(tab.url, tab.title) }, modifier, selected)
+}
+
+/** The site's letter and its disc in both themes, worked out once per page instead of on every draw of a list. */
+data class SiteAvatar(val letter: String, val dark: Color, val light: Color)
+
+internal fun siteAvatar(url: String, title: String): SiteAvatar {
+    val source = if (url == NEW_TAB_URL) title else avatarHost(displayHost(url)).ifEmpty { title }
+    val hue = ((source.lowercase().hashCode().toLong() and 0xFFFFFFFFL) % 360).toInt()
+    return SiteAvatar(
+        letter = source.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "•",
+        dark = discColor(hue, dark = true),
+        light = discColor(hue, dark = false),
+    )
+}
+
+/** Dark enough (or light enough) that the letter reads at 4.5:1 on every hue; yellow is the tightest. */
+internal fun discColor(hue: Int, dark: Boolean): Color = Color.hsl(hue.toFloat(), 0.45f, if (dark) 0.30f else 0.86f)
+
+internal fun discLetterColor(dark: Boolean): Color = if (dark) Color(0xFFF1EFF4) else Color(0xFF1B1B21)
+
+@Composable
+internal fun LetterDisc(avatar: SiteAvatar, modifier: Modifier = Modifier, selected: Boolean = false, letterSize: Dp = 13.dp) {
     val colors = MaterialTheme.colorScheme
     val dark = colors.surface.luminance() < 0.5f
-    val source = if (tab.url == NEW_TAB_URL) tab.title else avatarHost(displayHost(tab.url)).ifEmpty { tab.title }
-    val letter = source.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "•"
-    val hue = ((source.lowercase().hashCode().toLong() and 0xFFFFFFFFL) % 360).toFloat()
-    val background = if (selected) colors.primary else Color.hsl(hue, 0.45f, if (dark) 0.32f else 0.86f)
-    val content = when {
-        selected -> colors.onPrimary
-        dark -> Color(0xFFF1EFF4)
-        else -> Color(0xFF1B1B21)
-    }
+    val background = if (selected) colors.primary else if (dark) avatar.dark else avatar.light
+    val content = if (selected) colors.onPrimary else discLetterColor(dark)
     // Fixed size: the avatar is decorative and must not overflow at large font scales.
-    val fontSize = with(LocalDensity.current) { 13.dp.toSp() }
+    val fontSize = with(LocalDensity.current) { letterSize.toSp() }
     Box(
         modifier = modifier
             .size(ZenSize.favicon)
@@ -1525,7 +1598,8 @@ fun TabAvatar(tab: Tab, selected: Boolean, modifier: Modifier = Modifier) {
             .clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
     ) {
-        Text(letter, color = content, fontSize = fontSize, fontWeight = FontWeight.SemiBold)
+        // The line must follow the fixed letter size: the inherited one grows with the font scale and pushes the letter out.
+        Text(avatar.letter, color = content, fontSize = fontSize, lineHeight = fontSize, fontWeight = FontWeight.SemiBold)
     }
 }
 

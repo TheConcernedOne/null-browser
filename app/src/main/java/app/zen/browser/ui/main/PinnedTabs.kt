@@ -26,13 +26,13 @@ internal fun withPinned(list: List<Tab>, tabId: String, pinned: Boolean): List<T
     }
 }
 
-/** The ids in [ids] that may close: pinned tabs stay until they are unpinned. */
+/** The ids in [ids] that may close: pinned tabs stay until they are unpinned, Essentials until they are removed. */
 internal fun closableIds(tabs: List<Tab>, ids: Set<String>): Set<String> =
-    tabs.filter { it.id in ids && !it.isPinned }.mapTo(HashSet()) { it.id }
+    tabs.filter { it.id in ids && !it.isPinned && !it.isEssential }.mapTo(HashSet()) { it.id }
 
-/** What "Close all" closes in the shown mode: every private tab, or every unpinned normal tab. */
+/** What "Close all" closes in the shown mode: every private tab, or every unpinned normal tab. Essentials stay. */
 internal fun closeAllIds(tabs: List<Tab>, isPrivate: Boolean): Set<String> =
-    tabs.filter { it.isIncognito == isPrivate && !it.isPinned }.mapTo(HashSet()) { it.id }
+    tabs.filter { it.isIncognito == isPrivate && !it.isPinned && !it.isEssential }.mapTo(HashSet()) { it.id }
 
 /** The page menu offers Pin tab only on a normal tab that shows a page (a blank new tab has nothing to return to). */
 internal fun canPinTab(isPrivate: Boolean, hasPage: Boolean): Boolean = !isPrivate && hasPage

@@ -783,7 +783,7 @@ private fun PermissionsSettings(viewModel: SettingsViewModel) {
 
 @Composable
 private fun DataSettings(viewModel: SettingsViewModel) {
-    val tabCount by viewModel.normalTabCount.collectAsStateWithLifecycle()
+    val openTabs by viewModel.openTabsSummary.collectAsStateWithLifecycle()
     val historyCount by viewModel.historyCount.collectAsStateWithLifecycle()
     val deleting by viewModel.deleting.collectAsStateWithLifecycle()
     var selected by remember {
@@ -796,7 +796,7 @@ private fun DataSettings(viewModel: SettingsViewModel) {
     var confirm by remember { mutableStateOf(false) }
     SettingsViewModel.ClearTarget.entries.forEach { target ->
         val summary = when (target) {
-            SettingsViewModel.ClearTarget.OPEN_TABS -> if (tabCount == 1) "1 tab" else "$tabCount tabs"
+            SettingsViewModel.ClearTarget.OPEN_TABS -> openTabs
             SettingsViewModel.ClearTarget.HISTORY -> if (historyCount == 1) "1 address" else "$historyCount addresses"
             SettingsViewModel.ClearTarget.PASSWORDS -> "Deletes all saved logins from this device"
             SettingsViewModel.ClearTarget.SITE_DATA -> "You'll be signed out of most sites"
@@ -834,6 +834,7 @@ private fun DataSettings(viewModel: SettingsViewModel) {
                 Text(
                     "Delete the following for all sites?\n\n" +
                         SettingsViewModel.ClearTarget.entries.filter { it in selected }.joinToString("\n") { it.title } +
+                        (if (SettingsViewModel.ClearTarget.OPEN_TABS in selected) "\n\n" + stringResource(R.string.delete_open_tabs_note) else "") +
                         "\n\nThis can't be undone."
                 )
             },

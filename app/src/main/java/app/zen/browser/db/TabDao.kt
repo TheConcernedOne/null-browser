@@ -34,6 +34,10 @@ interface TabDao {
     @Query("DELETE FROM tabs WHERE id = :id")
     suspend fun deleteTab(id: String): Int
 
+    /** Closing a tab: it may have become an Essential since the list was read, and those never close. */
+    @Query("DELETE FROM tabs WHERE id = :id AND isEssential = 0")
+    suspend fun closeTab(id: String): Int
+
     @Query("DELETE FROM tabs WHERE workspaceId = :workspaceId")
     suspend fun deleteTabsByWorkspace(workspaceId: String): Int
 
@@ -104,6 +108,10 @@ interface TabDao {
 
     @Query("UPDATE tabs SET parentId = NULL WHERE parentId = :groupId")
     suspend fun clearGroup(groupId: String): Int
+
+    /** Which list a tab is in: Essentials, pinned, a group or the plain tabs. One write, so it is never in two. */
+    @Query("UPDATE tabs SET isEssential = :isEssential, homeUrl = :homeUrl, isPinned = :isPinned, parentId = :parentId WHERE id = :id")
+    suspend fun setTabPlace(id: String, isEssential: Boolean, homeUrl: String?, isPinned: Boolean, parentId: String?): Int
 
     @Query("SELECT * FROM tabs")
     suspend fun allTabs(): List<Tab>

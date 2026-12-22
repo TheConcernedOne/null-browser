@@ -60,9 +60,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.layout.layout
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -101,11 +100,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -306,7 +307,10 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     val extensions = (context.applicationContext as ZenBrowserApp).extensions
     val browserActions by extensions.browserActions.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
-    val tabs by viewModel.tabs.collectAsStateWithLifecycle()
+    val openTabs by viewModel.openTabs.collectAsStateWithLifecycle()
+    val tabs = openTabs.normal
+    // The same list until a tile really changes: every page load updates the tabs, and the tiles can sit that out.
+    val essentials by remember { derivedStateOf(structuralEqualityPolicy()) { openTabs.tiles } }
     val privateTabs by viewModel.privateTabs.collectAsStateWithLifecycle()
     val privateHidden by viewModel.privateHidden.collectAsStateWithLifecycle()
     val groups by viewModel.groups.collectAsStateWithLifecycle()
@@ -335,7 +339,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     val isBookmarked by viewModel.isBookmarked.collectAsStateWithLifecycle()
     val recentlyClosed by viewModel.recentlyClosed.collectAsStateWithLifecycle()
 
-    val currentTab = findOpenTab(tabs, privateTabs, currentTabId)
+    val currentTab = findOpenTab(openTabs.all, privateTabs, currentTabId)
     val isPrivate = currentTab?.isIncognito == true
     val modeTabs = if (isPrivate) privateTabs else tabs
     val engine = SearchEngine.fromPref(enginePref)
@@ -356,6 +360,19 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     var siteInfoOpen by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var external by remember { mutableStateOf<BrowserEvent.OpenExternal?>(null) }
+    var editingEssentials by remember { mutableStateOf(false) }
+    var essentialMenuId by remember { mutableStateOf<String?>(null) }
+    var addEssentialOpen by remember { mutableStateOf(false) }
+    val essentialActions = remember(viewModel, focusManager) {
+        EssentialActions(
+            onOpen = { id -> viewModel.selectTab(id); if (trayOpen) closeTray() },
+            onMenu = { essentialMenuId = it },
+            onEditingChange = { editing -> if (editing) focusManager.clearFocus(); editingEssentials = editing },
+            onAdd = { focusManager.clearFocus(); addEssentialOpen = true },
+        )
+    }
+    LaunchedEffect(currentTabId, trayOpen, essentials.isEmpty()) { editingEssentials = false }
+    LaunchedEffect(addressFocused) { if (addressFocused) editingEssentials = false }
     val downloadOffer by viewModel.downloadOffer.collectAsStateWithLifecycle()
     val pagePrompt by viewModel.pagePrompt.collectAsStateWithLifecycle()
     val launchedPagePrompt by viewModel.launchedPagePrompt.collectAsStateWithLifecycle()
@@ -364,6 +381,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     val findResult by viewModel.findResult.collectAsStateWithLifecycle()
     var toolbarHeight by remember { mutableIntStateOf(0) }
     var toolbarHidden by remember { mutableFloatStateOf(0f) }
+    var essentialsHeight by remember { mutableIntStateOf(0) }
     var pullProgress by remember { mutableFloatStateOf(0f) }
     val needsToolbar = addressFocused || findOpen || menuOpen || trayOpen || runtime.crashed || session == null
     val forceToolbar = needsToolbar || runtime.isLoading
@@ -376,7 +394,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     val pinBrowsingChrome = needsToolbar || (runtime.isLoading && !runtime.hasShownPage) ||
         siteInfoOpen || translationOpen || linkContext != null ||
         extensionPopup != null || extensionPrompt != null || extensionError != null ||
-        pagePrompt != null || downloadOffer != null || external != null
+        pagePrompt != null || downloadOffer != null || external != null || essentialMenuId != null
     var lastReveal by remember(currentTabId, immersivePage, pinBrowsingChrome) { mutableStateOf<Long?>(null) }
     val hideBrowsingChrome = immersivePage && !pinBrowsingChrome && lastReveal == null
     LaunchedEffect(lastReveal) {
@@ -570,6 +588,14 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.unpinTabs(event.tabIds)
                 }
+                is BrowserEvent.EssentialsChanged -> scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val result = snackbar.showSnackbar(
+                        context.getString(if (event.added) R.string.essentials_added else R.string.essentials_removed),
+                        actionLabel = context.getString(R.string.pin_undo), duration = SnackbarDuration.Long,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.undoEssential(event)
+                }
                 is BrowserEvent.InactiveTabsClosed -> scope.launch {
                     snackbar.currentSnackbarData?.dismiss()
                     val result = snackbar.showSnackbar(
@@ -663,6 +689,10 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         onFind = { focusManager.clearFocus(); viewModel.openFind() },
         onToggleBookmark = viewModel::toggleBookmark,
         onTogglePin = { currentTab?.let { viewModel.setPinned(it.id, !it.isPinned) } },
+        onToggleEssential = {
+            currentTab?.let { if (it.isEssential) viewModel.removeEssential(it.id) else viewModel.addEssential(it.id) }
+        },
+        onEssentialHome = { currentTab?.let { viewModel.openEssentialHome(it.id) } },
         onBookmarks = { historyLauncher.launch(Intent(context, BookmarksActivity::class.java)) },
         onAddToHomeScreen = ::addToHomeScreen,
         onDownloads = { context.startActivity(Intent(context, DownloadsActivity::class.java)) },
@@ -683,10 +713,12 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
             tabsPanelOpen = trayOpen,
             addressFocused = addressFocused,
             canGoBack = session != null && runtime.canGoBack,
+            editingEssentials = editingEssentials,
         )
         BackHandler(enabled = back != BackAction.EXIT) {
             when (back) {
                 BackAction.EXIT_FULLSCREEN -> viewModel.exitFullscreen()
+                BackAction.LEAVE_EDIT -> editingEssentials = false
                 BackAction.CLOSE_TABS_PANEL -> closeTray()
                 BackAction.CLEAR_ADDRESS_FOCUS -> focusManager.clearFocus()
                 BackAction.PAGE_BACK -> viewModel.goBack()
@@ -710,7 +742,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                         tab = currentTab,
                         runtime = runtime,
                         hasSession = session != null,
-                        tabCount = visibleTabCount(modeTabs),
+                        tabCount = visibleTabCount(modeTabs, onEssential = currentTab?.isEssential == true),
                         engine = engine,
                         customTemplate = customTemplate,
                         position = position,
@@ -728,6 +760,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                         swipeActive = { tabSwipe && !tablet && !fullscreen && toolbarAtRest },
                         swipeHint = tabSwipeHint,
                         onSwipeHintDismiss = viewModel::dismissTabSwipeHint,
+                        essentials = essentials,
+                        essentialActions = essentialActions,
                     )
                 }
             }
@@ -742,6 +776,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                     onCloseTab = viewModel::closeTab,
                     onUnpinTab = { id -> viewModel.setPinned(id, false, undoable = true) },
                     onNewTab = { viewModel.createNewTab(isPrivate = isPrivate) },
+                    essentials = if (isPrivate) emptyList() else essentials,
+                    onEssentialMenu = essentialActions.onMenu,
                 )
             }
         }
@@ -819,6 +855,12 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                                             .sortedByDescending { it.lastAccessed }
                                             .take(5),
                                         onOpenTab = viewModel::selectTab,
+                                        essentials = if (openTabs.loaded) essentials else null,
+                                        editingEssentials = editingEssentials,
+                                        essentialActions = essentialActions,
+                                        bottomSpace = with(LocalDensity.current) { effectiveHeight.toDp() },
+                                        thumbAtBottom = position == ToolbarPosition.BOTTOM,
+                                        onBottomSection = { essentialsHeight = it },
                                         isPrivate = isPrivate,
                                     )
                                     runtime.crashed -> CrashedPage(onReload = { viewModel.reload() })
@@ -830,8 +872,16 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                                             modifier = Modifier.padding(ZenSpacing.s).size(32.dp))
                                     }
                                 }
+                                // Above the Essentials, or it hides the tile that was just added.
+                                val aboveEssentials = session == null && position == ToolbarPosition.BOTTOM && !addressFocused
                                 if (!trayOpen && !pictureInPicture) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)
-                                    .offset { IntOffset(0, -visibleToolbar) })
+                                    .layout { message, constraints ->
+                                        val placed = message.measure(constraints)
+                                        layout(placed.width, placed.height) {
+                                            placed.place(0, -messageLift(visibleToolbar, if (aboveEssentials) essentialsHeight else 0,
+                                                constraints.maxHeight, placed.height))
+                                        }
+                                    })
                             }
                         },
                     )
@@ -858,6 +908,9 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                     startPrivate = trayStartPrivate || isPrivate,
                     privateHidden = privateHidden,
                     recentlyClosed = recentlyClosed,
+                    essentials = essentials,
+                    editingEssentials = editingEssentials,
+                    essentialActions = essentialActions,
                 )
                 SnackbarHost(
                     snackbar,
@@ -913,6 +966,38 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                 onDownload = viewModel::downloadContextUrl, onDismiss = viewModel::dismissLinkContext)
         }
     }
+
+    // A private tab can open from outside, such as the media notification: normal tabs must not stay on screen.
+    LaunchedEffect(isPrivate) {
+        if (isPrivate) {
+            essentialMenuId = null
+            addEssentialOpen = false
+        }
+    }
+    essentialMenuId?.let { id ->
+        val index = essentials.indexOfFirst { it.id == id }
+        if (index < 0) LaunchedEffect(Unit) { essentialMenuId = null }
+        else EssentialMenu(
+            tile = essentials[index],
+            index = index,
+            count = essentials.size,
+            onHome = {
+                essentialMenuId = null
+                focusManager.clearFocus()
+                viewModel.openEssentialHome(id)
+                if (trayOpen) closeTray()
+            },
+            onMove = { step -> viewModel.moveEssential(id, step) },
+            onRemove = { essentialMenuId = null; viewModel.removeEssential(id) },
+            onDismiss = { essentialMenuId = null },
+        )
+    }
+
+    if (addEssentialOpen) AddEssentialSheet(
+        tabs = remember(tabs) { essentialCandidates(tabs) },
+        onPick = { id -> addEssentialOpen = false; viewModel.addEssential(id) },
+        onDismiss = { addEssentialOpen = false },
+    )
 
     downloadOffer?.let { offer ->
         AlertDialog(
