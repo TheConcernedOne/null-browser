@@ -42,11 +42,36 @@ class ZenSurfaceTest {
         }
     }
 
+    private fun screens(vararg except: String) = File("src/main/java/app/zen/browser/ui").walk()
+        .filter { it.extension == "kt" && it.name !in except }
+
+    private fun lines(files: Sequence<File>, pattern: String) = files.flatMap { file ->
+        file.readLines().filter { Regex(pattern).containsMatchIn(it) }.map { "${file.name}: ${it.trim()}" }
+    }.toList()
+
     /** Owner rule (2026-12-22): outlines only through selectionRing. The colour picker's swatches come from web pages. */
-    @Test fun noScreenDrawsItsOwnOutline() {
-        val offenders = File("src/main/java/app/zen/browser/ui").walk().filter { it.extension == "kt" }
-            .filterNot { it.name in setOf("ZenControls.kt", "PagePromptUi.kt") }
-            .flatMap { file -> file.readLines().filter { Regex("""\.border\(|BorderStroke\(|OutlinedButton\(""").containsMatchIn(it) }.map { "${file.name}: ${it.trim()}" } }
-        assertEquals(emptyList<String>(), offenders.toList())
+    @Test fun noScreenDrawsItsOwnOutline() = assertEquals(
+        emptyList<String>(),
+        lines(screens("ZenControls.kt", "PagePromptUi.kt"), """\.border\(|BorderStroke\(|OutlinedButton\(|OutlinedTextField\("""),
+    )
+
+    /** Sheets keep Material's handle slot, which holds the TalkBack actions, and menus share one style. */
+    @Test fun sheetsAndMenusUseTheSharedOnes() {
+        assertEquals(emptyList<String>(), lines(screens("ZenControls.kt"), """ModalBottomSheet\(|[^a-zA-Z]DropdownMenu\("""))
+        assertEquals(emptyList<String>(), lines(screens(), """dragHandle = null"""))
+    }
+
+    /** What sits on glass must take the touch, or a row scrolled under a bar reacts to it. */
+    @Test fun glassTakesTouches() {
+        val source = File("src/main/java/app/zen/browser/ui/theme/ZenSurface.kt").readText()
+        assertTrue(source.substringAfter("fun Modifier.zenGlass").contains("pointerInput(Unit)"))
+    }
+
+    /** Facts that cost the user something stay on the screen, not behind an (i). */
+    @Test fun warningsStayVisible() {
+        val ui = "src/main/java/app/zen/browser/ui/settings"
+        assertTrue(File("$ui/ImportFirefoxActivity.kt").readText().contains("Text(\"Folders are flattened."))
+        assertTrue(File("$ui/SettingsActivity.kt").readText().contains("Note(\"Old tabs close as soon as you choose"))
+        assertTrue(!File("src/main/java/app/zen/browser/ui/main/BrowserViewport.kt").readText().contains("cookies are not kept"))
     }
 }

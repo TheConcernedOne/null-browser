@@ -119,8 +119,8 @@ import app.zen.browser.ui.settings.SettingsActivity
 import app.zen.browser.ZenBrowserApp
 import app.zen.browser.gecko.UBLOCK_EXTENSION_ID
 import app.zen.browser.ui.history.HistoryActivity
-import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
+import app.zen.browser.ui.theme.SystemBarIcons
 import app.zen.browser.ui.theme.ZenTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
@@ -383,6 +383,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     var toolbarHidden by remember { mutableFloatStateOf(0f) }
     var essentialsHeight by remember { mutableIntStateOf(0) }
     var pullProgress by remember { mutableFloatStateOf(0f) }
+    // The tab tray sets its own while it is open.
+    if (!trayOpen) SystemBarIcons(isPrivate)
     val needsToolbar = addressFocused || findOpen || menuOpen || trayOpen || runtime.crashed || session == null
     val forceToolbar = needsToolbar || runtime.isLoading
     val pageUrl = session?.getUrl() ?: currentTab?.url
@@ -873,7 +875,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                                     }
                                 }
                                 // Above the Essentials, or it hides the tile that was just added.
-                                val aboveEssentials = session == null && position == ToolbarPosition.BOTTOM && !addressFocused
+                                val aboveEssentials = !isPrivate && session == null && position == ToolbarPosition.BOTTOM && !addressFocused
                                 if (!trayOpen && !pictureInPicture) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)
                                     .layout { message, constraints ->
                                         val placed = message.measure(constraints)

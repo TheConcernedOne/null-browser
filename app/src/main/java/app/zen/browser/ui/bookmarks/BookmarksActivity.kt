@@ -6,6 +6,7 @@
 
 package app.zen.browser.ui.bookmarks
 
+import app.zen.browser.ui.theme.ZenMenu
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -33,7 +34,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -196,7 +196,7 @@ private fun BookmarkRow(bookmark: Bookmark, onOpen: (Boolean) -> Unit, onCopy: (
             IconButton(onClick = { menuOpen = true }) {
                 Icon(Icons.Default.MoreVert, contentDescription = "Bookmark actions")
             }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            ZenMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(text = { Text("Open in new tab") }, onClick = { menuOpen = false; onOpen(true) })
                 DropdownMenuItem(text = { Text("Copy link") }, onClick = { menuOpen = false; onCopy() })
                 DropdownMenuItem(text = { Text("Delete") }, onClick = { menuOpen = false; onDelete() })

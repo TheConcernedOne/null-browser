@@ -56,7 +56,6 @@ import androidx.compose.material.icons.outlined.Accessibility
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Tab
@@ -187,7 +186,6 @@ private enum class Section(val title: String, val icon: ImageVector) {
     PERMISSIONS("Site settings", Icons.Outlined.VerifiedUser),
     DATA("Browsing data", Icons.Outlined.DeleteSweep),
     ACCESSIBILITY("Accessibility", Icons.Outlined.Accessibility),
-    MISC("Miscellaneous", Icons.Outlined.MoreHoriz),
     ABOUT("About", Icons.Outlined.Info),
     // Pages below About: not listed on the Settings home (see [hiddenFromHome]); Back goes to [parent].
     LICENSES("Open-source licenses", Icons.Outlined.Info),
@@ -252,7 +250,7 @@ fun SettingsScreen(
         topBar = {
             val barShape = RoundedCornerShape(bottomStart = PageCardRadius, bottomEnd = PageCardRadius)
             Row(
-                Modifier.fillMaxWidth().zenGlass(glass, barShape).statusBarsPadding().height(ZenSize.toolbar).padding(horizontal = ZenSpacing.xs),
+                Modifier.fillMaxWidth().zenGlass(glass, barShape).statusBarsPadding().heightIn(min = ZenSize.toolbar).padding(horizontal = ZenSpacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(
@@ -264,7 +262,7 @@ fun SettingsScreen(
                 ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                 }
-                Text(section?.title ?: "Settings", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+                Text(section?.title ?: "Settings", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -311,7 +309,6 @@ fun SettingsScreen(
                         Section.PERMISSIONS -> PermissionsSettings(viewModel)
                         Section.DATA -> DataSettings(viewModel)
                         Section.ACCESSIBILITY -> AccessibilitySettings(viewModel)
-                        Section.MISC -> MiscSettings(viewModel)
                         Section.ABOUT -> AboutSettings(viewModel,
                             onPrivacyNotice = { section = Section.PRIVACY_NOTICE },
                             onLicenses = { section = Section.LICENSES })
@@ -425,15 +422,25 @@ private fun TabsSettings(viewModel: SettingsViewModel) {
             selected = CloseInactiveTabs.fromPref(inactive).pref,
             onSelect = { viewModel.set(PrefKeys.CLOSE_INACTIVE_TABS, it) },
         )
+        // It closes tabs at once, so this stays visible.
+        Note("Old tabs close as soon as you choose, and each time Pocket Zen starts. Tap Undo to bring them back.")
     }
 }
 
 @Composable
 private fun AppearanceSettings(viewModel: SettingsViewModel, hideToolbarWhileScrolling: Boolean) {
+    val theme by viewModel.theme.collectAsStateWithLifecycle()
     val toolbar by viewModel.toolbarPosition.collectAsStateWithLifecycle()
     val fullscreenBrowsing by viewModel.fullscreenBrowsing.collectAsStateWithLifecycle()
     val tabSwipe by viewModel.tabSwipe.collectAsStateWithLifecycle()
     val accent by viewModel.accent.collectAsStateWithLifecycle()
+    Group(stringResource(R.string.onboarding_theme_label), info = "Websites get the same light or dark preference.") {
+        SegmentedGroup(
+            options = ThemeMode.entries.map { it.pref to it.label },
+            selected = ThemeMode.fromPref(theme).pref,
+            onSelect = { viewModel.set(PrefKeys.THEME, it) },
+        )
+    }
     Group(stringResource(R.string.onboarding_accent_label)) {
         AccentSwatches(
             selected = ZenAccent.fromPref(accent),
@@ -452,18 +459,6 @@ private fun AppearanceSettings(viewModel: SettingsViewModel, hideToolbarWhileScr
         SwitchRow("Hide toolbar while scrolling", hideToolbarWhileScrolling, { viewModel.set(PrefKeys.HIDE_TOOLBAR_WHILE_SCROLLING, it) })
         SwitchRow("Swipe address bar to switch tabs", tabSwipe, { viewModel.set(PrefKeys.TAB_SWIPE, it) })
         SwitchRow(stringResource(R.string.fullscreen_browsing), fullscreenBrowsing, { viewModel.set(PrefKeys.FULLSCREEN_BROWSING, it) })
-    }
-}
-
-@Composable
-private fun MiscSettings(viewModel: SettingsViewModel) {
-    val theme by viewModel.theme.collectAsStateWithLifecycle()
-    Group("Light colours", info = "Websites get the same light or dark preference.") {
-        SegmentedGroup(
-            options = ThemeMode.entries.map { it.pref to it.label },
-            selected = ThemeMode.fromPref(theme).pref,
-            onSelect = { viewModel.set(PrefKeys.THEME, it) },
-        )
     }
 }
 
@@ -797,7 +792,7 @@ private fun DataSettings(viewModel: SettingsViewModel) {
     ZenButton(
         onClick = { confirm = true },
         enabled = selected.isNotEmpty() && !deleting,
-        modifier = Modifier.padding(horizontal = ZenSpacing.m, vertical = ZenSpacing.s).fillMaxWidth(),
+        modifier = Modifier.padding(vertical = ZenSpacing.s).fillMaxWidth(),
     ) { Text("Delete browsing data", color = MaterialTheme.colorScheme.error) }
 
     if (confirm) {
@@ -915,7 +910,7 @@ private val GroupShape = RoundedCornerShape(PageCardRadius)
 /** A raised card of rows on the ground, with an optional section label above it. */
 @Composable
 internal fun Group(label: String? = null, info: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    if (label != null) SectionLabel(label, Modifier.padding(start = ZenSpacing.l, end = ZenSpacing.xs, top = ZenSpacing.l), info)
+    if (label != null) SectionLabel(label, Modifier.padding(start = ZenSpacing.l, end = ZenSpacing.xs, top = ZenSpacing.s).heightIn(min = ZenSize.touchTarget), info)
     Column(
         Modifier.padding(vertical = ZenSpacing.xs).fillMaxWidth().zenRaised(GroupShape).clip(GroupShape).padding(vertical = ZenSpacing.xs),
         content = content,

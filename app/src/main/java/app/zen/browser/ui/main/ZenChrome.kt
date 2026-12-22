@@ -6,15 +6,15 @@
 
 package app.zen.browser.ui.main
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ripple
@@ -22,7 +22,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import app.zen.browser.ui.theme.ZenBottomSheet
 import app.zen.browser.ui.theme.ZenSwitch
-import app.zen.browser.ui.theme.selectionRing
 import app.zen.browser.ui.theme.zenPress
 import app.zen.browser.ui.theme.zenRaised
 import app.zen.browser.ui.theme.zenWell
@@ -38,7 +37,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -77,7 +75,6 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.MenuBook
 import app.zen.browser.gecko.isHttpPage
@@ -535,13 +532,12 @@ private fun AddressPill(
     val pillShape = RoundedCornerShape(AddressRadius)
     CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
         Row(
-            modifier.fillMaxWidth().height(ZenSize.addressBar).zenWell(pillShape)
-                .then(if (focused) Modifier.selectionRing(colors.primary, pillShape) else Modifier).clip(pillShape),
+            modifier.fillMaxWidth().height(ZenSize.addressBar).zenWell(pillShape).clip(pillShape),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (isPrivate) {
                 Icon(
-                    Icons.Outlined.VisibilityOff,
+                    painterResource(R.drawable.ic_private),
                     contentDescription = "Private tab",
                     tint = colors.primary,
                     modifier = Modifier.padding(start = ZenSpacing.m).size(ZenSize.iconSmall),
@@ -780,8 +776,9 @@ private fun RowScope.MenuPageAction(label: String, icon: ImageVector, enabled: B
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, contentDescription = null, tint = tint)
-        Text(label, color = tint, style = MaterialTheme.typography.labelMedium,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        // One line at any text size: a wrapped label would break inside a word.
+        Text(label, Modifier.padding(horizontal = ZenSpacing.xs), color = tint, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 12.sp))
     }
 }
 
@@ -815,11 +812,6 @@ private fun DropdownMenuItem(
 private fun AddressHint(intent: AddressIntent, top: Boolean) {
     val colors = MaterialTheme.colorScheme
     val isSearch = intent is AddressIntent.Search
-    val container by animateColorAsState(
-        if (isSearch) colors.primaryContainer else colors.tertiaryContainer,
-        ZenTheme.motion.fast(), label = "hintBg",
-    )
-    val content = if (isSearch) colors.onPrimaryContainer else colors.onTertiaryContainer
     val text = when (intent) {
         is AddressIntent.Search -> buildString {
             append("Search ${intent.engine.label} for “${intent.query}”")
@@ -835,21 +827,20 @@ private fun AddressHint(intent: AddressIntent, top: Boolean) {
                 start = ZenSpacing.m, end = ZenSpacing.m,
                 top = if (top) ZenSpacing.s else 0.dp, bottom = if (top) 0.dp else ZenSpacing.s,
             )
-            .clip(RoundedCornerShape(ZenRadius.m))
-            .background(container)
-            .padding(horizontal = ZenSpacing.m, vertical = 10.dp),
+            .zenRaised(RoundedCornerShape(ZenRadius.m))
+            .padding(ZenSpacing.m),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(ZenSpacing.m),
     ) {
         Icon(
             imageVector = if (isSearch) Icons.Default.Search else Icons.AutoMirrored.Filled.ArrowForward,
             contentDescription = null,
-            tint = content,
+            tint = colors.primary,
             modifier = Modifier.size(ZenSize.iconSmall),
         )
         Text(
             text = text,
-            color = content,
+            color = colors.onSurface,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             maxLines = 2,

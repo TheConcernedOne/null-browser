@@ -4,6 +4,7 @@
 
 package app.zen.browser.ui.main
 
+import app.zen.browser.ui.theme.ZenMenu
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -163,7 +163,7 @@ private fun LanguagePicker(label: String, selected: String, languages: List<Tran
         ZenButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
             Text("$label: $selected")
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.heightIn(max = 320.dp)) {
+        ZenMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.heightIn(max = 320.dp)) {
             if (detected) DropdownMenuItem(text = { Text("Detected language") }, onClick = { expanded = false; onSelect(null) })
             languages.forEach { language ->
                 DropdownMenuItem(text = { Text(language.name) }, onClick = { expanded = false; onSelect(language.code) })

@@ -228,7 +228,7 @@ fun NewTabPage(
                 Text("Private tab", style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp), color = colors.onSurface,
                     modifier = Modifier.semantics { heading() })
             }
-            InfoButton("History and cookies are not kept. Sites and your network can still see you.", "private tabs",
+            InfoButton("This tab and its history are not saved. Sites and your network can still see you.", "private tabs",
                 Modifier.align(Alignment.TopEnd).padding(ZenSpacing.s))
             return@BoxWithConstraints
         }

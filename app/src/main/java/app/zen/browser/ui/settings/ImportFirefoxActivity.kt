@@ -79,7 +79,7 @@ private fun ImportFirefoxScreen(viewModel: ImportFirefoxViewModel, onClose: () -
                 }
                 val help = when (type) {
                     FirefoxImportType.PASSWORDS -> "Firefox: Settings > Passwords > ⋮ > Export, or desktop about:logins > ⋯ > Export."
-                    FirefoxImportType.BOOKMARKS -> "Firefox desktop: Bookmarks > Manage bookmarks > Import and Backup > Export Bookmarks to HTML or Backup. Folders are flattened. Use plain .json; .jsonlz4 isn't supported."
+                    FirefoxImportType.BOOKMARKS -> "Firefox desktop: Bookmarks > Manage bookmarks > Import and Backup > Export Bookmarks to HTML or Backup."
                     FirefoxImportType.PLACES -> "Close Firefox, then copy places.sqlite from its desktop profile folder to this device."
                 }
                 Group(when (type) {
@@ -88,6 +88,7 @@ private fun ImportFirefoxScreen(viewModel: ImportFirefoxViewModel, onClose: () -
                     FirefoxImportType.PLACES -> "History and bookmarks (places.sqlite)"
                 }, info = help) {
                     Column(Modifier.padding(ZenSpacing.m), verticalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {
+                        if (type == FirefoxImportType.BOOKMARKS) Text("Folders are flattened. Use plain .json; .jsonlz4 isn't supported.", style = MaterialTheme.typography.bodySmall)
                         // Re-importing adds visit counts again, so that fact stays visible before the choice.
                         if (type == FirefoxImportType.PLACES) Text("Imports up to 10,000 recent history entries. A copy without its WAL may omit recent changes. Re-importing adds visit counts again.", style = MaterialTheme.typography.bodySmall)
                         ZenButton(enabled = state.importing == null, onClick = {

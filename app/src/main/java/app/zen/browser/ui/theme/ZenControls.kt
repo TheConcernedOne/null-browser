@@ -4,6 +4,9 @@
 
 package app.zen.browser.ui.theme
 
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -19,11 +22,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -149,7 +150,7 @@ fun ZenSwitch(checked: Boolean, modifier: Modifier = Modifier, enabled: Boolean 
 /** The one permitted outline: what is selected or current, or the edge of a control that needs 3:1. */
 fun Modifier.selectionRing(color: Color, shape: Shape, width: Dp = 2.dp): Modifier = border(width, color, shape)
 
-/** Two to four choices in a pressed-in track, the chosen one raised. */
+/** Two to four choices in a pressed-in track, the chosen one raised. [columns] wraps longer names onto more rows. */
 @Composable
 fun <T> ZenSegmented(
     options: List<T>,
@@ -157,15 +158,16 @@ fun <T> ZenSegmented(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    columns: Int = options.size,
     label: @Composable RowScope.(T) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(ZenRadius.m)
-    Row(
+    Column(
         modifier.zenWell(RoundedCornerShape(ZenRadius.l)).padding(ZenSpacing.xs).selectableGroup(),
         Arrangement.spacedBy(ZenSpacing.xs),
-    ) {
-        options.forEach { option ->
+    ) { options.chunked(columns).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(ZenSpacing.xs)) {
+        row.forEach { option ->
             val on = option == selected
             Row(
                 Modifier.weight(1f).then(if (on) Modifier.zenRaised(shape) else Modifier).clip(shape)
@@ -180,7 +182,7 @@ fun <T> ZenSegmented(
                 ) { label(option) }
             }
         }
-    }
+    } } }
 }
 
 /** Every text field: a pressed-in well instead of an outline. The error colour shows on the label and supporting text. */
@@ -297,21 +299,35 @@ fun ZenBottomSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val surfaces = ZenTheme.chrome.surfaces
     ModalBottomSheet(
         onDismissRequest, modifier, sheetState,
         shape = shape,
-        containerColor = Color.Transparent,
+        containerColor = surfaces.sheetLow,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
-        dragHandle = null,
-        contentWindowInsets = { WindowInsets(0) },
-    ) {
-        Column(Modifier.fillMaxWidth().zenSheet(shape).clip(shape).navigationBarsPadding()) {
+        // The handle stays in its slot: Material adds the TalkBack actions (dismiss, expand, collapse) there. The light
+        // falls from it down over the top of the sheet, under the content.
+        dragHandle = {
             Box(
-                Modifier.align(Alignment.CenterHorizontally).padding(vertical = ZenSpacing.m).size(32.dp, 4.dp)
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), CircleShape),
-            )
-            content()
-        }
-    }
+                Modifier.fillMaxWidth().drawBehind {
+                    val depth = 240.dp.toPx()
+                    drawRect(Brush.verticalGradient(listOf(surfaces.sheetTop, surfaces.sheetLow), endY = depth), size = Size(size.width, depth))
+                }.innerShadow(shape, Shadow(radius = 1.dp, color = surfaces.light, offset = DpOffset(0.dp, 1.dp))).padding(vertical = ZenSpacing.m),
+                Alignment.Center,
+            ) {
+                Box(Modifier.size(32.dp, 4.dp).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), CircleShape))
+            }
+        },
+        content = content,
+    )
+}
+
+/** Every small pop-up menu. */
+@Composable
+fun ZenMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    DropdownMenu(
+        expanded, onDismissRequest, modifier,
+        shape = RoundedCornerShape(ZenRadius.l), containerColor = ZenTheme.chrome.surfaces.sheetTop, tonalElevation = 0.dp, content = content,
+    )
 }

@@ -179,7 +179,7 @@ fun ZenRingButton(count: Int, isPrivate: Boolean, progress: Int?, onClick: () ->
             ZenRings(progress = progress, doubled = isPrivate, modifier = Modifier.requiredSize(40.dp))
             // Fixed size: the count lives inside the inner ring and must not overflow at large font scales.
             val fontSize = with(LocalDensity.current) { 12.dp.toSp() }
-            Text(label, fontSize = fontSize, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Text(label, fontSize = fontSize, lineHeight = fontSize, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         }
     }
 }

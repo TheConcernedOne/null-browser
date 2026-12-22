@@ -6,6 +6,11 @@
 
 package app.zen.browser.ui.main
 
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
+import app.zen.browser.ui.theme.ZenMenu
+import app.zen.browser.ui.theme.SystemBarIcons
 import app.zen.browser.model.TabFolder
 import app.zen.browser.R
 import androidx.compose.animation.core.Animatable
@@ -80,10 +85,8 @@ import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material.icons.outlined.CheckBox
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -241,6 +244,7 @@ fun TabTray(
     var groupDialog by remember(privateMode) { mutableStateOf<GroupDialog?>(null) }
     var recentlyClosedOpen by remember(privateMode) { mutableStateOf(false) }
     val drag = remember(privateMode) { TrayDrag() }
+    SystemBarIcons(privateMode)
     // The grid is the only thing the bottom bar frosts over.
     val glass = rememberGlassSource()
     val scope = rememberCoroutineScope()
@@ -602,6 +606,7 @@ private fun TrayBottomBar(
     val colors = MaterialTheme.colorScheme
     val allPinned = pinnedCount > 0 && totalCount == pinnedCount
     var menuOpen by remember(isPrivate) { mutableStateOf(false) }
+    val roomForIcon = with(LocalConfiguration.current) { screenWidthDp / fontScale >= 340 }
     Row(
         modifier = modifier.fillMaxWidth().padding(horizontal = ZenSpacing.m, vertical = ZenSpacing.l)
             .zenGlass(glass, RoundedCornerShape(ZenRadius.xl)).padding(ZenSpacing.s),
@@ -611,7 +616,7 @@ private fun TrayBottomBar(
             IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(56.dp)) {
                 Icon(Icons.Default.MoreVert, contentDescription = "Tab manager menu")
             }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            ZenMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 if (!isPrivate) DropdownMenuItem(
                     text = { Text("Recently closed") },
                     leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
@@ -658,8 +663,9 @@ private fun TrayBottomBar(
             onSelect = onModeChange,
             modifier = Modifier.weight(1f).padding(horizontal = ZenSpacing.s),
         ) { priv ->
-            if (priv) Icon(painterResource(R.drawable.ic_private), contentDescription = null, modifier = Modifier.size(20.dp))
-            Text(if (priv) "Private" else "Tabs", maxLines = 1)
+            // Narrow screens and large text need the room for the word.
+            if (priv && roomForIcon) Icon(painterResource(R.drawable.ic_private), contentDescription = null, modifier = Modifier.size(20.dp))
+            Text(if (priv) "Private" else "Tabs", maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp))
         }
         ZenButton(onClick = onNewTab, main = true, shape = RoundedCornerShape(ZenRadius.l)) {
             Icon(Icons.Default.Add, contentDescription = if (isPrivate) "New private tab" else "New tab")
@@ -688,7 +694,7 @@ private fun EmptyTrayMessage(isPrivate: Boolean, topSpace: Dp, modifier: Modifie
     ) {
         if (!centred) Spacer(Modifier.height(topSpace))
         Icon(
-            if (isPrivate) Icons.Outlined.VisibilityOff else Icons.Outlined.Tab,
+            if (isPrivate) painterResource(R.drawable.ic_private) else rememberVectorPainter(Icons.Outlined.Tab),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(48.dp),
@@ -1253,7 +1259,7 @@ private fun GroupMenuButton(group: TabFolder, menu: GroupMenuActions, tint: Colo
         IconButton(onClick = { open = true }) {
             Icon(Icons.Default.MoreVert, contentDescription = "Menu for ${group.title}", tint = tint)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        ZenMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
                 text = { Text("Edit group") },
                 leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },

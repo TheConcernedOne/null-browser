@@ -19,7 +19,7 @@ object PrefKeys {
     const val OFFER_TRANSLATION = "zen.general.offer_translation"
 
     // Appearance
-    /** "dark" (default) | "system" | "light". Shown as Settings > Miscellaneous > Light colours. */
+    /** "dark" (default) | "system" | "light". Shown as Settings > Appearance > Theme. */
     const val THEME = "zen.general.theme"
     /** Accent colour, a [app.zen.browser.ui.theme.ZenAccent] pref: "peach" (default) | "sage" | "sky" | "lavender" | "rose". */
     const val PALETTE = "zen.appearance.palette"

@@ -6,6 +6,7 @@
 
 package app.zen.browser.ui.downloads
 
+import app.zen.browser.ui.theme.ZenMenu
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
@@ -146,7 +147,7 @@ private fun DownloadRow(item: DownloadItem, onOpen: () -> Unit, onShare: () -> U
         }
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Download actions") }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            ZenMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Open") }, onClick = { menu = false; onOpen() })
                 DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; onShare() })
                 DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })

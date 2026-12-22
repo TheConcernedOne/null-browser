@@ -6,6 +6,7 @@
 
 package app.zen.browser.ui.history
 
+import app.zen.browser.ui.theme.ZenMenu
 import app.zen.browser.ui.main.PageCardRadius
 import app.zen.browser.ui.main.PageCardInset
 import app.zen.browser.ui.main.zenGround
@@ -42,7 +43,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -267,7 +267,7 @@ private fun HistoryRow(
             IconButton(onClick = onDelete) {
                 Icon(Icons.Default.Close, contentDescription = "Delete")
             }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            ZenMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(text = { Text("Open in new tab") }, onClick = { menuOpen = false; onOpen(true, false) })
                 if (allowPrivate) DropdownMenuItem(text = { Text("Open in private tab") }, onClick = { menuOpen = false; onOpen(true, true) })
                 DropdownMenuItem(text = { Text("Copy link") }, onClick = { menuOpen = false; onCopy() })

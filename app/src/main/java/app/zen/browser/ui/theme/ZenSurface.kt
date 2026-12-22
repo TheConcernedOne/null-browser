@@ -4,6 +4,7 @@
 
 package app.zen.browser.ui.theme
 
+import androidx.compose.ui.input.pointer.pointerInput
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
@@ -121,11 +122,11 @@ fun Modifier.glassSource(source: GlassSource): Modifier = onGloballyPositioned {
         drawLayer(source.layer)
     }
 
-/** Frosted glass over [source]. Android 11 and older cannot blur, so they get the solid sheet colour. */
+/** Frosted glass over [source]. It takes the touches on it, so nothing scrolled underneath reacts. Android 11 and older cannot blur, so they get the solid sheet colour. */
 @Composable
 fun Modifier.zenGlass(source: GlassSource, shape: Shape): Modifier {
     val surfaces = ZenTheme.chrome.surfaces
-    val shadowed = softShadow(shape, surfaces.shadow)
+    val shadowed = pointerInput(Unit) {}.softShadow(shape, surfaces.shadow)
     if (Build.VERSION.SDK_INT < 31) return shadowed.background(surfaces.sheetTop, shape)
     val blurred = rememberGraphicsLayer()
     var origin by remember { mutableStateOf(Offset.Zero) }

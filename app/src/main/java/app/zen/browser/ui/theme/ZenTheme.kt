@@ -4,6 +4,10 @@
 
 package app.zen.browser.ui.theme
 
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.runtime.LaunchedEffect
 import android.app.Activity
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -128,11 +132,11 @@ object ZenTheme {
 // that ground. One accent (peach unless the user picks another) marks only what is live or can be pressed.
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Zen is dark by default; light colours are opt-in (Settings > Miscellaneous > Light colours). */
+/** Zen is dark by default; light colours are opt-in (Settings > Appearance > Theme). */
 enum class ThemeMode(val pref: String, val label: String) {
-    DARK("dark", "Off"),
-    SYSTEM("system", "Follow system"),
-    LIGHT("light", "Always");
+    SYSTEM("system", "System"),
+    LIGHT("light", "Light"),
+    DARK("dark", "Dark");
 
     companion object {
         val DEFAULT = DARK
@@ -415,6 +419,20 @@ fun ZenTheme(content: @Composable () -> Unit) {
 
     CompositionLocalProvider(LocalZenMotion provides motion, LocalZenChrome provides chrome, LocalZenBaseChrome provides chrome) {
         MaterialTheme(colorScheme = colors, typography = ZenTypography, shapes = ZenShapes, content = content)
+    }
+}
+
+/** Light status and navigation icons on dark or private surfaces, dark ones otherwise. Set again when [key] changes. */
+@Composable
+fun SystemBarIcons(isPrivate: Boolean, key: Any? = null) {
+    val view = LocalView.current
+    val darkIcons = !isPrivate && MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    LaunchedEffect(view, darkIcons, key) {
+        val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
+        WindowCompat.getInsetsController(window, view).run {
+            isAppearanceLightStatusBars = darkIcons
+            isAppearanceLightNavigationBars = darkIcons
+        }
     }
 }
 
