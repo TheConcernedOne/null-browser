@@ -13,6 +13,8 @@ $RiskyPatterns = @(
   '/res/xml/'
   '(Password|ImportFirefox)\w*\.kt$'
   '/(MainActivity|SettingsActivity|ZenBrowserApp)\.kt$'   # permission, passcode and restore code
+  '/(HistoryRules|HistoryViewModel|HistoryEntry|PrivateTabs|EngineSettings|SavedLogin|PagePrompts)\.kt$'   # history, private tabs, tracking settings, logins
+  '/(LinkInApps|ExternalLinks|IncomingIntent|DownloadNaming)\.kt$'   # links and file names from outside
   '/assets/extensions/'
   'AndroidManifest\.xml$'
   'Permission\w*\.kt$'
