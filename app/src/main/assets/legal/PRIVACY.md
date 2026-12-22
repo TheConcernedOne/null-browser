@@ -41,7 +41,7 @@ These are the ones I found. Page loads are the part you drive.
 | **Add-on updates** | Mozilla's add-on service (`addons.mozilla.org`, inferred) | Once every 24 hours, only if you have add-ons installed (`gecko/Extensions.kt:425-445`). | Not in the app. Remove your add-ons. |
 | **Translation models** | Mozilla, through GeckoView's translation feature | When you translate a page in a language pair whose model is not on the phone yet (`gecko/Translations.kt:32-70`, `PageTranslations.kt:100`). The host name lives inside GeckoView and was **not verified**. Opening the Translate sheet or the models screen can also fetch the language or model list (`ui/main/TranslationUi.kt:81`, `ui/settings/SettingsViewModel.kt:87`), probably from Mozilla (inferred). Page text is translated on the device: that rests on GeckoView's design and a code comment (`Translations.kt:21`), not on a check of the engine. | Do not use Translate. |
 | **Add-ons you install** | Whatever servers the add-on uses. uBlock Origin, offered in Settings, downloads its filter lists from third-party hosts. | While the add-on runs. Add-ons can contact any server their permissions allow; this page cannot list them. | Remove the add-on, or turn it off in Settings > Extensions. |
-| **Website link** | `zen-android.j4515415.workers.dev` | Only if you tap Settings > About > Website. | Do not tap it. |
+| **Website link** | `pocket-zen.pages.dev` | Only if you tap Settings > About > Website. | Do not tap it. |
 | **Google Auto Backup** | Your Google account's backup | If Android backup is on for your phone. See [Backup](#backup). | Turn off Android backup for the app or phone. |
 | **What Gecko does by itself** | See the next section. | | |
 
