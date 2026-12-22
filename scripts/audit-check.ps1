@@ -3,7 +3,7 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 # CI gate: fails a PR whose body has no valid audit. Reads PR_BODY, BASE_SHA, HEAD_SHA, BRANCH.
-# CI runs the base branch copy, so a PR cannot edit the gate that judges it.
+# CI runs the base commit's copy of this script and the rules, so a PR cannot edit them for itself.
 # It checks the text of the block; it cannot prove that an audit ran.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'audit-rules.ps1')

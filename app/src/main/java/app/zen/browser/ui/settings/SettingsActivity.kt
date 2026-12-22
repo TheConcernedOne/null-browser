@@ -1019,7 +1019,7 @@ private fun InfoRow(title: String, value: String) {
     }
 }
 
-private const val WEBSITE_URL = "https://zen-android.j4515415.workers.dev/"
+private const val WEBSITE_URL = "https://pocket-zen.pages.dev/"
 
 private fun openSettingsTab(context: Context, url: String) {
     (context as? Activity)?.let { activity ->

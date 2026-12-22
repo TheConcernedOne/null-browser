@@ -286,3 +286,12 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-22 (branch `feat/essentials`): `lineHeight = fontSize`. New `LetterDiscRenderTest` draws the disc at 100% and 200% and checks the letter's middle.
 - tried and failed: none.
 - tags: ui, accessibility, font-scale
+
+## BUG-029: The Audit check never starts on GitHub
+- first seen / last seen: 2026-12-22 / 2026-12-22
+- symptom: every Audit run ended as `startup_failure` with no jobs (10 of 10). GitHub's message: "GitHub restricts `pull_request_target` on public repositories by default."
+- where: `.github/workflows/audit.yml`, the `on:` trigger.
+- root cause: the workflow used `pull_request_target`, which GitHub's default Actions policy blocks on public repositories.
+- fix: 2026-12-22 (branch `workflow-audit-trigger`): use `pull_request` and check out the PR's base commit, so the script and rules still come from `master`. `audit-rules.tests.ps1` checks the trigger and the ref.
+- tried and failed: none. Not chosen: allowing `pull_request_target` with an Actions policy, because the check needs no secrets.
+- tags: ci, github-actions, audit

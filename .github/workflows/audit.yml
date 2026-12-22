@@ -1,9 +1,11 @@
 name: Audit
 
-# pull_request_target: this file, the script and the rules come from the base branch, so a PR cannot
-# change the gate that judges it. No PR code is checked out or run. No paths-ignore: docs are audited too.
+# pull_request, because GitHub blocks pull_request_target on public repositories by default (BUG-029).
+# The script and the rules are checked out from the base commit, so a PR cannot change them for itself.
+# This file does come from the PR: a PR that edits it is risky (audit-rules.ps1), so read that diff.
+# No PR code is checked out or run. No paths-ignore: docs are audited too.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:
@@ -15,6 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: 0
           persist-credentials: false
 
