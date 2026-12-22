@@ -43,6 +43,8 @@ Besides the pages you visit and the search engine you choose, the app only calls
 1. Download `pocket-zen-v1.0.0.apk` (101 MB) from [Releases](https://github.com/oauracle/pocket-zen/releases/latest).
 2. Open it and allow installs from that source.
 
+Already have Null Browser or Zen Android? Install this over it to keep your tabs and settings. Older versions cannot announce this update, because the project moved.
+
 Needs Android 8.0+ and an arm64 phone. Debug-signed, so Android will warn you and updates only install over builds signed with the same key. SHA-256 is in the release notes.
 
 <details>

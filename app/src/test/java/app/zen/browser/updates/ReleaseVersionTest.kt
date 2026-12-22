@@ -38,5 +38,8 @@ class ReleaseVersionTest {
 
     @Test fun privacyNoticeCoversThisVersion() = assertContains("PRIVACY.md", "version ${tag.removePrefix("v")} ")
 
+    @Test fun bundledPrivacyNoticeMatchesTheRepository() =
+        assertEquals(File("../PRIVACY.md").readText(), File("src/main/assets/legal/PRIVACY.md").readText())
+
     @Test fun stateNamesThisVersion() = assertContains("orchestration/STATE.md", "releaseTag = \"$tag\"")
 }
