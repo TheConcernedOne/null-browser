@@ -153,4 +153,4 @@ Owner: "build the release APK (0.6.2)". `releaseTag` goes from `v1.0.0` to `v0.6
 - New logo: nested pentagons on a dark tile (app icon and README icon).
 - v0.6.2 is skipped. Everything (PR #41 and later work) ships as v1.0.0; `releaseTag` is `v1.0.0`, release APK `pocket-zen-v1.0.0.apk`.
 - Compatibility: package `app.zen.browser`, applicationId, `zen.*` keys, DB and DataStore names, `zen_identity.json` and Kotlin `Zen*` names are unchanged. New marker app id `pocket-zen`, shared file `Documents/Pocket Zen/pocket-zen-identity.json`; markers with app id `null-browser` or `zen-android` still validate when picked. Release links on `pocket-zen`, `null-browser` and `zen-android-unofficial` (same owner, exact tag path) are accepted.
-- The GitHub repo rename to `pocket-zen` is done by an admin of TheConcernedOne; old URLs redirect.
+- The owner renamed the GitHub repo and moved it to the `oauracle` organisation the same day: `oauracle/pocket-zen`. Old URLs redirect. Installed builds up to now accept only the old release paths, so they will not show the update notice for v1.0.0.
