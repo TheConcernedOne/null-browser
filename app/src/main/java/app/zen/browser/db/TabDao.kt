@@ -34,6 +34,10 @@ interface TabDao {
     @Query("DELETE FROM tabs WHERE id = :id")
     suspend fun deleteTab(id: String): Int
 
+    /** Closing a tab: it may have become an Essential since the list was read, and those never close. */
+    @Query("DELETE FROM tabs WHERE id = :id AND isEssential = 0")
+    suspend fun closeTab(id: String): Int
+
     @Query("DELETE FROM tabs WHERE workspaceId = :workspaceId")
     suspend fun deleteTabsByWorkspace(workspaceId: String): Int
 

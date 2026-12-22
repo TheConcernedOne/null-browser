@@ -67,6 +67,17 @@ class TabDaoTest {
     }
 
     @Test
+    fun closeTab_keepsATabThatBecameAnEssential() = runTest {
+        dao.insertTab(Tab(id = "plain", workspaceId = "A"))
+        dao.insertTab(Tab(id = "essential", workspaceId = "A", isEssential = true))
+
+        dao.closeTab("plain")
+        dao.closeTab("essential")
+
+        assertEquals(listOf("essential"), dao.allTabs().map { it.id })
+    }
+
+    @Test
     fun setTabPlace_movesATabToEssentialsWithoutTouchingItsPage() = runTest {
         val tab = Tab(id = "t", workspaceId = "A", url = "https://example.com/", title = "Example", isPinned = true, parentId = "g")
         dao.insertTab(tab)

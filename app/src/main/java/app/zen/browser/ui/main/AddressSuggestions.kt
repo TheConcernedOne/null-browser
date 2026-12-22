@@ -33,7 +33,7 @@ import app.zen.browser.ui.theme.ZenSpacing
 data class AddressSuggestion(val url: String, val title: String, val tabId: String? = null, val isBookmark: Boolean = false)
 data class AddressSuggestionResult(val query: String = "", val rows: List<AddressSuggestion> = emptyList(), val completionHost: String? = null)
 
-/** Local matching/ranking only. Never includes private tab metadata in a normal tab. */
+/** Local matching/ranking only. Never includes private tab metadata in a normal tab, or Essentials in a private one. */
 fun addressSuggestions(
     query: String,
     tabs: List<Tab>,
@@ -44,7 +44,7 @@ fun addressSuggestions(
 ): AddressSuggestionResult {
     val text = query.trim()
     if (text.isEmpty()) return AddressSuggestionResult(query)
-    val matchingTabs = tabs.filter { (!it.isIncognito || isPrivate) && it.url != NEW_TAB_URL &&
+    val matchingTabs = tabs.filter { (if (isPrivate) !it.isEssential else !it.isIncognito) && it.url != NEW_TAB_URL &&
         (it.url.contains(text, true) || it.title.contains(text, true)) }
     // The host-prefix key is computed once per row, not once per comparison (displayHost allocates).
     val matchingBookmarks = bookmarks.filter { it.url.contains(text, true) || it.title.contains(text, true) }

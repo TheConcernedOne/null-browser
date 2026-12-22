@@ -770,7 +770,7 @@ class MainViewModel @Inject constructor(
         }
         val persistent = closing.filterNot { it.isIncognito }
         val deletion = if (persistent.isNotEmpty()) viewModelScope.launch {
-            tabWrites.withLock { db.withTransaction { persistent.forEach { tabDao.deleteTab(it.id) } } }
+            tabWrites.withLock { db.withTransaction { persistent.forEach { tabDao.closeTab(it.id) } } }
         } else null
         if (rememberClosed && !(privateHidden.value && closing.any { it.isIncognito })) _events.tryEmit(
             if (inactive) BrowserEvent.InactiveTabsClosed(closing.size)
@@ -797,7 +797,8 @@ class MainViewModel @Inject constructor(
             _privateTabs.update { (it + restored.filter { tab -> tab.isIncognito }).sortedBy { tab -> tab.sortOrder } }
             val persistent = restored.filterNot { it.isIncognito }
             if (persistent.isNotEmpty()) tabWrites.withLock {
-                db.withTransaction { persistent.forEach { tabDao.insertTab(it) } }
+                // A row that is still there became an Essential instead of closing.
+                db.withTransaction { persistent.forEach { if (tabDao.getTab(it.id).first() == null) tabDao.insertTab(it) } }
             }
             // A single tab comes back on screen, as before; after "Close all" the one that was showing does.
             val show = restored.singleOrNull() ?: restored.maxByOrNull { it.lastAccessed }

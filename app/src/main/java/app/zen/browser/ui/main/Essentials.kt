@@ -77,10 +77,19 @@ internal fun withEssentialUndone(open: OpenTabs, before: Tab, order: List<String
         isEssential = before.isEssential, homeUrl = before.homeUrl, isPinned = before.isPinned,
         parentId = before.parentId?.takeIf { it in groupIds },
     )
-    val place = order.withIndex().associate { (i, id) -> id to i }
-    return splitEssentials(
-        open.all.map { if (it.id == tab.id) restored else it }.sortedBy { place[it.id] ?: Int.MAX_VALUE },
-    )
+    val essentials = open.essentials.filter { it.id != tab.id }
+    val (pinned, others) = open.normal.filter { it.id != tab.id }.partition { it.isPinned }
+    // Behind the nearest tab that used to come before it, so moves made since then stay.
+    val earlier = order.takeWhile { it != tab.id }
+    fun List<Tab>.withRestored(): List<Tab> {
+        val previous = earlier.lastOrNull { id -> any { it.id == id } }
+        return toMutableList().apply { add(indexOfFirst { it.id == previous } + 1, restored) }
+    }
+    return when {
+        restored.isEssential -> OpenTabs(pinned + others, essentials.withRestored())
+        restored.isPinned -> OpenTabs(pinned.withRestored() + others, essentials)
+        else -> OpenTabs(pinned + others.withRestored(), essentials)
+    }
 }
 
 /** Moves [tabId] one place earlier (-1) or later (1). Null at either end. */

@@ -131,6 +131,23 @@ class EssentialsTest {
         assertEquals("https://a.example/deep", undone.normal[0].url)
     }
 
+    @Test fun undoKeepsMovesMadeSince() {
+        val before = OpenTabs(listOf(page("a")), essentials(4))
+        val moved = movedEssential(withoutEssential(before, "e1")!!, "e3", -1)!!
+        assertEquals(listOf("e0", "e3", "e2"), ids(moved.essentials))
+        assertEquals(
+            listOf("e0", "e1", "e3", "e2"),
+            ids(withEssentialUndone(moved, before.essentials[1], ids(before.all), emptySet())!!.essentials),
+        )
+    }
+
+    @Test fun privateSuggestionsLeaveEssentialsOut() {
+        val tabs = listOf(essential("mail"), page("mailing"))
+        fun shown(isPrivate: Boolean) = addressSuggestions("mail", tabs, emptyList(), isPrivate).rows.size
+        assertEquals(2, shown(isPrivate = false))
+        assertEquals(1, shown(isPrivate = true))
+    }
+
     @Test fun undoDoesNothingWhenClosedDoneOrFull() {
         val before = OpenTabs(listOf(page("a")), essentials(8))
         val removed = withoutEssential(before, "e0")!!
