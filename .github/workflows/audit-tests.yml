@@ -1,0 +1,20 @@
+name: Audit rules test
+
+on:
+  pull_request:
+    paths: ['scripts/**', '.github/workflows/audit*.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  audit-rules:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Test the audit rules
+        shell: pwsh
+        run: ./scripts/tests/audit-rules.tests.ps1

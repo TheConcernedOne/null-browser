@@ -10,8 +10,14 @@
 ## Tests run
 <!-- Exact commands and quoted results, e.g. verify-build.ps1 -Tasks ... : BUILD SUCCESSFUL, N tests, 0 failures. -->
 
-## Opus review
-<!-- Findings by severity, which were fixed, which were declined and why. Reviewer was not the author. -->
+## Audit
+<!-- Replace this whole section, heading included, with the block from scripts/audit.ps1 (AGENTS.md "Audit").
+Author: claude
+Head: <40-character commit>
+Base: <40-character merge base>
+Auditor: codex | pass
+- [high] (codex) problem | at file:line -> test: path   (or no-test: why / declined: why)
+-->
 
 ## Skipped or not verified
 <!-- Be explicit: phone checks not done, areas not tested, follow-ups. -->

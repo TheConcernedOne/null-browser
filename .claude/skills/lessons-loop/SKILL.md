@@ -28,14 +28,14 @@ L-NNN | tags | status | hits N | last yyyy-mm-dd | supersedes -
 <one imperative rule, 25 words max>
 Check: <how to see it fail> | ev: <BUG-nnn, PR number, file:line, or command output>
 ```
-Status: `candidate` (needs evidence, a check that can fail, and confirmation by someone other than the author: Opus review, CI or the owner; deleted if unconfirmed after 14 days), `active`, `promoted` (points to where it now lives; delete the row at the next consolidation). Pruned lessons are deleted; git history keeps them.
+Status: `candidate` (needs evidence, a check that can fail, and confirmation by someone other than the author: an audit, CI or the owner; deleted if unconfirmed after 14 days), `active`, `promoted` (points to where it now lives; delete the row at the next consolidation). Pruned lessons are deleted; git history keeps them.
 Tags: `build`, `git`, `gh`, `ui`, `briefs`, `review`, `tokens`, `tests`, `ci`, `merge`.
 
 ## Use
 Never at session start. When briefing a worker or reviewer, grep `LESSONS.md` for the tags of the task's files and paste at most 5 matching rules into the brief. A hit counts only when the same kind of incident recurs or a reviewer cites the rule, not when it was merely loaded or when a risk was found but nothing broke.
 
 ## Promote and prune
-- **Promote at 2 hits**: move the rule into `AGENTS.md`, `CLAUDE.md` or a skill (or turn it into a script or test), then mark it `promoted`. That edit is a normal PR with the `review-gate` skill; never edit those files straight from a lesson.
+- **Automate first** (`AGENTS.md` "Every issue becomes a check"): if a test or script can catch it, write that at the first hit and add no lesson. Otherwise **promote at 2 hits**: move the rule into `AGENTS.md`, `CLAUDE.md` or a skill, then mark it `promoted`. That edit is a normal PR with the `review-gate` skill; never edit those files straight from a lesson.
 - **Prune**: no hit across 3 consolidations, or contradicted by code, tests, CI, `AGENTS.md` or an owner rule (priority: code and CI > owner and `AGENTS.md`/`CLAUDE.md` > lessons) means delete. A replacement says `supersedes L-nnn`.
 - **Cap**: over 25 active or ~6 KB means merge or delete before adding.
 
@@ -59,5 +59,5 @@ Also readable when useful: Codex tokens (`tokens` column of `orchestration/RUNS.
 
 ## Consolidation checklist
 1. `git log` and the handoffs since the last row; fill the metrics row.
-2. Count hits per lesson; promote at 2 (PR + `review-gate`); prune per the rules.
+2. Count hits per lesson; automate what can be automated, promote the rest at 2 (PR + `review-gate`); prune per the rules.
 3. Check the token sinks: handoff budget lines over 1.5x, any file over ~300 lines read by the lead, more than 3 live sessions. Fix by the `token-budget` rules; add a lesson only if a new pattern shows.

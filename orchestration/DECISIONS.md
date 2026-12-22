@@ -138,3 +138,8 @@ Built as approved (`origin/qol-pin-mock`, not merged). Owner: Delete browsing da
 - Identity marker: new shared file `Documents/Null/null-identity.json`, app id `null-browser`; old `zen-android` markers still validate. Internal ids unchanged on purpose (package `app.zen.browser`, class names, `zen.*` pref keys, DB and `zen_identity.json`) so installs update in place.
 - Not done: GitHub repo rename and the `zen-android.*.workers.dev` site address (owner's call).
 - 2026-12-20 later: user asked to rename the GitHub repo too; now `TheConcernedOne/null-browser` (old URLs redirect). Release-page check accepts both repo paths. Builds up to v0.6.1 only accept the old path, so they will not show the update notice for the next release.
+
+## 2026-12-22: Cross-vendor audit (supersedes "review is an Opus subagent" and "no review for Codex")
+- Owner: an AI that writes everything and reviews itself misses what another vendor would see, and Claude carries too much of the work.
+- Every PR is audited by a vendor that did not write it; risky changes by two; fallback to Claude Opus is recorded in the PR. Codex and Gemini also implement. `scripts/audit.ps1` runs it, `.github/workflows/audit.yml` checks the PR text.
+- Every real finding or bug gets an automated check in the same PR.
