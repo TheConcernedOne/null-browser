@@ -6,6 +6,7 @@ package app.zen.browser.ui.main
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,15 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -45,19 +42,24 @@ import app.zen.browser.gecko.TranslationLanguages
 import app.zen.browser.gecko.Translations
 import app.zen.browser.gecko.defaultTranslationLanguage
 import app.zen.browser.gecko.sameTranslationLanguage
+import app.zen.browser.ui.theme.InfoButton
+import app.zen.browser.ui.theme.ZenBottomSheet
+import app.zen.browser.ui.theme.ZenButton
+import app.zen.browser.ui.theme.ZenRadius
 import app.zen.browser.ui.theme.ZenSpacing
+import app.zen.browser.ui.theme.zenSheet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeout
 import android.text.format.Formatter
 
 @Composable
 fun TranslationOffer(onTranslate: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(modifier, shape = MaterialTheme.shapes.medium, tonalElevation = 6.dp, shadowElevation = 3.dp) {
+    Box(modifier.zenSheet(RoundedCornerShape(ZenRadius.l))) {
         Column(Modifier.padding(horizontal = ZenSpacing.m, vertical = ZenSpacing.xs)) {
             Text("Translate this page?", style = MaterialTheme.typography.bodyMedium)
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                 TextButton(onClick = onDismiss) { Text("Not now") }
-                TextButton(onClick = onTranslate) { Text("Translate") }
+                ZenButton(onClick = onTranslate, main = true) { Text("Translate") }
             }
         }
     }
@@ -105,12 +107,14 @@ fun TranslationSheet(page: PageTranslations, translations: Translations, onDismi
         }
     }
     val busy = state.phase != null
-    ModalBottomSheet(onDismissRequest = onDismiss,
+    ZenBottomSheet(onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(ZenSpacing.l),
             verticalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {
-            Text("Translate page", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            Text("Translation happens on this device.", style = MaterialTheme.typography.bodyMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Translate page", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
+                InfoButton("Translation happens on this device.", "translation")
+            }
             val choices = languages
             when {
                 languageError -> {
@@ -130,7 +134,7 @@ fun TranslationSheet(page: PageTranslations, translations: Translations, onDismi
                     val reportedSize = state.downloadBytes ?: size
                     if (reportedSize != null && reportedSize > 0) Text("Language download: about ${Formatter.formatFileSize(context, reportedSize)}")
                     if (sizeError) Text("Download size unavailable. A language download may be needed.")
-                    Button(onClick = { if (from != null && to != null) page.translate(from, to) },
+                    ZenButton(onClick = { if (from != null && to != null) page.translate(from, to) }, main = true,
                         enabled = validPair && !busy && !state.translated, modifier = Modifier.fillMaxWidth()) {
                         Text("Translate")
                     }
@@ -145,7 +149,7 @@ fun TranslationSheet(page: PageTranslations, translations: Translations, onDismi
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (state.translated) {
                 Text("Page translated")
-                OutlinedButton(onClick = page::restoreOriginal, enabled = !busy) { Text("Show original") }
+                ZenButton(onClick = page::restoreOriginal, enabled = !busy) { Text("Show original") }
             }
         }
     }
@@ -156,7 +160,7 @@ private fun LanguagePicker(label: String, selected: String, languages: List<Tran
     detected: Boolean = false, onSelect: (String?) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+        ZenButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
             Text("$label: $selected")
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.heightIn(max = 320.dp)) {

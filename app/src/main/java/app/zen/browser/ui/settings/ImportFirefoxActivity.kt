@@ -20,8 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.zen.browser.importer.FirefoxImportType
 import app.zen.browser.ui.main.zenGround
+import app.zen.browser.ui.theme.ZenButton
 import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -78,21 +77,20 @@ private fun ImportFirefoxScreen(viewModel: ImportFirefoxViewModel, onClose: () -
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) viewModel.importFile(type, uri)
                 }
-                Card(Modifier.fillMaxWidth()) {
+                val help = when (type) {
+                    FirefoxImportType.PASSWORDS -> "Firefox: Settings > Passwords > ⋮ > Export, or desktop about:logins > ⋯ > Export."
+                    FirefoxImportType.BOOKMARKS -> "Firefox desktop: Bookmarks > Manage bookmarks > Import and Backup > Export Bookmarks to HTML or Backup. Folders are flattened. Use plain .json; .jsonlz4 isn't supported."
+                    FirefoxImportType.PLACES -> "Close Firefox, then copy places.sqlite from its desktop profile folder to this device."
+                }
+                Group(when (type) {
+                    FirefoxImportType.PASSWORDS -> "Passwords (CSV)"
+                    FirefoxImportType.BOOKMARKS -> "Bookmarks (HTML or JSON)"
+                    FirefoxImportType.PLACES -> "History and bookmarks (places.sqlite)"
+                }, info = help) {
                     Column(Modifier.padding(ZenSpacing.m), verticalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {
-                        Text(when (type) {
-                            FirefoxImportType.PASSWORDS -> "Passwords (CSV)"
-                            FirefoxImportType.BOOKMARKS -> "Bookmarks (HTML or JSON)"
-                            FirefoxImportType.PLACES -> "History and bookmarks (places.sqlite)"
-                        }, style = MaterialTheme.typography.titleMedium)
-                        Text(when (type) {
-                            FirefoxImportType.PASSWORDS -> "Firefox: Settings > Passwords > ⋮ > Export, or desktop about:logins > ⋯ > Export."
-                            FirefoxImportType.BOOKMARKS -> "Firefox desktop: Bookmarks > Manage bookmarks > Import and Backup > Export Bookmarks to HTML or Backup."
-                            FirefoxImportType.PLACES -> "Close Firefox, then copy places.sqlite from its desktop profile folder to this device."
-                        }, style = MaterialTheme.typography.bodyMedium)
-                        if (type == FirefoxImportType.BOOKMARKS) Text("Folders are flattened. Use plain .json; .jsonlz4 isn't supported.", style = MaterialTheme.typography.bodySmall)
+                        // Re-importing adds visit counts again, so that fact stays visible before the choice.
                         if (type == FirefoxImportType.PLACES) Text("Imports up to 10,000 recent history entries. A copy without its WAL may omit recent changes. Re-importing adds visit counts again.", style = MaterialTheme.typography.bodySmall)
-                        Button(enabled = state.importing == null, onClick = {
+                        ZenButton(enabled = state.importing == null, onClick = {
                             try {
                                 picker.launch(when (type) {
                                     FirefoxImportType.PASSWORDS -> arrayOf("text/*", "text/csv", "application/csv")

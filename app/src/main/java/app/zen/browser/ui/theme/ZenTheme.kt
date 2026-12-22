@@ -152,7 +152,6 @@ data class ZenChromeColors(
     /** Pressed, focused or selected fill on the ground. */
     val layerStrong: Color,
     /** Hairline around the floating page card. */
-    val cardEdge: Color,
     /** Opaque equivalents of the layers, for things that move over other content (tab cards being dragged). */
     val tile: Color,
     val tileStrong: Color,
@@ -168,7 +167,6 @@ val ZenDarkChrome = ZenChromeColors(
     ground = listOf(Color(0xFF221E25), Color(0xFF1B191D), Color(0xFF251F24)),
     layer = Color(0x14FFFFFF),
     layerStrong = Color(0x26FFFFFF),
-    cardEdge = Color(0x14FFFFFF),
     tile = Color(0xFF2B282D),
     tileStrong = Color(0xFF38353A),
     surfaces = ZenSurfaceColors(
@@ -192,7 +190,6 @@ val ZenLightChrome = ZenChromeColors(
     ground = listOf(Color(0xFFF2ECE8), Color(0xFFEDE6E2), Color(0xFFE6DDD9)),
     layer = Color(0x0F231E22),
     layerStrong = Color(0x1F231E22),
-    cardEdge = Color(0x17231E22),
     tile = Color(0xFFE3DCD8),
     tileStrong = Color(0xFFD8D0CC),
     surfaces = ZenSurfaceColors(
@@ -208,7 +205,7 @@ val ZenLightChrome = ZenChromeColors(
         accentLight = Color(0x59FFFFFF),
         shadow = Color(0x334E3426),
         glass = Color(0xC7F6F0EC),
-        caption = Color(0xFF6C6368),
+        caption = Color(0xFF675E63),
     ),
 )
 
@@ -227,7 +224,6 @@ val ZenPrivateChrome = ZenChromeColors(
     ground = listOf(Color(0xFF34204A), Color(0xFF261636), Color(0xFF2E1B40)),
     layer = Color(0x1AF5EDFF),
     layerStrong = Color(0x30F5EDFF),
-    cardEdge = Color(0x24DDB8FF),
     tile = Color(0xFF3A2B49),
     tileStrong = Color(0xFF4D3F5B),
     surfaces = ZenSurfaceColors(

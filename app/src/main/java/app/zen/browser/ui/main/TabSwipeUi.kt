@@ -8,7 +8,6 @@ import android.os.Build
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -72,6 +71,7 @@ import app.zen.browser.ui.theme.ZenMotionSpec
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTheme
+import app.zen.browser.ui.theme.selectionRing
 import kotlinx.coroutines.delay
 import kotlin.math.sign
 
@@ -222,16 +222,17 @@ internal fun Modifier.slotEdgeFade(fadePx: Float): Modifier = this
         )
     }
 
-/** The next or previous tab's pill: host only. Brighter, with a 1 dp accent edge, once a release would switch. */
+/** The next or previous tab's pill: host only. Brighter, with an accent ring, once a release would switch. */
 @Composable
 internal fun NeighbourPill(host: String, armed: Boolean, modifier: Modifier = Modifier) {
     val chrome = ZenTheme.chrome
+    val shape = RoundedCornerShape(AddressRadius)
     Surface(
-        modifier = modifier.fillMaxWidth().height(ZenSize.addressBar).clearAndSetSemantics { },
-        shape = RoundedCornerShape(AddressRadius),
+        modifier = modifier.fillMaxWidth().height(ZenSize.addressBar).clearAndSetSemantics { }
+            .then(if (armed) Modifier.selectionRing(MaterialTheme.colorScheme.primary, shape, 1.5.dp) else Modifier),
+        shape = shape,
         color = if (armed) chrome.layerStrong else chrome.layer,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = if (armed) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)) else null,
     ) {
         Box(Modifier.padding(start = TabSwipe.NEIGHBOUR_TEXT_INSET_DP.dp), contentAlignment = Alignment.CenterStart) {
             Text(host, style = AddressTextStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -6,9 +6,6 @@ package app.zen.browser.ui.main
 
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateBounds
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -40,11 +37,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -93,7 +88,13 @@ import app.zen.browser.model.Tab
 import app.zen.browser.ui.theme.ZenRadius
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
+import app.zen.browser.ui.theme.SectionLabel
+import app.zen.browser.ui.theme.ZenBottomSheet
+import app.zen.browser.ui.theme.ZenButton
 import app.zen.browser.ui.theme.ZenTheme
+import app.zen.browser.ui.theme.selectionRing
+import app.zen.browser.ui.theme.zenRaised
+import app.zen.browser.ui.theme.zenSheet
 
 /*
  * Essentials on screen: one heading and one grid of tiles, the same on the new-tab page, by the address bar and in the
@@ -119,27 +120,20 @@ class EssentialActions(
     val onAdd: () -> Unit,
 )
 
-/** A quiet heading over a section of a page or list. */
+/** A quiet heading over a section of a page or list. [info] adds an (i) with one short line. */
 @Composable
 internal fun SectionHeader(
     title: String,
     modifier: Modifier = Modifier,
     bottomSpace: Dp = ZenSpacing.s,
+    info: String? = null,
     action: (@Composable () -> Unit)? = null,
 ) {
-    Row(
-        modifier.fillMaxWidth().heightIn(min = ZenSize.touchTarget)
-            .padding(bottom = if (action == null) bottomSpace else 0.dp),
-        verticalAlignment = if (action == null) Alignment.Bottom else Alignment.CenterVertically,
-    ) {
-        Text(
-            title,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f).semantics { heading() },
-        )
-        action?.invoke()
-    }
+    SectionLabel(
+        title,
+        modifier.heightIn(min = ZenSize.touchTarget).padding(bottom = if (action == null) bottomSpace else 0.dp),
+        info = info,
+    ) { action?.invoke() }
 }
 
 /**
@@ -160,6 +154,7 @@ internal fun EssentialsSection(
     Column(modifier.widthIn(max = MAX_WIDTH).fillMaxWidth()) {
         SectionHeader(
             stringResource(R.string.essentials),
+            info = stringResource(R.string.essentials_hint, MAX_ESSENTIALS),
             action = if (!canEdit || tiles.isEmpty()) null else {
                 {
                     val add = canAdd && !editing && tiles.size < MAX_ESSENTIALS
@@ -173,15 +168,7 @@ internal fun EssentialsSection(
                 }
             },
         )
-        if (canAdd && tiles.isEmpty()) {
-            Text(
-                stringResource(R.string.essentials_hint, MAX_ESSENTIALS),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = ZenSpacing.m),
-            )
-            AddTile(actions.onAdd)
-        }
+        if (canAdd && tiles.isEmpty()) AddTile(actions.onAdd)
         EssentialsGrid(tiles, currentTabId, editing, enabled, actions)
     }
 }
@@ -281,7 +268,6 @@ private fun EssentialTileCard(
     modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val chrome = ZenTheme.chrome
     val shape = RoundedCornerShape(ZenRadius.l)
     val spoken = stringResource(
         if (editing) R.string.essentials_tile_edit_label else R.string.essentials_tile_label, tile.title, tile.address,
@@ -290,9 +276,9 @@ private fun EssentialTileCard(
         modifier
             .heightIn(min = TILE_MIN_HEIGHT)
             .alpha(if (enabled) 1f else 0.5f)
+            .zenRaised(shape)
             .clip(shape)
-            .background(if (current) chrome.tileStrong else chrome.tile)
-            .border(if (current) 2.dp else 1.dp, if (current) colors.primary else chrome.cardEdge, shape)
+            .then(if (current) Modifier.selectionRing(colors.primary, shape) else Modifier)
             .combinedClickable(
                 enabled = enabled,
                 role = Role.Button,
@@ -313,28 +299,12 @@ private fun EssentialTileCard(
     }
 }
 
-/** The first tile: as wide as the one it will become. */
+/** The first tile: the one lit button on the page, as wide as the tile it will become. */
 @Composable
 private fun AddTile(onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(ZenRadius.l)
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = TILE_MIN_HEIGHT)
-            .clip(shape)
-            .background(ZenTheme.chrome.tile)
-            .border(1.dp, ZenTheme.chrome.cardEdge, shape)
-            .clickable(role = Role.Button, onClick = onClick),
-    ) {
-        Row(
-            Modifier.align(Alignment.Center).padding(ZenSpacing.m),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(ZenSpacing.s),
-        ) {
-            Icon(Icons.Default.Add, contentDescription = null, tint = colors.primary, modifier = Modifier.size(ZenSize.icon))
-            Text(stringResource(R.string.essentials_add_first), style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
-        }
+    ZenButton(onClick, Modifier.fillMaxWidth().heightIn(min = TILE_MIN_HEIGHT), main = true) {
+        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(ZenSize.icon))
+        Text(stringResource(R.string.essentials_add_first))
     }
 }
 
@@ -445,11 +415,12 @@ internal fun EssentialMenu(
                 .padding(start = ZenSpacing.xl, end = ZenSpacing.xl, top = ZenSpacing.xl, bottom = MENU_BOTTOM_SPACE),
             contentAlignment = Alignment.BottomCenter,
         ) {
+            val shape = RoundedCornerShape(ZenRadius.l)
             Surface(
-                modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth(),
-                shape = RoundedCornerShape(ZenRadius.l),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, ZenTheme.chrome.cardEdge),
+                modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth().zenSheet(shape),
+                shape = shape,
+                color = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = ZenSpacing.s)) {
                     Row(
@@ -490,10 +461,9 @@ private fun MenuRow(label: Int, icon: ImageVector, enabled: Boolean = true, onCl
 }
 
 /** Picks an open tab for the Add tile. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AddEssentialSheet(tabs: List<Tab>, onPick: (String) -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    ZenBottomSheet(onDismissRequest = onDismiss) {
         LazyColumn(contentPadding = PaddingValues(bottom = ZenSpacing.xl)) {
             item {
                 Column(Modifier.padding(start = ZenSpacing.xl, end = ZenSpacing.xl, bottom = ZenSpacing.s)) {
@@ -502,8 +472,8 @@ internal fun AddEssentialSheet(tabs: List<Tab>, onPick: (String) -> Unit, onDism
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.semantics { heading() },
                     )
-                    Text(
-                        stringResource(if (tabs.isEmpty()) R.string.essentials_no_tabs else R.string.essentials_choose_tab),
+                    if (tabs.isEmpty()) Text(
+                        stringResource(R.string.essentials_no_tabs),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = ZenSpacing.xs),

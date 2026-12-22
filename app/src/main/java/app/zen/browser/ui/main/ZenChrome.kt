@@ -15,6 +15,17 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.ripple
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import app.zen.browser.ui.theme.ZenBottomSheet
+import app.zen.browser.ui.theme.ZenSwitch
+import app.zen.browser.ui.theme.selectionRing
+import app.zen.browser.ui.theme.zenPress
+import app.zen.browser.ui.theme.zenRaised
+import app.zen.browser.ui.theme.zenWell
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -70,17 +81,12 @@ import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.MenuBook
 import app.zen.browser.gecko.isHttpPage
-import androidx.compose.material3.Switch
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -526,13 +532,13 @@ private fun AddressPill(
     val showingPage = pageUrl.isNotEmpty() && idle
     val indicator = siteIndicator(pageUrl, runtime)
 
-    Surface(
-        modifier = modifier.fillMaxWidth().height(ZenSize.addressBar),
-        shape = RoundedCornerShape(AddressRadius),
-        color = if (focused) ZenTheme.chrome.layerStrong else ZenTheme.chrome.layer,
-        contentColor = colors.onSurface,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    val pillShape = RoundedCornerShape(AddressRadius)
+    CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
+        Row(
+            modifier.fillMaxWidth().height(ZenSize.addressBar).zenWell(pillShape)
+                .then(if (focused) Modifier.selectionRing(colors.primary, pillShape) else Modifier).clip(pillShape),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (isPrivate) {
                 Icon(
                     Icons.Outlined.VisibilityOff,
@@ -649,13 +655,12 @@ private fun ToolbarMenu(
         IconButton(onClick = { expanded = true }) {
             Icon(Icons.Default.MoreVert, contentDescription = "Menu")
         }
-        if (expanded) ModalBottomSheet(
+        if (expanded) ZenBottomSheet(
             onDismissRequest = { expanded = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = ZenSpacing.l)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = ZenSpacing.s)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = ZenSpacing.s).padding(bottom = ZenSpacing.l)) {
+            Row(Modifier.fillMaxWidth().padding(bottom = ZenSpacing.m), Arrangement.spacedBy(ZenSpacing.s)) {
                 MenuPageAction("Forward", Icons.AutoMirrored.Filled.ArrowForward,
                     hasPage && runtime.canGoForward) { run(actions.onForward) }
                 MenuPageAction("Bookmark", if (isBookmarked) Icons.Default.Star else Icons.Outlined.StarBorder,
@@ -664,7 +669,6 @@ private fun ToolbarMenu(
                 MenuPageAction("Find in page", Icons.Default.Search,
                     hasPage && hasSession && !runtime.crashed) { run(actions.onFind) }
             }
-            HorizontalDivider(Modifier.padding(vertical = ZenSpacing.s))
             DropdownMenuItem(
                 text = { Text("New tab") },
                 leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
@@ -672,7 +676,7 @@ private fun ToolbarMenu(
             )
             if (!privateHidden) DropdownMenuItem(
                 text = { Text("New private tab") },
-                leadingIcon = { Icon(Icons.Outlined.VisibilityOff, contentDescription = null) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_private), contentDescription = null) },
                 onClick = { run(actions.onNewPrivateTab) },
             )
             if (isEssential) DropdownMenuItem(
@@ -687,7 +691,6 @@ private fun ToolbarMenu(
             if (isEssential || canAddEssential) {
                 val full = !isEssential && essentialCount >= MAX_ESSENTIALS
                 // Readable, not faded: the row has to say why it can't be used.
-                val quiet = MaterialTheme.colorScheme.onSurfaceVariant
                 DropdownMenuItem(
                     text = { Text(stringResource(if (isEssential) R.string.essentials_remove else R.string.essentials_add)) },
                     leadingIcon = { Icon(Icons.Outlined.DashboardCustomize, contentDescription = null) },
@@ -695,9 +698,7 @@ private fun ToolbarMenu(
                         { Text(stringResource(R.string.essentials_used, essentialCount, MAX_ESSENTIALS)) }
                     } else null,
                     enabled = !full,
-                    colors = MenuDefaults.itemColors(
-                        disabledTextColor = quiet, disabledLeadingIconColor = quiet, disabledTrailingIconColor = quiet,
-                    ),
+                    readable = true,
                     onClick = { run(actions.onToggleEssential) },
                 )
             }
@@ -731,7 +732,7 @@ private fun ToolbarMenu(
                 DropdownMenuItem(
                     text = { Text("Desktop site") },
                     leadingIcon = { Icon(Icons.Outlined.DesktopWindows, contentDescription = null) },
-                    trailingIcon = { Switch(checked = runtime.desktopMode, onCheckedChange = null, enabled = hasPage && hasSession) },
+                    trailingIcon = { ZenSwitch(runtime.desktopMode, enabled = hasPage && hasSession) },
                     enabled = hasPage && hasSession,
                     onClick = { run(actions.onToggleDesktop) },
                 )
@@ -756,7 +757,7 @@ private fun ToolbarMenu(
                     onClick = { run(actions.onUblock) },
                 )
             }
-            HorizontalDivider()
+            Spacer(Modifier.height(ZenSpacing.m))
             DropdownMenuItem(
                 text = { Text("Settings") },
                 leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
@@ -770,14 +771,43 @@ private fun ToolbarMenu(
 @Composable
 private fun RowScope.MenuPageAction(label: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
     val tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f)
+    val shape = RoundedCornerShape(ZenRadius.l)
+    val interactions = remember { MutableInteractionSource() }
     Column(
-        Modifier.weight(1f).heightIn(min = ZenSize.touchTarget)
-            .clickable(enabled = enabled, onClick = onClick).padding(vertical = ZenSpacing.s),
+        Modifier.weight(1f).zenPress(interactions).zenRaised(shape).clip(shape)
+            .clickable(interactions, ripple(), enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = ZenSize.touchTarget).padding(vertical = ZenSpacing.s),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, contentDescription = null, tint = tint)
         Text(label, color = tint, style = MaterialTheme.typography.labelMedium,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+/** A menu row: icon, name, an optional trailing control. [readable] keeps a disabled row legible when its trailing text says why. */
+@Composable
+private fun DropdownMenuItem(
+    text: @Composable () -> Unit,
+    onClick: () -> Unit,
+    leadingIcon: @Composable () -> Unit,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
+    readable: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    val tint = if (enabled) colors.onSurface else if (readable) colors.onSurfaceVariant else colors.onSurface.copy(alpha = 0.38f)
+    val shape = RoundedCornerShape(ZenRadius.m)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).clickable(enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = ZenSize.touchTarget).padding(horizontal = ZenSpacing.l),
+        Arrangement.spacedBy(ZenSpacing.l), Alignment.CenterVertically,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides tint, LocalTextStyle provides MaterialTheme.typography.bodyLarge) {
+            leadingIcon()
+            Box(Modifier.weight(1f)) { text() }
+            trailingIcon?.invoke()
+        }
     }
 }
 
@@ -854,7 +884,7 @@ fun SiteInfoSheet(
         1 -> "1 tracker blocked on this page."
         else -> "${runtime.trackersBlocked} trackers blocked on this page."
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ZenBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = ZenSpacing.xl)) {
             Text(
                 displayHost(url),

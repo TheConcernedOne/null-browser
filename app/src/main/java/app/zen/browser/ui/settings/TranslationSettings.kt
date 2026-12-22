@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.zen.browser.ui.theme.ZenButton
 import app.zen.browser.ui.theme.ZenSpacing
 
 @Composable
@@ -34,25 +35,27 @@ fun TranslationSettings(viewModel: SettingsViewModel) {
     val context = LocalContext.current
     LaunchedEffect(supported) { if (supported) viewModel.refreshTranslationModels() }
     if (!supported) return
-    Column(Modifier.fillMaxWidth().padding(ZenSpacing.l), verticalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {
-        Text("Downloaded languages", style = MaterialTheme.typography.titleMedium)
-        Text("Total reported size: ${Formatter.formatFileSize(context, models.sumOf { it.bytes })}")
-        Text("Models are downloaded the first time you translate a language pair. Shared model files may affect reported sizes.",
-            style = MaterialTheme.typography.bodyMedium)
-        if (busy) CircularProgressIndicator(Modifier.size(24.dp))
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (!busy && error == null && models.isEmpty()) Text("No language models downloaded yet.")
-        models.forEach { model ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(model.name, style = MaterialTheme.typography.bodyLarge)
-                    Text(Formatter.formatFileSize(context, model.bytes), style = MaterialTheme.typography.bodyMedium)
-                }
-                TextButton(onClick = { viewModel.deleteTranslationModel(model.code) }, enabled = !busy) {
-                    Text("Delete ${model.name}")
+    Group(
+        "Downloaded languages",
+        info = "Models are downloaded the first time you translate a language pair. Shared model files may affect reported sizes.",
+    ) {
+        Column(Modifier.fillMaxWidth().padding(ZenSpacing.l), verticalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {
+            Text("Total reported size: ${Formatter.formatFileSize(context, models.sumOf { it.bytes })}")
+            if (busy) CircularProgressIndicator(Modifier.size(24.dp))
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (!busy && error == null && models.isEmpty()) Text("No language models downloaded yet.")
+            models.forEach { model ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(model.name, style = MaterialTheme.typography.bodyLarge)
+                        Text(Formatter.formatFileSize(context, model.bytes), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    TextButton(onClick = { viewModel.deleteTranslationModel(model.code) }, enabled = !busy) {
+                        Text("Delete ${model.name}")
+                    }
                 }
             }
+            ZenButton(onClick = viewModel::refreshTranslationModels, enabled = !busy) { Text("Refresh") }
         }
-        TextButton(onClick = viewModel::refreshTranslationModels, enabled = !busy) { Text("Refresh") }
     }
 }

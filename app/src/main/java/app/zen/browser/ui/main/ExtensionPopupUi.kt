@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -31,6 +30,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.zen.browser.gecko.Extensions
+import app.zen.browser.ui.theme.ZenBottomSheet
 import app.zen.browser.ui.theme.ZenSpacing
 import org.mozilla.geckoview.GeckoView
 
@@ -68,7 +68,7 @@ fun ExtensionPopupUi(extensions: Extensions) {
             extensions.dismissPopup(popup.session)
         }
     }
-    ModalBottomSheet(
+    ZenBottomSheet(
         onDismissRequest = { extensions.dismissPopup(popup.session) },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {

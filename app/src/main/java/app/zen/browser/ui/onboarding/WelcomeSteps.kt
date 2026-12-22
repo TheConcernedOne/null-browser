@@ -6,7 +6,6 @@ package app.zen.browser.ui.onboarding
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,8 +53,10 @@ import app.zen.browser.ui.theme.AccentSwatches
 import app.zen.browser.ui.theme.ThemeMode
 import app.zen.browser.ui.theme.ZenAccent
 import app.zen.browser.ui.theme.ZenRadius
+import app.zen.browser.ui.theme.ZenSegmented
 import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTheme
+import app.zen.browser.ui.theme.zenRaised
 
 /** Steps after the first appear after the entrance has long finished, so their actions need no reveal delay. */
 internal const val WelcomeStepActionsStart = -2_000
@@ -74,9 +75,7 @@ private val WelcomeTips = listOf(
 
 @Composable
 private fun Modifier.welcomeTile(): Modifier {
-    val chrome = ZenTheme.chrome
-    val shape = RoundedCornerShape(ZenRadius.xl)
-    return this.fillMaxWidth().clip(shape).background(chrome.tile).border(1.dp, chrome.cardEdge, shape)
+    return this.fillMaxWidth().zenRaised(RoundedCornerShape(ZenRadius.xl))
 }
 
 @Composable
@@ -106,24 +105,17 @@ internal fun WelcomeCustomiseStep(
     )
     Column(verticalArrangement = Arrangement.spacedBy(ZenSpacing.xl), horizontalAlignment = Alignment.CenterHorizontally) {
         StepHeading(stringResource(R.string.onboarding_customise_title))
-        Text(
-            stringResource(R.string.onboarding_customise_summary),
-            style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, textAlign = TextAlign.Center,
-        )
         Column(Modifier.welcomeTile().padding(ZenSpacing.l), verticalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {
             ChoiceLabel(R.string.onboarding_theme_label)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {
-                // System first: the sensible default for most people, though Zen itself defaults to dark.
-                listOf(
-                    ThemeMode.SYSTEM to R.string.onboarding_theme_system,
-                    ThemeMode.LIGHT to R.string.onboarding_theme_light,
-                    ThemeMode.DARK to R.string.onboarding_theme_dark,
-                ).forEach { (mode, label) ->
-                    FilterChip(
-                        selected = choices.theme == mode, onClick = { onTheme(mode) }, enabled = enabled,
-                        label = { Text(stringResource(label)) }, colors = chipColors,
-                    )
-                }
+            // System first: the sensible default for most people, though Zen itself defaults to dark.
+            ZenSegmented(
+                listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK), choices.theme, onTheme, Modifier.fillMaxWidth(), enabled,
+            ) { mode ->
+                Text(stringResource(when (mode) {
+                    ThemeMode.SYSTEM -> R.string.onboarding_theme_system
+                    ThemeMode.LIGHT -> R.string.onboarding_theme_light
+                    else -> R.string.onboarding_theme_dark
+                }))
             }
             ChoiceLabel(R.string.onboarding_accent_label, Modifier.padding(top = ZenSpacing.s))
             AccentSwatches(choices.accent, onAccent, enabled = enabled)
@@ -132,7 +124,7 @@ internal fun WelcomeCustomiseStep(
                 SearchEngine.entries.filter { it != SearchEngine.CUSTOM }.forEach { engine ->
                     FilterChip(
                         selected = choices.searchEngine == engine, onClick = { onSearchEngine(engine) }, enabled = enabled,
-                        label = { Text(engine.label) }, colors = chipColors,
+                        label = { Text(engine.label) }, colors = chipColors, border = null,
                     )
                 }
             }
@@ -224,10 +216,6 @@ internal fun WelcomeReadyStep(
                 stringResource(R.string.onboarding_ready_title), style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { heading() },
-            )
-            Text(
-                stringResource(R.string.onboarding_ready_description), style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
             )
         }
         Column(

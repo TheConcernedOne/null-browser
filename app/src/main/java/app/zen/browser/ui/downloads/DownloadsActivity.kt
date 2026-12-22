@@ -14,8 +14,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -46,6 +44,7 @@ import app.zen.browser.ui.main.zenGround
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTheme
+import app.zen.browser.ui.theme.zenCard
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import java.text.DateFormat
@@ -104,8 +103,7 @@ private fun DownloadsScreen(viewModel: DownloadsViewModel, onClose: () -> Unit) 
         Column(Modifier.fillMaxSize().padding(padding)
             .padding(start = PageCardInset, end = PageCardInset, bottom = PageCardInset)
             .clip(RoundedCornerShape(PageCardRadius))
-            .border(1.dp, ZenTheme.chrome.cardEdge, RoundedCornerShape(PageCardRadius))
-            .background(MaterialTheme.colorScheme.surface), horizontalAlignment = Alignment.CenterHorizontally) {
+            .zenCard(RoundedCornerShape(PageCardRadius)), horizontalAlignment = Alignment.CenterHorizontally) {
             when {
                 error != null -> Column(Modifier.padding(ZenSpacing.l)) {
                     Text(error!!)

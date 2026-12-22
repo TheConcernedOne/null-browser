@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,7 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.zen.browser.ui.theme.ZenMotionSpec
-import app.zen.browser.ui.theme.ZenRadius
+import app.zen.browser.ui.theme.ZenButton
 
 /** The name counts as one word, so it gets one accent and never splits over two lines. */
 internal const val WelcomeProductName = "Pocket\u00A0Zen"
@@ -120,30 +119,15 @@ internal fun WelcomePrimaryAction(
     motion: WelcomeMotion,
     onClick: () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(ZenRadius.pill)
-    val interactions = remember { MutableInteractionSource() }
-    val gradient = remember(colors.primary, colors.tertiary) {
-        Brush.horizontalGradient(listOf(colors.primary, lerp(colors.primary, colors.tertiary, 0.14f)))
-    }
-    Button(
+    ZenButton(
         onClick = onClick,
+        main = true,
         enabled = enabled,
-        interactionSource = interactions,
-        shape = shape,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = Color.Transparent,
-            contentColor = colors.onPrimary,
-            disabledContainerColor = Color.Transparent,
-            disabledContentColor = colors.onPrimary.copy(alpha = 0.6f),
-        ),
-        modifier = Modifier.fillMaxWidth().height(56.dp)
+        modifier = Modifier.fillMaxWidth()
             .welcomeReveal(motion, start, 600, 40.dp, 2, WelcomeOutQuint)
-            .welcomePressScale(interactions, motion.reduced)
-            .clip(shape).background(gradient)
             .welcomeLightSweep(motion, start + 750, 900, 0.12f),
     ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+        Text(label, textAlign = TextAlign.Center)
     }
 }
 

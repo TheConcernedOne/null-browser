@@ -11,7 +11,6 @@ import app.zen.browser.ui.main.PageCardInset
 import app.zen.browser.ui.main.zenGround
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import android.app.Activity
@@ -49,7 +48,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,10 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.asFlow
@@ -74,10 +69,12 @@ import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.model.HistoryEntry
 import app.zen.browser.ui.bookmarks.BookmarksActivity
+import app.zen.browser.ui.theme.SectionLabel
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
+import app.zen.browser.ui.theme.ZenTextField
 import app.zen.browser.ui.theme.ZenTheme
-import androidx.compose.foundation.border
+import app.zen.browser.ui.theme.zenCard
 import dagger.hilt.android.AndroidEntryPoint
 import java.time.ZoneId
 import javax.inject.Inject
@@ -151,17 +148,14 @@ private fun HistoryScreen(viewModel: HistoryViewModel, allowPrivate: Boolean, on
                 .padding(padding)
                 .padding(start = PageCardInset, end = PageCardInset, bottom = PageCardInset)
                 .clip(RoundedCornerShape(PageCardRadius))
-                // The same hairline as the page card, so the card still reads against the dark ground.
-                .border(1.dp, ZenTheme.chrome.cardEdge, RoundedCornerShape(PageCardRadius))
-                .background(MaterialTheme.colorScheme.surface),
+                .zenCard(RoundedCornerShape(PageCardRadius)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            OutlinedTextField(
+            ZenTextField(
                 value = query,
                 onValueChange = viewModel::search,
-                label = { Text("Search history") },
+                label = "Search history",
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                singleLine = true,
                 modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(ZenSpacing.l),
             )
             if (entries.isEmpty()) {
@@ -178,15 +172,7 @@ private fun HistoryScreen(viewModel: HistoryViewModel, allowPrivate: Boolean, on
                 ) {
                     entries.groupBy { historyBucket(it.lastVisitedAt, now, zone) }.forEach { (bucket, visits) ->
                         item(key = bucket) {
-                            Text(
-                                bucket.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                // Labels are not pressable, so they stay out of the accent colour.
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.m)
-                                    .semantics { heading() },
-                            )
+                            SectionLabel(bucket.title, Modifier.padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.m))
                         }
                         items(visits, key = { it.url }) { entry ->
                             HistoryRow(entry,

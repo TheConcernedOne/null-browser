@@ -34,6 +34,7 @@ internal object LegalAssets {
     const val PRIVACY = "legal/PRIVACY.md"
     const val APACHE = "legal/Apache-2.0.txt"
     const val MPL = "legal/MPL-2.0.txt"
+    const val OFL = "legal/OFL-1.1.txt"
 }
 
 private fun Context.legalText(path: String): String =
@@ -52,7 +53,7 @@ internal fun PrivacyNoticePage(onLink: (String) -> Unit) {
 
 /** NOTICE.md as a page, with the two full licence texts as rows just before its closing "Design" note. */
 @Composable
-internal fun LicensesPage(onLink: (String) -> Unit, onApache: () -> Unit, onMpl: () -> Unit) {
+internal fun LicensesPage(onLink: (String) -> Unit, onApache: () -> Unit, onMpl: () -> Unit, onOfl: () -> Unit) {
     val context = LocalContext.current
     val blocks = remember { pageBlocks(context.legalText(LegalAssets.NOTICE)) }
     val design = blocks.indexOfFirst { it is MdBlock.Heading && it.text == "Design" }.let { if (it < 0) blocks.size else it }
@@ -66,6 +67,7 @@ internal fun LicensesPage(onLink: (String) -> Unit, onApache: () -> Unit, onMpl:
         )
         TextRow("Apache License 2.0", onApache)
         TextRow("Mozilla Public License 2.0", onMpl)
+        TextRow("SIL Open Font License 1.1", onOfl)
         MarkdownBlocks(blocks.drop(design), onLink)
     }
 }

@@ -71,7 +71,6 @@
     <string name="onboarding_skip">Skip</string>
     <string name="onboarding_step_of">Step %1$d of %2$d</string>
     <string name="onboarding_customise_title">Make it yours</string>
-    <string name="onboarding_customise_summary">Everything here can be changed later in Settings.</string>
     <string name="onboarding_theme_label">Theme</string>
     <string name="onboarding_theme_system">System</string>
     <string name="onboarding_theme_light">Light</string>
@@ -98,7 +97,6 @@
     <string name="onboarding_tip_settings_title">Settings has the rest</string>
     <string name="onboarding_tip_settings_body">Find it in the menu: toolbar position, privacy, passwords and more.</string>
     <string name="onboarding_ready_title">You’re all set</string>
-    <string name="onboarding_ready_description">Pocket Zen is ready. You can bring your Firefox passwords, bookmarks and history over now, or later from Settings.</string>
     <string name="onboarding_import_firefox">Import from Firefox</string>
     <string name="onboarding_start_browsing">Start browsing</string>
     <string name="process_text_label">Search with Pocket Zen</string>
@@ -144,7 +142,7 @@
     <string name="essentials_edit_label">Edit Essentials</string>
     <string name="essentials_done">Done</string>
     <string name="essentials_done_label">Done editing Essentials</string>
-    <string name="essentials_hint">Keep up to %1$d sites one tap away. Each one stays open where you left it.</string>
+    <string name="essentials_hint">Up to %1$d sites that stay open where you left them.</string>
     <string name="essentials_add_first">Add your first site</string>
     <string name="essentials_add">Add to Essentials</string>
     <string name="essentials_remove">Remove from Essentials</string>
@@ -152,7 +150,6 @@
     <string name="essentials_move_earlier">Move earlier</string>
     <string name="essentials_move_later">Move later</string>
     <string name="essentials_used">%1$d of %2$d used</string>
-    <string name="essentials_choose_tab">Choose an open tab.</string>
     <string name="essentials_no_tabs">No open tabs to add. Open a site first, then choose Add to Essentials in its menu.</string>
     <string name="essentials_added">Added to Essentials</string>
     <string name="essentials_removed">Moved back to your tabs</string>

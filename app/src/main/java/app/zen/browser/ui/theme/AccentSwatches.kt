@@ -4,9 +4,7 @@
 
 package app.zen.browser.ui.theme
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -53,9 +51,8 @@ fun AccentSwatches(
             ) {
                 val fill = accent.colors(dark)
                 Box(
-                    Modifier.size(34.dp).clip(CircleShape).background(fill.primary).then(
-                        if (isSelected) Modifier.border(BorderStroke(2.dp, MaterialTheme.colorScheme.onBackground), CircleShape)
-                        else Modifier.border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), CircleShape),
+                    Modifier.size(34.dp).zenRaised(CircleShape).clip(CircleShape).background(fill.primary).then(
+                        if (isSelected) Modifier.selectionRing(MaterialTheme.colorScheme.onBackground, CircleShape) else Modifier,
                     ),
                     contentAlignment = Alignment.Center,
                 ) {

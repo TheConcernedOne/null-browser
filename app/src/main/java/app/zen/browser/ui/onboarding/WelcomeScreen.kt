@@ -54,10 +54,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -81,6 +80,7 @@ import app.zen.browser.ui.settings.ImportFirefoxActivity
 import app.zen.browser.ui.theme.ZenRadius
 import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTheme
+import app.zen.browser.ui.theme.zenRaised
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.text.DateFormat
@@ -292,15 +292,9 @@ private fun WelcomeScene(
                                         modifier = Modifier.welcomeReveal(motion, descriptionStart, 550, 12.dp, 3),
                                     )
                                     Column(
-                                        Modifier.fillMaxWidth().drawWithCache {
-                                            val radius = CornerRadius(ZenRadius.xl.toPx())
-                                            val edge = Stroke(1.dp.toPx())
-                                            onDrawBehind {
-                                                val opacity = motion.enter(actionsStart, 600, WelcomeOutQuint) * (1f - motion.leave(2))
-                                                drawRoundRect(chrome.tile, cornerRadius = radius, alpha = opacity)
-                                                drawRoundRect(chrome.cardEdge, cornerRadius = radius, alpha = opacity, style = edge)
-                                            }
-                                        }.padding(ZenSpacing.l),
+                                        Modifier.fillMaxWidth()
+                                            .graphicsLayer { alpha = motion.enter(actionsStart, 600, WelcomeOutQuint) * (1f - motion.leave(2)) }
+                                            .zenRaised(RoundedCornerShape(ZenRadius.xl)).padding(ZenSpacing.l),
                                         verticalArrangement = Arrangement.spacedBy(ZenSpacing.s),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
