@@ -145,7 +145,7 @@
     <string name="essentials_done">Done</string>
     <string name="essentials_done_label">Done editing Essentials</string>
     <string name="essentials_hint">Keep up to %1$d sites one tap away. Each one stays open where you left it.</string>
-    <string name="essentials_add_tile">Add</string>
+    <string name="essentials_add_first">Add your first site</string>
     <string name="essentials_add">Add to Essentials</string>
     <string name="essentials_remove">Remove from Essentials</string>
     <string name="essentials_go_home">Go to home page</string>

@@ -4,9 +4,8 @@
 
 package app.zen.browser.ui.main
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationVector2D
-import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.animateBounds
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -44,6 +42,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -55,7 +54,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,13 +65,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -85,9 +84,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -97,7 +94,6 @@ import app.zen.browser.ui.theme.ZenRadius
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTheme
-import kotlinx.coroutines.launch
 
 /*
  * Essentials on screen: one heading and one grid of tiles, the same on the new-tab page, by the address bar and in the
@@ -108,6 +104,8 @@ import kotlinx.coroutines.launch
 private val MAX_WIDTH = 560.dp
 private val TILE_MIN_HEIGHT = 76.dp
 private val DISC_SIZE = 40.dp
+/** Up to this many in a row, a tile has room for its name beside the mark. */
+private const val WIDE_TILES = 2
 private val PANEL_MAX_HEIGHT = 300.dp
 private val PANEL_FADE = 32.dp
 /** Clears the bottom toolbar, so the tile that was tapped usually stays in sight above the menu. */
@@ -144,7 +142,10 @@ internal fun SectionHeader(
     }
 }
 
-/** The heading with its Edit button, and the tiles. [enabled] is false while the tab manager is selecting tabs. */
+/**
+ * The heading with its actions, and the tiles. [onAdd] offers the Add button. [enabled] is false while the tab manager
+ * is selecting tabs.
+ */
 @Composable
 internal fun EssentialsSection(
     tiles: List<EssentialTile>,
@@ -161,37 +162,54 @@ internal fun EssentialsSection(
             stringResource(R.string.essentials),
             action = if (!canEdit || tiles.isEmpty()) null else {
                 {
-                    val label = stringResource(if (editing) R.string.essentials_done_label else R.string.essentials_edit_label)
-                    // Not a TextButton: that centres its text, and this text has to end where the tiles do.
-                    Box(
-                        Modifier.offset(x = ZenSpacing.s)
-                            .sizeIn(minWidth = ZenSize.touchTarget, minHeight = ZenSize.touchTarget)
-                            .clip(RoundedCornerShape(ZenRadius.m))
-                            .clickable(enabled = enabled, role = Role.Button) { actions.onEditingChange(!editing) }
-                            .semantics { contentDescription = label }
-                            .padding(horizontal = ZenSpacing.s),
-                        contentAlignment = Alignment.CenterEnd,
-                    ) {
-                        Text(
-                            stringResource(if (editing) R.string.essentials_done else R.string.essentials_edit),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.alpha(if (enabled) 1f else 0.5f).clearAndSetSemantics { },
+                    val add = canAdd && !editing && tiles.size < MAX_ESSENTIALS
+                    if (add) IconButton(onClick = actions.onAdd) {
+                        Icon(
+                            Icons.Default.Add, contentDescription = stringResource(R.string.essentials_add),
+                            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp),
                         )
                     }
+                    EditButton(editing, enabled) { actions.onEditingChange(!editing) }
                 }
             },
         )
-        if (canAdd && tiles.isEmpty()) Text(
-            stringResource(R.string.essentials_hint, MAX_ESSENTIALS),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = ZenSpacing.m),
-        )
-        EssentialsGrid(tiles, currentTabId, editing, enabled, actions, canAdd && !editing && tiles.size < MAX_ESSENTIALS)
+        if (canAdd && tiles.isEmpty()) {
+            Text(
+                stringResource(R.string.essentials_hint, MAX_ESSENTIALS),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = ZenSpacing.m),
+            )
+            AddTile(actions.onAdd)
+        }
+        EssentialsGrid(tiles, currentTabId, editing, enabled, actions)
     }
 }
 
+/** Not a TextButton: that centres its text, and this text has to end where the tiles do. */
+@Composable
+private fun EditButton(editing: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val label = stringResource(if (editing) R.string.essentials_done_label else R.string.essentials_edit_label)
+    Box(
+        Modifier.offset(x = ZenSpacing.s)
+            .sizeIn(minWidth = ZenSize.touchTarget, minHeight = ZenSize.touchTarget)
+            .clip(RoundedCornerShape(ZenRadius.m))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label }
+            .padding(horizontal = ZenSpacing.s),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Text(
+            stringResource(if (editing) R.string.essentials_done else R.string.essentials_edit),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.alpha(if (enabled) 1f else 0.5f).clearAndSetSemantics { },
+        )
+    }
+}
+
+/** Every row is full, so fewer sites means bigger tiles ([essentialRows]). Tiles glide to their new size and place. */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun EssentialsGrid(
     tiles: List<EssentialTile>,
@@ -199,54 +217,56 @@ private fun EssentialsGrid(
     editing: Boolean,
     enabled: Boolean,
     actions: EssentialActions,
-    addTile: Boolean,
 ) {
     val columns = essentialColumns(LocalDensity.current.fontScale)
+    val rows = remember(tiles.size, columns) { essentialRows(tiles.size, columns) }
     val motion = ZenTheme.motion
-    Layout(
-        content = {
-            tiles.forEach { tile ->
-                key(tile.id) {
-                    EssentialTileCard(
-                        tile = tile,
-                        current = tile.id == currentTabId,
-                        editing = editing,
-                        enabled = enabled,
-                        actions = actions,
-                        modifier = if (motion.reduced) Modifier else Modifier.animatePlacement(),
-                    )
+    LookaheadScope {
+        val scope = this
+        Layout(
+            content = {
+                var next = 0
+                rows.forEach { inRow ->
+                    repeat(inRow) {
+                        val tile = tiles[next++]
+                        key(tile.id) {
+                            EssentialTileCard(
+                                tile = tile,
+                                current = tile.id == currentTabId,
+                                // Large text allows only two columns, and there half a row is too narrow for both.
+                                wide = inRow <= WIDE_TILES && inRow < columns,
+                                editing = editing,
+                                enabled = enabled,
+                                actions = actions,
+                                modifier = if (motion.reduced) Modifier
+                                else Modifier.animateBounds(scope, boundsTransform = { _, _ -> motion.standard() }),
+                            )
+                        }
+                    }
+                }
+            },
+        ) { children, constraints ->
+            val gap = ZenSpacing.s.roundToPx()
+            var first = 0
+            val placed = rows.map { inRow ->
+                val width = (constraints.maxWidth - gap * (inRow - 1)) / inRow
+                val row = children.subList(first, first + inRow)
+                first += inRow
+                val height = row.maxOf { it.maxIntrinsicHeight(width) }
+                // The leftover pixels go to the gaps, so every tile in a row is the same size.
+                Triple(width, height, row.map { it.measure(Constraints.fixed(width, height)) })
+            }
+            val height = placed.sumOf { it.second } + gap * (placed.size - 1).coerceAtLeast(0)
+            layout(constraints.maxWidth, height) {
+                var y = 0
+                placed.forEach { (width, rowHeight, row) ->
+                    row.forEachIndexed { i, tile ->
+                        tile.placeRelative(if (row.size == 1) 0 else (constraints.maxWidth - width) * i / (row.size - 1), y)
+                    }
+                    y += rowHeight + gap
                 }
             }
-            if (addTile) AddTile(actions.onAdd)
-        },
-    ) { children, constraints ->
-        val gap = ZenSpacing.s.roundToPx()
-        val width = (constraints.maxWidth - gap * (columns - 1)) / columns
-        // One height for all, and the leftover pixels go to the gaps: every tile is the same size.
-        val height = children.maxOfOrNull { it.maxIntrinsicHeight(width) } ?: 0
-        val placeables = children.map { it.measure(Constraints.fixed(width, height)) }
-        val rows = (placeables.size + columns - 1) / columns
-        layout(constraints.maxWidth, (rows * (height + gap) - gap).coerceAtLeast(0)) {
-            placeables.forEachIndexed { i, placeable ->
-                val x = (constraints.maxWidth - width) * (i % columns) / (columns - 1)
-                placeable.placeRelative(x, i / columns * (height + gap))
-            }
         }
-    }
-}
-
-/** Slides a tile to its new place after a move or removal. The first placement is not animated. */
-@Composable
-private fun Modifier.animatePlacement(): Modifier {
-    val scope = rememberCoroutineScope()
-    val spec = ZenTheme.motion.standard<IntOffset>()
-    var target by remember { mutableStateOf(IntOffset.Zero) }
-    val holder = remember { arrayOfNulls<Animatable<IntOffset, AnimationVector2D>>(1) }
-    // onPlaced reports the new place before the offset below is applied, so no frame shows the jump.
-    return onPlaced { target = it.positionInParent().round() }.absoluteOffset {
-        val animation = holder[0] ?: Animatable(target, IntOffset.VectorConverter).also { holder[0] = it }
-        if (animation.targetValue != target) scope.launch { animation.animateTo(target, spec) }
-        animation.value - target
     }
 }
 
@@ -254,6 +274,7 @@ private fun Modifier.animatePlacement(): Modifier {
 private fun EssentialTileCard(
     tile: EssentialTile,
     current: Boolean,
+    wide: Boolean,
     editing: Boolean,
     enabled: Boolean,
     actions: EssentialActions,
@@ -284,9 +305,7 @@ private fun EssentialTileCard(
                 if (current) selected = true
             },
     ) {
-        TileContent(tile.label, colors.onSurface, Modifier.align(Alignment.Center)) {
-            LetterDisc(tile.avatar, Modifier.size(DISC_SIZE), letterSize = 17.dp)
-        }
+        TileContent(tile.label, wide, Modifier.align(Alignment.Center)) { SiteMark(tile, DISC_SIZE) }
         if (editing) Icon(
             Icons.Default.MoreVert, contentDescription = null, tint = colors.onSurfaceVariant,
             modifier = Modifier.align(Alignment.TopEnd).padding(ZenSpacing.xs).size(16.dp),
@@ -294,45 +313,87 @@ private fun EssentialTileCard(
     }
 }
 
+/** The first tile: as wide as the one it will become. */
 @Composable
 private fun AddTile(onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(ZenRadius.l)
-    val label = stringResource(R.string.essentials_add)
     Box(
         Modifier
+            .fillMaxWidth()
             .heightIn(min = TILE_MIN_HEIGHT)
             .clip(shape)
+            .background(ZenTheme.chrome.tile)
             .border(1.dp, ZenTheme.chrome.cardEdge, shape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
+            .clickable(role = Role.Button, onClick = onClick),
     ) {
-        TileContent(stringResource(R.string.essentials_add_tile), colors.onSurfaceVariant, Modifier.align(Alignment.Center)) {
-            Box(Modifier.size(DISC_SIZE), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Add, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(ZenSize.icon))
-            }
+        Row(
+            Modifier.align(Alignment.Center).padding(ZenSpacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ZenSpacing.s),
+        ) {
+            Icon(Icons.Default.Add, contentDescription = null, tint = colors.primary, modifier = Modifier.size(ZenSize.icon))
+            Text(stringResource(R.string.essentials_add_first), style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
         }
     }
 }
 
+/** The site's own mark, or its letter. A mark that would vanish into the tile (GitHub in the dark) takes the text colour. */
 @Composable
-private fun TileContent(label: String, color: Color, modifier: Modifier, picture: @Composable () -> Unit) {
-    Column(
+internal fun SiteMark(tile: EssentialTile, size: Dp, modifier: Modifier = Modifier) {
+    val logo = tile.logo
+    if (logo == null) {
+        LetterDisc(tile.avatar, modifier.size(size), letterSize = size * 0.44f)
+        return
+    }
+    val colors = MaterialTheme.colorScheme
+    val brand = Color(logo.color)
+    val ground = ZenTheme.chrome.tile
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        Icon(
+            painterResource(logo.icon), contentDescription = null,
+            tint = if (standsOut(brand, ground)) brand else colors.onSurface,
+            modifier = Modifier.size(size * 0.7f),
+        )
+    }
+}
+
+/** Logos have no contrast minimum, but they have to be visible. */
+internal fun standsOut(mark: Color, ground: Color): Boolean {
+    val a = mark.luminance() + 0.05f
+    val b = ground.luminance() + 0.05f
+    return maxOf(a, b) / minOf(a, b) >= 1.7f
+}
+
+/** Name beside the mark on a wide tile, under it on a narrow one. */
+@Composable
+private fun TileContent(label: String, wide: Boolean, modifier: Modifier, mark: @Composable () -> Unit) {
+    val text: @Composable (Modifier) -> Unit = {
+        Text(
+            label,
+            // No tracking: it costs a letter or two at this width.
+            style = if (wide) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall.copy(letterSpacing = 0.sp),
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = it.clearAndSetSemantics { },
+        )
+    }
+    if (wide) Row(
+        modifier.padding(horizontal = ZenSpacing.m, vertical = ZenSpacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ZenSpacing.s),
+    ) {
+        mark()
+        text(Modifier.weight(1f, fill = false))
+    } else Column(
         modifier.fillMaxWidth().padding(horizontal = ZenSpacing.xs, vertical = ZenSpacing.s),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(ZenSpacing.xs),
     ) {
-        picture()
-        Text(
-            label,
-            // No tracking: it costs a letter or two at this width.
-            style = MaterialTheme.typography.bodySmall.copy(letterSpacing = 0.sp),
-            color = color,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.clearAndSetSemantics { },
-        )
+        mark()
+        text(Modifier)
     }
 }
 
@@ -397,7 +458,7 @@ internal fun EssentialMenu(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(ZenSpacing.m),
                     ) {
-                        LetterDisc(tile.avatar)
+                        SiteMark(tile, ZenSize.favicon)
                         Text(
                             tile.host,
                             style = MaterialTheme.typography.bodyMedium,

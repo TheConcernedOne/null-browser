@@ -5,6 +5,7 @@
 package app.zen.browser.ui.main
 
 import app.zen.browser.model.Tab
+import java.net.URLDecoder
 
 // Essentials: up to 8 sites with a fixed place on every surface. Each one is a tab that left the tab list, with the
 // page it stands for in [Tab.homeUrl]. Pure helpers, so the rules are unit-tested.
@@ -48,11 +49,25 @@ internal fun essentialCandidates(normalTabs: List<Tab>): List<Tab> =
 internal fun withEssential(open: OpenTabs, tabId: String, liveUrl: String? = null): OpenTabs? {
     if (open.essentials.size >= MAX_ESSENTIALS) return null
     val tab = open.normal.firstOrNull { it.id == tabId } ?: return null
-    val home = listOfNotNull(liveUrl, tab.url).firstOrNull(::isWebPage) ?: return null
+    val home = pastGoogleSignIn(listOfNotNull(liveUrl, tab.url).firstOrNull(::isWebPage) ?: return null)
     return OpenTabs(
         normal = open.normal.filter { it.id != tabId },
         essentials = open.essentials + tab.copy(isEssential = true, homeUrl = home, isPinned = false, parentId = null),
     )
+}
+
+/**
+ * Gmail and the like, opened while signed out, are a sign-in page that names the site it leads to: that site is meant.
+ * Only Google's own sites are followed.
+ */
+internal fun pastGoogleSignIn(url: String): String {
+    if (!url.startsWith("https://accounts.google.com/", ignoreCase = true)) return url
+    val next = url.substringBefore('#').substringAfter('?', "").split('&')
+        .firstOrNull { it.startsWith("continue=") }?.substringAfter('=') ?: return url
+    val target = runCatching { URLDecoder.decode(next, "UTF-8") }.getOrNull() ?: return url
+    val host = displayHost(target)
+    val google = listOf("google.com", "youtube.com").any { host == it || host.endsWith(".$it") }
+    return if (google && target.startsWith("https://") && host != "accounts.google.com") target else url
 }
 
 /** [tabId] becomes the first unpinned tab. */
@@ -109,6 +124,7 @@ data class EssentialTile(
     val address: String,
     val url: String,
     val avatar: SiteAvatar,
+    val logo: SiteLogo? = null,
 )
 
 internal fun essentialTiles(tabs: List<Tab>): List<EssentialTile> {
@@ -129,6 +145,7 @@ private fun essentialTile(tab: Tab, label: String): EssentialTile {
         avatar = siteAvatar(home, tab.title).let { avatar ->
             label.firstOrNull { it.isLetterOrDigit() }?.let { avatar.copy(letter = it.uppercase()) } ?: avatar
         },
+        logo = siteLogo(host),
     )
 }
 
@@ -144,13 +161,19 @@ private val hostPrefixes = setOf("www", "m", "mobile")
 private val secondLevelEndings = setOf("co", "com", "org", "net", "gov", "ac", "edu")
 
 /**
- * Short names for [hosts], so they fit a tile: "news.bbc.co.uk" is "bbc". Sites that share a name use the part that
- * tells them apart: "mail.google.com" and "calendar.google.com" are "mail" and "calendar".
+ * Short names for [hosts], so they fit a tile: "news.bbc.co.uk" is "bbc", and a well-known site has its own spelling.
+ * Sites that share a name use the part that tells them apart ("docs.example.com" is "docs"), or else the whole host.
  */
 internal fun essentialLabels(hosts: List<String>): List<String> {
-    val parts = hosts.map(::siteParts)
-    val shared = parts.groupingBy { it.last() }.eachCount()
-    return parts.map { if (shared.getValue(it.last()) > 1) it.first() else it.last() }
+    val names = hosts.map { siteLogo(it)?.name ?: siteParts(it).last() }
+    val parts = names.unlessShared(hosts.map { siteParts(it).first() })
+    return parts.unlessShared(hosts)
+}
+
+/** Each name that appears once stays; the others come from [fallback]. */
+private fun List<String>.unlessShared(fallback: List<String>): List<String> {
+    val counts = groupingBy { it }.eachCount()
+    return mapIndexed { i, name -> if (counts.getValue(name) > 1) fallback[i] else name }
 }
 
 /** A [displayHost] without www. and the ending: the subdomains, then the site's own name. */
@@ -166,9 +189,19 @@ private fun siteParts(host: String): List<String> {
     return labels
 }
 
-/** Tiles per row: fewer at large text, so labels keep their room. */
+/** The most tiles in a row: fewer at large text, so names keep their room. */
 internal fun essentialColumns(fontScale: Float): Int = when {
     fontScale >= 2f -> 2
     fontScale >= 1.3f -> 3
     else -> 4
+}
+
+/**
+ * Tiles in each row, so every row is full: one tile is one wide button, two share the row, five are three and two.
+ * The shorter row comes last, because its bigger tiles are then the ones nearest the thumb.
+ */
+internal fun essentialRows(count: Int, columns: Int): List<Int> {
+    if (count == 0) return emptyList()
+    val rows = (count + columns - 1) / columns
+    return List(rows) { row -> count / rows + if (row < count % rows) 1 else 0 }
 }

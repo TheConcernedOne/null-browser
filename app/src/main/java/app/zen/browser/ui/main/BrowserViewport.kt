@@ -7,6 +7,8 @@ package app.zen.browser.ui.main
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,12 +33,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -188,49 +192,59 @@ fun NewTabPage(
     editingEssentials: Boolean,
     essentialActions: EssentialActions,
     bottomSpace: Dp,
+    thumbAtBottom: Boolean = true,
+    /** How much of the bottom the Essentials take, so a message can appear above them. */
+    onBottomSection: (Int) -> Unit = {},
     isPrivate: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colors = if (isPrivate) ZenPrivateColorScheme else MaterialTheme.colorScheme
     val recent = if (isPrivate) emptyList() else recentTabs.filterNot { it.isIncognito }
-    Box(
+    val section: @Composable () -> Unit = {
+        if (!isPrivate && essentials != null) EssentialsSection(essentials, currentTabId = null, essentialActions, editing = editingEssentials, canAdd = true)
+    }
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(colors.surface),
         contentAlignment = Alignment.TopCenter,
     ) {
+        // With the toolbar at the bottom, Essentials sit right above it, where the thumb already is. A page that is
+        // taller than the screen starts at that end.
+        val scroll = key(thumbAtBottom) { rememberScrollState(if (thumbAtBottom) Int.MAX_VALUE else 0) }
         Column(
             modifier = Modifier
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = ZenSpacing.l, end = ZenSpacing.l, top = 40.dp, bottom = bottomSpace + ZenSpacing.xl),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .verticalScroll(scroll)
+                .heightIn(min = maxHeight)
+                .padding(start = ZenSpacing.l, end = ZenSpacing.l, top = 40.dp, bottom = bottomSpace + ZenSpacing.l),
+            verticalArrangement = if (thumbAtBottom) Arrangement.SpaceBetween else Arrangement.Top,
         ) {
-            val markModifier = if (!isPrivate) {
-                val anchor = LocalZenMarkAnchor.current
-                DisposableEffect(anchor) {
-                    onDispose { anchor?.bounds = null }
-                }
-                Modifier.onGloballyPositioned { anchor?.bounds = it.boundsInRoot() }
-                    .graphicsLayer { alpha = if (anchor?.handoff == true) 0f else 1f }
-            } else Modifier
-            ZenMarkLarge(accent = colors.primary, ink = colors.onSurface, modifier = markModifier)
-            Spacer(Modifier.height(ZenSpacing.l))
-            if (isPrivate) {
-                Text(
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                val markModifier = if (!isPrivate) {
+                    val anchor = LocalZenMarkAnchor.current
+                    DisposableEffect(anchor) {
+                        onDispose { anchor?.bounds = null }
+                    }
+                    Modifier.onGloballyPositioned { anchor?.bounds = it.boundsInRoot() }
+                        .graphicsLayer { alpha = if (anchor?.handoff == true) 0f else 1f }
+                } else Modifier
+                ZenMarkLarge(accent = colors.primary, ink = colors.onSurface, modifier = markModifier)
+                Spacer(Modifier.height(ZenSpacing.l))
+                if (isPrivate) Text(
                     "Private tab: Null won't save history or this tab.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-            } else {
-                if (essentials != null) EssentialsSection(essentials, currentTabId = null, essentialActions, editing = editingEssentials, canAdd = true)
+                if (!thumbAtBottom) section()
                 if (recent.isNotEmpty()) {
                     SectionHeader("Recent tabs", Modifier.padding(top = ZenSpacing.m))
                     recent.forEach { tab -> TabRow(tab, onClickLabel = "Switch to tab") { onOpenTab(tab.id) } }
                 }
             }
+            if (thumbAtBottom) Box(Modifier.onSizeChanged { onBottomSection(it.height) }) { section() }
         }
     }
 }

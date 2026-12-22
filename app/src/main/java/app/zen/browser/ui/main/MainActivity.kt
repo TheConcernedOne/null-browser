@@ -382,6 +382,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     val findResult by viewModel.findResult.collectAsStateWithLifecycle()
     var toolbarHeight by remember { mutableIntStateOf(0) }
     var toolbarHidden by remember { mutableFloatStateOf(0f) }
+    var essentialsHeight by remember { mutableIntStateOf(0) }
     var pullProgress by remember { mutableFloatStateOf(0f) }
     val needsToolbar = addressFocused || findOpen || menuOpen || trayOpen || runtime.crashed || session == null
     val forceToolbar = needsToolbar || runtime.isLoading
@@ -859,6 +860,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                                         editingEssentials = editingEssentials,
                                         essentialActions = essentialActions,
                                         bottomSpace = with(LocalDensity.current) { effectiveHeight.toDp() },
+                                        thumbAtBottom = position == ToolbarPosition.BOTTOM,
+                                        onBottomSection = { essentialsHeight = it },
                                         isPrivate = isPrivate,
                                     )
                                     runtime.crashed -> CrashedPage(onReload = { viewModel.reload() })
@@ -870,8 +873,10 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                                             modifier = Modifier.padding(ZenSpacing.s).size(32.dp))
                                     }
                                 }
+                                // Above the Essentials, or it hides the tile that was just added.
+                                val aboveEssentials = session == null && position == ToolbarPosition.BOTTOM && !addressFocused
                                 if (!trayOpen && !pictureInPicture) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)
-                                    .offset { IntOffset(0, -visibleToolbar) })
+                                    .offset { IntOffset(0, -visibleToolbar - if (aboveEssentials) essentialsHeight else 0) })
                             }
                         },
                     )
@@ -957,6 +962,13 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         }
     }
 
+    // A private tab can open from outside, such as the media notification: normal tabs must not stay on screen.
+    LaunchedEffect(isPrivate) {
+        if (isPrivate) {
+            essentialMenuId = null
+            addEssentialOpen = false
+        }
+    }
     essentialMenuId?.let { id ->
         val index = essentials.indexOfFirst { it.id == id }
         if (index < 0) LaunchedEffect(Unit) { essentialMenuId = null }

@@ -195,7 +195,7 @@ private fun StripEssential(tile: EssentialTile, selected: Boolean, onOpen: () ->
                 this.selected = selected
             },
         contentAlignment = Alignment.Center,
-    ) { LetterDisc(tile.avatar) }
+    ) { SiteMark(tile, ZenSize.favicon) }
 }
 
 @Composable

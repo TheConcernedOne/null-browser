@@ -185,8 +185,8 @@ class EssentialsTest {
     @Test fun labels() {
         val expected = mapOf(
             "example.com" to "example", "docs.example.com" to "example", "m.example.com" to "example",
-            "news.bbc.co.uk" to "bbc", "bbc.co.uk" to "bbc", "m.co" to "m", "x.com" to "x", "gov.uk" to "gov",
-            "en.wikipedia.org" to "wikipedia", "com.google.com" to "google", "Example.COM" to "example",
+            "news.bbc.co.uk" to "bbc", "bbc.co.uk" to "bbc", "m.co" to "m", "x.com" to "X", "gov.uk" to "gov",
+            "en.wikipedia.org" to "Wikipedia", "github.com" to "GitHub", "Example.COM" to "example",
             "localhost" to "localhost", "192.168.1.10" to "192.168.1.10", "[::1]" to "[::1]", "" to "",
         )
         expected.forEach { (host, label) -> assertEquals(host, label, essentialLabels(listOf(host)).single()) }
@@ -194,9 +194,39 @@ class EssentialsTest {
 
     @Test fun sitesThatShareANameUseTheSubdomain() {
         assertEquals(
-            listOf("mail", "calendar", "github", "gist", "proton"),
-            essentialLabels(listOf("mail.google.com", "calendar.google.com", "github.com", "gist.github.com", "mail.proton.me")),
+            listOf("docs", "blog", "example.org", "example.net", "Gmail", "Calendar", "Proton Mail"),
+            essentialLabels(
+                listOf("docs.site.com", "blog.site.com", "example.org", "example.net", "mail.google.com", "calendar.google.com", "mail.proton.me"),
+            ),
         )
+    }
+
+    @Test fun aSignInPageStandsForTheSiteItLeadsTo() {
+        val signIn = "https://accounts.google.com/v3/signin/identifier?flow=x&continue="
+        assertEquals("https://mail.google.com/mail/u/0/", pastGoogleSignIn(signIn + "https%3A%2F%2Fmail.google.com%2Fmail%2Fu%2F0%2F&hl=en"))
+        assertEquals("https://mail.google.com/mail/u/0/", pastGoogleSignIn(signIn + "https://mail.google.com/mail/u/0/"))
+        for (kept in listOf(
+            signIn + "https%3A%2F%2Fevil.example%2F", signIn + "https%3A%2F%2Fnotgoogle.com%2F",
+            signIn + "http%3A%2F%2Fmail.google.com%2F", signIn + "https%3A%2F%2Fmail.google.com%40evil.example%2F",
+            signIn + "%zz", "https://accounts.google.com/",
+            "https://accounts.google.com.evil.example/?continue=https%3A%2F%2Fmail.google.com%2F",
+        )) assertEquals(kept, pastGoogleSignIn(kept))
+        val tab = page("a").copy(url = signIn + "https%3A%2F%2Fmail.google.com%2Fmail%2F")
+        assertEquals("Gmail", withEssential(OpenTabs(listOf(tab)), "a")!!.tiles.single().label)
+    }
+
+    @Test fun everyRowIsFull() {
+        val expected = listOf(emptyList(), listOf(1), listOf(2), listOf(3), listOf(4), listOf(3, 2), listOf(3, 3), listOf(4, 3), listOf(4, 4))
+        assertEquals(expected, (0..MAX_ESSENTIALS).map { essentialRows(it, 4) })
+        assertEquals(listOf(3, 3, 2), essentialRows(8, 3))
+        assertEquals(listOf(2, 1), essentialRows(3, 2))
+    }
+
+    @Test fun onlyTheRealAddressGetsTheLogo() {
+        assertEquals("GitHub", siteLogo("github.com")?.name)
+        assertEquals("Gmail", siteLogo("mail.google.com")?.name)
+        assertEquals("Wikipedia", siteLogo("en.wikipedia.org")?.name)
+        for (host in listOf("github.com.evil.example", "mygithub.com", "github.io", "example.com", "")) assertNull(host, siteLogo(host))
     }
 
     @Test fun columnsFollowTextSize() {
