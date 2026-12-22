@@ -5,7 +5,7 @@
 1. Read `orchestration/STATE.md` (under 10 KB) first yourself; grep `BUGLOG.md` and `DECISIONS.md` for your area (or get a digest). Do not read `orchestration/archive/`, `docs/archive/` or `app/build/`; grep them.
 2. Research first, every session: `Agent` with `subagent_type: Explore` and `model: haiku` reads and returns digests (under 60 lines). You do not read widely yourself.
 3. Put a budget line at the top of your first message or handoff (`docs/WORKFLOW.md`, skill `token-budget`).
-4. Implement with Sonnet 5.5, run only your area's unit tests, then run the `review-gate` skill (cross-vendor audit of the full diff) before every PR.
+4. Implement with Sonnet 5.5, run only your area's unit tests, then open the PR. Run the `review-gate` skill (cross-vendor audit) first only when the change touches sensitive data or security (`AGENTS.md` "Audit").
 5. End with the `handoff` skill, update `STATE.md`, and report what was skipped or not verified.
 
 ## Lanes and audit
@@ -13,7 +13,7 @@
 
 ## Gates
 **UI/UX work (screens, gestures, README, anything the user sees) always starts with a mock**: mock, review of the mock (Gemini via `agy`, filtered), owner OK, then build. "Inspired by X" means adapt the ideas, never copy the layout.
-Lean (default): research, implement, audit, PR. Full four-gate flow (design, code review, QA by eye, ship audit) only for a real release. Cap automatic fix loops at 2, then report to the owner.
+Lean (default): research, implement, test, PR; an audit only for sensitive changes. Full four-gate flow (design, code review, QA by eye, ship audit) only for a real release. Cap automatic fix loops at 2, then report to the owner.
 
 **Do not ask obvious questions (owner, 2026-12-20).** When the next step is the plain follow-through of what the owner already asked or approved (check CI then merge the green PRs they said to merge, run the next planned check, open the PR for finished work, tidy up your own test data), do it and report. Ask only for a real decision between options, something destructive or hard to undo, or an action outside what was asked. A question whose answer is always "yes" is noise.
 

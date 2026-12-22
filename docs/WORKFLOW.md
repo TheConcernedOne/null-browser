@@ -16,7 +16,7 @@ Starting values, not measurements. Check them after each wave and adjust.
 - **One session per stage or task**, ending in one PR, one research digest or one handoff file. Bridge sessions with a handoff file (skill `handoff`), not by carrying history.
 - **Run at most 3 sessions at once**, started together, each with disjoint files. Estimate: three medium sessions fit one window; five probably do not.
 - **Stop and hand off** when a session has used about 60 tool calls, or its context feels heavy (long diffs or logs pasted in). `/compact` only at a stage boundary if you stay.
-- **Put the audit at the end of the session.** One audit per PR, not one per commit. If it finds real issues, fix, add the check and audit the new head, at most 2 loops.
+- **Audit only sensitive changes** (`AGENTS.md` "Audit"), once, at the end of the session. Smaller findings can be listed in the PR for later; fix a serious one, add its check and audit the new head once more.
 - **Batch checks into one command** (build + tests + grep of the summary), and run parallel subagents in the foreground so they report together.
 - **Order the window:** research and implementation sessions first, the lead's single serialized assemble when they are done, reviews and PRs last.
 - Prefer one feature per release; minor fixes go to the next release instead of blocking.
@@ -52,7 +52,7 @@ Each finding: severity, `file:line`, concrete fix. Verify each against the code 
 - PR goes to `oauracle/pocket-zen`, base `master`, using `.github/pull_request_template.md`. Never merge your own PR; the owner merges.
 - Conventional commits (`feat:`, `fix:`, `docs:`, `chore:`). No attribution lines. MPL header only on new source files.
 - Quote the commands you ran and their results. Say what was skipped or not verified.
-- CI runs the unit tests (`ci.yml`) and the audit check (`audit.yml`); wait for both to be green. `verify-build.ps1` is the local assemble check.
+- CI runs the unit tests (`ci.yml`) and the audit check (`audit.yml`, which asks for an audit only on sensitive files); wait for both to be green. `verify-build.ps1` is the local assemble check.
 
 ## 8. Versions (source of truth)
 The release identity is the **annotated git tag `vX.Y.Z` on `master`**, and it has one source in the code: `val releaseTag = "vX.Y.Z"` at the top of `app/build.gradle.kts`. `versionName` (`X.Y.Z`), `versionCode` (`X*10000 + Y*100 + Z`, so it only rises; minor and patch must stay below 100) and `BuildConfig.RELEASE_TAG` are derived from it, and the release APK is named `pocket-zen-<tag>.apk`. Settings > About shows `VERSION_NAME`; the in-app update notice (`updates/ReleaseUpdates.kt`) compares `RELEASE_TAG` with GitHub's latest release. Never edit those three separately (DECISIONS 2026-12-20).
