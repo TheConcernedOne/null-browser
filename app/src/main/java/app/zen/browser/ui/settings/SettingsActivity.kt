@@ -6,6 +6,11 @@
 
 package app.zen.browser.ui.settings
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
 import app.zen.browser.ui.theme.ZenSnackbarHost
 import app.zen.browser.ui.main.MainActivity
 import app.zen.browser.R
@@ -32,7 +37,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -250,7 +254,9 @@ fun SettingsScreen(
         topBar = {
             val barShape = RoundedCornerShape(bottomStart = PageCardRadius, bottomEnd = PageCardRadius)
             Row(
-                Modifier.fillMaxWidth().zenGlass(glass, barShape).statusBarsPadding().heightIn(min = ZenSize.toolbar).padding(horizontal = ZenSpacing.xs),
+                Modifier.fillMaxWidth().zenGlass(glass, barShape)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+                    .heightIn(min = ZenSize.toolbar).padding(horizontal = ZenSpacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(
@@ -272,7 +278,7 @@ fun SettingsScreen(
             start = ZenSpacing.m, end = ZenSpacing.m,
             top = padding.calculateTopPadding() + ZenSpacing.s, bottom = padding.calculateBottomPadding() + ZenSpacing.xl,
         )
-        Column(Modifier.fillMaxSize().glassSource(glass), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().glassSource(glass).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)), horizontalAlignment = Alignment.CenterHorizontally) {
             val content = Modifier.widthIn(max = 640.dp).fillMaxWidth()
             when (val current = section) {
                 null -> LazyColumn(content, contentPadding = pagePadding) {

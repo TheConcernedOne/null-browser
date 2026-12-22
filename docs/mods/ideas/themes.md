@@ -21,7 +21,7 @@ As the owner, I want to pick how the browser looks beyond light/dark, so it feel
 DataStore keys in `prefs/PrefKeys.kt` (each needs a consumer, header rule `:7-10`): `zen.theme.accent` (enum id from a fixed list). Phase 3 packs add a pack id, no colours stored beyond the enum. Custom hex input is out of scope (contrast cannot be guaranteed). Backed up by Auto Backup with the other prefs (`backup_rules.xml:4-8`).
 
 ## UI entry points (words and ASCII; mock first)
-Today "Light colours" sits under Settings > Miscellaneous (`ui/settings/SettingsActivity.kt:186,470-477`). Accent could sit beside it, or both could move to Appearance (owner choice):
+Since v1.0.0 the light and dark choice is "Theme" in Settings > Appearance, next to the accent colour. The sketch below is the older idea, kept for history:
 ```
 Appearance
   Light colours        ( ) Off (o) Follow system ( ) Always

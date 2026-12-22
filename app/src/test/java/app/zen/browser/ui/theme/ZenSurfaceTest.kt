@@ -32,7 +32,7 @@ class ZenSurfaceTest {
         for ((chrome, scheme) in listOf(ZenDarkChrome to ZenDarkColors, ZenLightChrome to ZenLightColors, ZenPrivateChrome to ZenPrivateColorScheme)) {
             val s = chrome.surfaces
             val mode = "private=${chrome.isPrivate} ground=${chrome.ground[1]}"
-            for (ground in chrome.ground + listOf(s.cardTop, s.cardLow)) check("caption $mode", s.caption, ground)
+            for (ground in chrome.ground + listOf(s.cardTop, s.cardLow, s.raisedTop, s.raisedLow)) check("caption $mode", s.caption, ground)
             for (ground in listOf(s.raisedTop, s.raisedLow, s.sheetTop, s.sheetLow, s.glass.compositeOver(chrome.ground[1]))) {
                 check("text $mode", scheme.onSurface, ground)
                 check("muted text $mode", scheme.onSurfaceVariant, ground)
@@ -74,6 +74,17 @@ class ZenSurfaceTest {
         assertTrue(Regex("""BrowserModeTheme\(isPrivate\) \{ when \{\s+session == null -> NewTabPage""").containsMatchIn(File("$main/MainActivity.kt").readText()))
         assertTrue(File("$main/TabTray.kt").readText().contains("key(privateMode) { rememberGlassSource() }"))
     }
+
+    /** A dark-to-light switch resets the bar icons, so the private override must run again with it. */
+    @Test fun barIconsFollowTheAppTheme() = assertTrue(
+        File("src/main/java/app/zen/browser/ui/theme/ZenTheme.kt").readText().contains("LaunchedEffect(view, darkIcons, baseChrome)"),
+    )
+
+    /** In landscape a camera cutout or side navigation bar must not cover the settings header or page. */
+    @Test fun settingsKeepClearOfTheSides() = assertEquals(
+        2, Regex("""safeDrawing\.only\(WindowInsetsSides\.Horizontal""")
+            .findAll(File("src/main/java/app/zen/browser/ui/settings/SettingsActivity.kt").readText()).count(),
+    )
 
     @Test fun menuButtonsGetRoomForTheirNames() {
         assertEquals(4, menuActionColumns(360, 1f))

@@ -186,7 +186,7 @@ val ZenDarkChrome = ZenChromeColors(
         accentLight = Color(0x8CFFFFFF),
         shadow = Color(0x80000000),
         glass = Color(0xC2262229),
-        caption = Color(0xFF918990),
+        caption = Color(0xFFA39BA2),
     ),
 )
 
@@ -243,7 +243,7 @@ val ZenPrivateChrome = ZenChromeColors(
         accentLight = Color(0x8CFFFFFF),
         shadow = Color(0x80000000),
         glass = Color(0xC2301E42),
-        caption = Color(0xFFA591B9),
+        caption = Color(0xFFBBA9CD),
     ),
     isPrivate = true,
 )
@@ -422,12 +422,13 @@ fun ZenTheme(content: @Composable () -> Unit) {
     }
 }
 
-/** Light status and navigation icons on dark or private surfaces, dark ones otherwise. Set again when [key] changes. */
+/** Light status and navigation icons on dark or private surfaces, dark ones otherwise. Set again when the app theme changes, which resets them. */
 @Composable
-fun SystemBarIcons(isPrivate: Boolean, key: Any? = null) {
+fun SystemBarIcons(isPrivate: Boolean) {
+    val baseChrome = LocalZenBaseChrome.current
     val view = LocalView.current
     val darkIcons = !isPrivate && MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    LaunchedEffect(view, darkIcons, key) {
+    LaunchedEffect(view, darkIcons, baseChrome) {
         val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
         WindowCompat.getInsetsController(window, view).run {
             isAppearanceLightStatusBars = darkIcons
