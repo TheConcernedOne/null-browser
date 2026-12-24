@@ -745,7 +745,7 @@ private fun ToolbarMenu(
                 )
                 if (showSavePdf(isPrivate)) DropdownMenuItem(
                     text = { Text(stringResource(R.string.menu_save_pdf)) },
-                    enabled = hasSession && canSavePdf(hasPage, isPrivate, runtime.crashed || runtime.failed, isPdfPage),
+                    enabled = hasSession && canSavePdf(hasPage, isPrivate, runtime.crashed || runtime.failed, isPdfPage, runtime.isLoading),
                     leadingIcon = { Icon(Icons.Outlined.PictureAsPdf, contentDescription = null) },
                     onClick = { run(actions.onSavePdf) },
                 )

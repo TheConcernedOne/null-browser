@@ -1269,7 +1269,7 @@ class MainViewModel @Inject constructor(
         val session = sessions[tab.id] ?: return
         val url = currentUrl() ?: return
         val state = runtime.value[tab.id]
-        if (!canSavePdf(true, tab.isIncognito, state?.crashed == true || state?.failed == true, isPdfUrl(url))) return
+        if (!canSavePdf(true, tab.isIncognito, state?.crashed == true || state?.failed == true, isPdfUrl(url), state?.isLoading == true)) return
         val name = pdfFileName(tab.title, displayHost(url))
         _events.tryEmit(BrowserEvent.Message("Saving PDF…"))
         viewModelScope.launch {

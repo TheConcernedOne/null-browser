@@ -34,6 +34,7 @@ class SavePdfTest {
         assertFalse(canSavePdf(true, true, false, false))
         assertFalse(canSavePdf(true, false, true, false))
         assertFalse(canSavePdf(true, false, false, true))
+        assertFalse(canSavePdf(true, false, false, false, loading = true))
         assertFalse(showSavePdf(isPrivate = true))
         assertTrue(showSavePdf(isPrivate = false))
     }
