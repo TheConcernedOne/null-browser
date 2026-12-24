@@ -7,6 +7,8 @@
 package app.zen.browser.ui.main
 
 import androidx.compose.ui.input.pointer.pointerInput
+import app.zen.browser.prefs.ToolbarMode
+import app.zen.browser.prefs.effectiveToolbarMode
 import app.zen.browser.ui.theme.ZenPrivateColorScheme
 import app.zen.browser.ui.theme.ZenSnackbarHost
 import androidx.compose.foundation.layout.padding
@@ -335,8 +337,12 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     val customTemplate by viewModel.searchCustomTemplate.collectAsStateWithLifecycle()
     val androidAutofill by viewModel.androidAutofill.collectAsStateWithLifecycle()
     val position by viewModel.toolbarPosition.collectAsStateWithLifecycle()
-    val hideToolbar by viewModel.hideToolbarWhileScrolling.collectAsStateWithLifecycle()
-    val fullscreenBrowsing by viewModel.fullscreenBrowsing.collectAsStateWithLifecycle()
+    val toolbarModePref by viewModel.toolbarMode.collectAsStateWithLifecycle()
+    val compactHintSeen by viewModel.compactHintSeen.collectAsStateWithLifecycle()
+    val touchExploration = rememberTouchExploration()
+    val toolbarMode = effectiveToolbarMode(ToolbarMode.fromPref(toolbarModePref), touchExploration)
+    val hideToolbar = toolbarMode == ToolbarMode.SCROLL
+    val fullscreenBrowsing = toolbarMode == ToolbarMode.COMPACT
     val tabSwipe by viewModel.tabSwipe.collectAsStateWithLifecycle()
     val mods = LocalMods.current
     val tabSwipeHint by viewModel.tabSwipeHint.collectAsStateWithLifecycle()
@@ -413,6 +419,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     val hideBrowsingChrome = immersivePage && !pinBrowsingChrome && lastReveal == null
     LaunchedEffect(lastReveal) {
         if (lastReveal != null) {
+            if (!compactHintSeen) viewModel.markCompactHintSeen()
             delay(BROWSING_CHROME_TIMEOUT_MS)
             lastReveal = null
         }
@@ -892,6 +899,13 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                                     )
                                     runtime.crashed -> CrashedPage(onReload = { viewModel.reload() })
                                 } }
+                                CompactHandle(
+                                    visible = hideBrowsingChrome && glance == null,
+                                    atBottom = position == ToolbarPosition.BOTTOM,
+                                    firstUse = !compactHintSeen,
+                                    isPrivate = isPrivate,
+                                    onReveal = { lastReveal = SystemClock.uptimeMillis() },
+                                )
                                 if (pullProgress > 0f) {
                                     Surface(shape = androidx.compose.foundation.shape.CircleShape,
                                         modifier = Modifier.align(Alignment.TopCenter).padding(ZenSpacing.l)) {

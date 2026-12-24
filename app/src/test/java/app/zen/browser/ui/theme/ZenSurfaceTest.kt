@@ -134,9 +134,9 @@ class ZenSurfaceTest {
         assertEquals(2, menuActionColumns(300, 1f))
     }
 
-    /** The full-screen switch must say how to get the address bar back. */
+    /** The Toolbar setting must say how to get the address bar back. */
     @Test fun fullscreenKeepsItsHelp() = assertTrue(
-        File("src/main/java/app/zen/browser/ui/settings/SettingsActivity.kt").readText().contains("R.string.fullscreen_browsing_summary"),
+        File("src/main/java/app/zen/browser/ui/settings/SettingsActivity.kt").readText().contains("R.string.toolbar_info"),
     )
 
     /** Facts that cost the user something stay on the screen, not behind an (i). */

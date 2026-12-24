@@ -36,6 +36,7 @@ import app.zen.browser.model.Workspace
 import app.zen.browser.prefs.ModsOptions
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.modsOptionsFlow
+import app.zen.browser.prefs.ToolbarMode
 import app.zen.browser.prefs.hashPasscode
 import app.zen.browser.prefs.passcodeNeedsUpgrade
 import app.zen.browser.prefs.PreferencesRepository
@@ -452,8 +453,9 @@ class MainViewModel @Inject constructor(
     val searchEngine: StateFlow<String> = prefState(PrefKeys.SEARCH_ENGINE, "duckduckgo")
     val searchCustomTemplate: StateFlow<String> = prefState(PrefKeys.SEARCH_CUSTOM_TEMPLATE, "")
     val androidAutofill: StateFlow<Boolean> = prefState(PrefKeys.ANDROID_AUTOFILL, false)
-    val hideToolbarWhileScrolling: StateFlow<Boolean> = prefState(PrefKeys.HIDE_TOOLBAR_WHILE_SCROLLING, true)
-    val fullscreenBrowsing: StateFlow<Boolean> = prefState(PrefKeys.FULLSCREEN_BROWSING, true)
+    val toolbarMode: StateFlow<String> = prefState(PrefKeys.TOOLBAR_MODE, ToolbarMode.SCROLL.pref)
+    val compactHintSeen: StateFlow<Boolean> = prefState(PrefKeys.COMPACT_HINT_SEEN, false)
+    fun markCompactHintSeen() { viewModelScope.launch { prefs.update(PrefKeys.COMPACT_HINT_SEEN, true) } }
     val tabSwipe: StateFlow<Boolean> = prefState(PrefKeys.TAB_SWIPE, true)
     /** Mods (Settings > Appearance > Mods): the chrome and gesture choices; the reader ones go to the extension. */
     val mods: StateFlow<ModsOptions> = modsOptionsFlow(prefs).stateIn(viewModelScope, SharingStarted.Eagerly, ModsOptions())
