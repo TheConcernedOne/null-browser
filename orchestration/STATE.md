@@ -41,7 +41,7 @@ Add one row per live session (max 3 live sessions). Remove the row when the PR m
 - Not device-checked: tablet tab strip (`ui/main/TabStrip.kt`; needs `wm density 190`, user OK each time), TalkBack custom actions on tab groups/tabs, light theme in places, Welcome-back flight, Always/Never app links, inactive-tab closing on real old tabs.
 - L4 "default view for new tabs" from the UX audit (`docs/ux-audit-2026-12-15/REPORT.md`) is not done; containers (F4) deferred.
 - Known deprecation warnings: value-based `BasicTextField` (`ZenChrome.kt`), `Slider` (`SettingsActivity.kt`).
-- Left from the audits of PR #48: the cookie line in the design mock. The rest is fixed in v1.1.0 (BUG-031 to BUG-036).
+- Left from the audits of PR #48: the cookie line in the design mock. The rest is fixed in v1.1.0 (BUG-031 to BUG-039).
 - Bugs seen, not fixed: the address field once focused itself on a cold launch; the "vertical tabs" pref only hides the rail; downloads list with real files (open/share/delete) never phone-checked. Details in the archive (grep `racy`). v1.1.0 follow-ups and phone checks: `tasks/HANDOFF-v1.1.0-2026-12-24.md`.
 - Handoff files: `orchestration/tasks/HANDOFF-*.md` (older phases); new sessions write theirs with the `handoff` skill.
 

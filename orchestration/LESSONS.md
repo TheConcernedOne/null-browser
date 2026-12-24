@@ -41,4 +41,4 @@ Check: the handoff's phone list is empty at release | ev: `orchestration/tasks/H
 | Period | Budget actual/plan | Review findings (h/m/l) per PR | CI first-pass | Lead interventions | Merge overlaps |
 |---|---|---|---|---|---|
 | 2026-12-20 (baseline) | n/a | n/a | not tallied; branch `qol-pin` had a failed first run, then passed | n/a | 2 pairs (#12/#19, #9/#10) |
-| 2026-12-24 (v1.1.0) | n/a | combined audit, Codex: 1/5/1 | n/a | 3 | 6 branches on `MainViewModel.kt` |
+| 2026-12-24 (v1.1.0) | n/a | combined audit, Codex 1/5/1, Gemini 1/4/2 | n/a | 3 | 6 branches on `MainViewModel.kt` |

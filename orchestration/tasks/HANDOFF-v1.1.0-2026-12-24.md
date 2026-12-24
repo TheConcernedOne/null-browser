@@ -2,7 +2,7 @@
 Budget: lead + about 12 agents | plan: every approved backlog item shipped by 21:00 | actual: see the PR
 
 ## Done
-- Glance, compact mode, bookmark folders (database v6, Firefox import, screen, star, new tab), Mods, small wins (launcher shortcuts, save as PDF, remembered desktop site, clear on exit) and the open bugs (BUG-031 to BUG-036), merged into `release/v1.1.0`.
+- Glance, compact mode, bookmark folders (database v6, Firefox import, screen, star, new tab), Mods, small wins (launcher shortcuts, save as PDF, remembered desktop site, clear on exit) and the open bugs (BUG-031 to BUG-039), merged into `release/v1.1.0`.
 - Specs and mocks: `docs/design/backlog-mocks/`, `docs/design/glance-mock/`.
 - PRs #51 (v1.0.0 audit leftovers) and #52 (bookmark folders, part A) are contained in the release PR. #53 (audit gaps) is separate.
 
@@ -26,4 +26,4 @@ Budget: lead + about 12 agents | plan: every approved backlog item shipped by 21
 - Six bugs were skipped as "needs a phone"; reading the code found five causes (L-009).
 - No phone was connected all session, so nothing was checked by eye (L-010).
 - A fix added a selection ring, against the no-lines rule (`AGENTS.md` rule 9); it was removed. Re-read rule 9 when reviewing any UI fix, not only new screens.
-- metrics: budget n/a | combined audit findings (Codex) 1 high, 5 medium, 1 low | owner corrections 3 (why queued, how long, too slow) | overlaps: 6 branches shared `MainViewModel.kt` and `MainActivity.kt`
+- metrics: budget n/a | combined audit findings: Codex 1 high, 5 medium, 1 low; Gemini 1 high (the same), 4 medium, 2 low | owner corrections 3 (why queued, how long, too slow) | overlaps: 6 branches shared `MainViewModel.kt` and `MainActivity.kt`
