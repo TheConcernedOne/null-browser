@@ -32,7 +32,9 @@ import app.zen.browser.model.Tab
 import app.zen.browser.model.Bookmark
 import app.zen.browser.model.TabFolder
 import app.zen.browser.model.Workspace
+import app.zen.browser.prefs.ModsOptions
 import app.zen.browser.prefs.PrefKeys
+import app.zen.browser.prefs.modsOptionsFlow
 import app.zen.browser.prefs.hashPasscode
 import app.zen.browser.prefs.passcodeNeedsUpgrade
 import app.zen.browser.prefs.PreferencesRepository
@@ -439,6 +441,8 @@ class MainViewModel @Inject constructor(
     val hideToolbarWhileScrolling: StateFlow<Boolean> = prefState(PrefKeys.HIDE_TOOLBAR_WHILE_SCROLLING, true)
     val fullscreenBrowsing: StateFlow<Boolean> = prefState(PrefKeys.FULLSCREEN_BROWSING, true)
     val tabSwipe: StateFlow<Boolean> = prefState(PrefKeys.TAB_SWIPE, true)
+    /** Mods (Settings > Appearance > Mods): the chrome and gesture choices; the reader ones go to the extension. */
+    val mods: StateFlow<ModsOptions> = modsOptionsFlow(prefs).stateIn(viewModelScope, SharingStarted.Eagerly, ModsOptions())
     private val tabSwipeHintSeen: StateFlow<Boolean> = prefState(PrefKeys.TAB_SWIPE_HINT_SEEN, false)
     private var trayPicks = 0
     private val _tabSwipeHint = MutableStateFlow(false)

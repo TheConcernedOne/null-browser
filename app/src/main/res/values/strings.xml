@@ -155,4 +155,27 @@
     <!-- Heading over the tab cards when Essentials are shown above them -->
     <string name="tabs_heading">Tabs</string>
     <string name="delete_open_tabs_note">This closes all tabs, including pinned tabs, and removes your Essentials.</string>
+    <!-- Mods (Settings > Appearance > Mods) -->
+    <string name="mods_group_layout">Layout</string>
+    <string name="mods_group_reading">Reading</string>
+    <string name="mods_group_gestures">Gestures</string>
+    <string name="mods_toolbar_height">Toolbar height</string>
+    <string name="mods_toolbar_height_info">Snug trims the bar. Buttons stay 48 dp to tap.</string>
+    <string name="mods_address_bar">Address bar</string>
+    <string name="mods_reader_font">Reader font</string>
+    <string name="mods_reader_font_info">Used in Reader view. Reader keeps its own size and theme buttons.</string>
+    <string name="mods_line_spacing">Line spacing</string>
+    <string name="mods_text_width">Text width</string>
+    <string name="mods_tab_swipe">Swipe address bar for tabs</string>
+    <string name="mods_tab_swipe_info">The tab ring button still opens your tabs.</string>
+    <string name="mods_pull_to_refresh">Pull to refresh</string>
+    <string name="mods_haptics">Haptic feedback</string>
+    <string name="mods_haptics_info">Short ticks while you swipe tabs.</string>
+    <string name="mods_reset">Reset Mods</string>
+    <string name="mods_reset_done">Mods reset</string>
+    <string name="mods_undo">Undo</string>
+    <string name="mods_preview_description">Preview of your choices</string>
+    <string name="mods_preview_title">The quiet web</string>
+    <string name="mods_preview_body">Pages load, you read, and nothing asks for your attention. A browser can stay out of the way.</string>
+    <string name="mods_preview_address">zen.example/read</string>
 </resources>

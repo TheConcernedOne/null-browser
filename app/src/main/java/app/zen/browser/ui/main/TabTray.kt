@@ -130,7 +130,6 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -986,7 +985,7 @@ private fun TrayItem(
     modifier: Modifier,
     content: @Composable (Modifier) -> Unit,
 ) {
-    val haptics = LocalHapticFeedback.current
+    val haptics = modsHaptics()
     val dragging = drag.id == tab.id
     // Plain remember, not the saveable default: the grid keeps saved state per tab id, so a tab brought back
     // by Undo would otherwise return already swiped away and close itself again.

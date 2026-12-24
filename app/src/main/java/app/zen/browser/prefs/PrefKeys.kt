@@ -32,6 +32,20 @@ object PrefKeys {
     /** The one-time "Swipe the address bar to switch tabs." card has been shown (or dismissed). */
     const val TAB_SWIPE_HINT_SEEN = "zen.appearance.tab_swipe_hint_seen"
 
+    // Mods (Settings > Appearance > Mods). Tab swipe above is the eighth Mods key.
+    /** "regular" (default) | "snug" */
+    const val MODS_TOOLBAR_HEIGHT = "zen.mods.toolbar_height"
+    /** "pill" (default) | "square" */
+    const val MODS_ADDRESS_SHAPE = "zen.mods.address_shape"
+    /** "serif" (default) | "sans" | "mono" */
+    const val MODS_READER_FONT = "zen.mods.reader_font"
+    /** "normal" (default) | "tight" | "loose" */
+    const val MODS_READER_SPACING = "zen.mods.reader_spacing"
+    /** "medium" (default) | "narrow" | "wide" */
+    const val MODS_READER_WIDTH = "zen.mods.reader_width"
+    const val MODS_PULL_TO_REFRESH = "zen.mods.pull_to_refresh"
+    const val MODS_HAPTICS = "zen.mods.haptics"
+
     // Tabs and workspaces
     /** "select_previous" | "select_next" */
     const val CLOSE_TAB_BEHAVIOR = "zen.tabs.close_behavior"

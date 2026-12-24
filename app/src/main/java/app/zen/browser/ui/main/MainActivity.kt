@@ -160,7 +160,8 @@ class MainActivity : ComponentActivity() {
             ZenTheme {
                 if (!pictureInPicture) ExtensionPromptUi((application as ZenBrowserApp).extensions)
                 val markAnchor = remember { ZenMarkAnchor() }
-                CompositionLocalProvider(LocalZenMarkAnchor provides markAnchor) {
+                val mods by viewModel.mods.collectAsStateWithLifecycle()
+                CompositionLocalProvider(LocalZenMarkAnchor provides markAnchor, LocalMods provides mods) {
                     Box(Modifier.fillMaxSize()) {
                         BrowserScreen(viewModel, pictureInPicture)
                         if (!pictureInPicture) WelcomeScreen(onboardingViewModel)
@@ -336,6 +337,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     val hideToolbar by viewModel.hideToolbarWhileScrolling.collectAsStateWithLifecycle()
     val fullscreenBrowsing by viewModel.fullscreenBrowsing.collectAsStateWithLifecycle()
     val tabSwipe by viewModel.tabSwipe.collectAsStateWithLifecycle()
+    val mods = LocalMods.current
     val tabSwipeHint by viewModel.tabSwipeHint.collectAsStateWithLifecycle()
     val tabView by viewModel.tabView.collectAsStateWithLifecycle()
     val thumbnailVersions by viewModel.thumbnailVersions.collectAsStateWithLifecycle()
@@ -847,7 +849,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                                     .background(colors.surface),
                             ) {
                                 PageViewport(session, toolbarHeightPx = effectiveHeight, hiddenPx = { animatedHidden.value },
-                                    pullEnabled = !runtime.isLoading && !runtime.crashed && !fullscreen && !trayOpen,
+                                    pullEnabled = !runtime.isLoading && !runtime.crashed && !fullscreen && !trayOpen && mods.pullToRefresh,
                                     androidAutofill = androidAutofill,
                                     onScroll = { delta, atTop ->
                                         if (!fullscreenBrowsing) {

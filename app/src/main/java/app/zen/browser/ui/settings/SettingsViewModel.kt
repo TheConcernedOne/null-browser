@@ -18,7 +18,11 @@ import app.zen.browser.gecko.groupStoredPermissions
 import app.zen.browser.model.Tab
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission
+import app.zen.browser.prefs.ModsOptions
 import app.zen.browser.prefs.PrefKeys
+import app.zen.browser.prefs.modsOptionsFlow
+import app.zen.browser.prefs.resetMods
+import app.zen.browser.prefs.restoreMods
 import app.zen.browser.prefs.CloseInactiveTabs
 import app.zen.browser.prefs.OpenLinksInApps
 import app.zen.browser.prefs.PASSCODE_UNREADABLE
@@ -157,7 +161,11 @@ class SettingsViewModel @Inject constructor(
     val accent = state(PrefKeys.PALETTE, ZenAccent.DEFAULT.pref)
     val toolbarPosition = state(PrefKeys.TOOLBAR_POSITION, ToolbarPosition.BOTTOM.pref)
     val fullscreenBrowsing = state(PrefKeys.FULLSCREEN_BROWSING, true)
-    val tabSwipe = state(PrefKeys.TAB_SWIPE, true)
+    // Mods: the 8 Mods keys as one value (PrefKeys.TAB_SWIPE is one of them).
+    val mods = modsOptionsFlow(prefs).stateIn(viewModelScope, SharingStarted.Eagerly, ModsOptions())
+    /** Writes the 8 defaults; returns what was stored before, for [restoreMods]. */
+    suspend fun resetMods() = prefs.resetMods()
+    fun restoreMods(snapshot: Map<String, Any>) { viewModelScope.launch { prefs.restoreMods(snapshot) } }
 
     // Privacy and security
     val trackingProtection = state(PrefKeys.TRACKING_PROTECTION, TrackingProtection.DEFAULT.pref)
