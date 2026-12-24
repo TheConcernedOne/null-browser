@@ -1,0 +1,194 @@
+<!-- small-wins: launcher shortcuts, save as PDF, clear on exit, desktop site per site. Spec: SPEC-small-wins.md -->
+<style>
+.phone [hidden]{display:none!important}
+.sw-chips{display:flex;gap:4px;padding:12px 0 0}.sw-chips button{font:600 14px/20px inherit;font-family:inherit;min-height:44px;padding:0 14px;border:0;border-radius:12px;background:#CFC8C3;color:#231E22;cursor:pointer}.sw-chips button[aria-pressed=true]{background:#231E22;color:#fff}
+.sw-launch{background:linear-gradient(165deg,#3B5A7A,#6C5B8F 55%,#B27A83)!important;color:#fff}
+.sw-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:22px 8px;padding:20px 16px;font-size:11px;text-align:center;color:#fff}
+.sw-grid div{display:grid;gap:6px;justify-items:center}.sw-grid i{width:52px;height:52px;border-radius:16px;background:hsl(var(--h) 45% 55%);box-shadow:0 4px 10px -2px rgba(0,0,0,.35)}
+.sw-appicon{width:52px;height:52px;border-radius:16px;background:#221E25;display:grid;place-items:center;box-shadow:0 4px 10px -2px rgba(0,0,0,.35)}
+.sw-appicon u{width:30px;height:30px;border-radius:50%;box-shadow:0 0 0 2px #F4B48A,inset 0 0 0 7px #221E25,inset 0 0 0 9px #F4B48A}
+.sw-pop{position:absolute;left:16px;width:236px;padding:8px;border-radius:24px;background:rgba(250,246,243,.95);color:#231E22;box-shadow:0 18px 40px -8px rgba(0,0,0,.5)}
+.sw-pop div{display:flex;align-items:center;gap:14px;height:52px;padding:0 12px;border-radius:16px;font-size:15px}.sw-pop div:first-child{background:rgba(0,0,0,.06)}
+.sw-pop .i{width:22px;height:22px;color:#5A5156}.sw-pop em{margin-left:auto;font-style:normal;font-size:11px;color:#5A5156}
+.sw-snack{position:absolute;inset:auto 14px 96px;min-height:56px;border-radius:18px;padding:0 8px 0 16px;display:flex;align-items:center;gap:12px;font-size:14px}.sw-snack span{flex:1}
+.sw-spin{width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 3px var(--w);border-top:3px solid var(--ac);animation:sw-r 1s linear infinite}@keyframes sw-r{to{rotate:360deg}}
+.sw-dlg{position:absolute;inset:auto 24px;top:50%;translate:0 -50%;padding:24px;border-radius:28px;background:linear-gradient(var(--sheet1),var(--sheet2) 45%);box-shadow:inset 0 1px 1px -.5px var(--hi),var(--shL)}.sw-dlg h4{margin-bottom:12px}.sw-dlg p{margin:0 0 20px;font-size:14px;line-height:20px;color:var(--mut)}.sw-dlg .btns{display:flex;justify-content:flex-end;gap:8px}
+.sw-chk{display:flex;align-items:center;gap:16px;min-height:56px;width:100%}.sw-chk b{width:24px;height:24px;flex:none;border-radius:8px;display:grid;place-items:center;background:var(--w);box-shadow:var(--wi)}.sw-chk[aria-checked=true] b{background:linear-gradient(var(--a1),var(--a2));color:var(--ai)}.sw-chk b .i{width:16px;height:16px;stroke-width:3;opacity:0}.sw-chk[aria-checked=true] b .i{opacity:1}
+.sw-never{display:flex;align-items:center;gap:12px;min-height:44px;font-size:14px;color:var(--mut)}.sw-never .i{width:18px;height:18px}
+.sw-tag{font-size:12px;line-height:16px;font-weight:600;padding:2px 8px;border-radius:8px;background:var(--w);box-shadow:var(--wi);color:var(--mut)}
+.sw-mrs{padding:0 4px 8px}.sw-sub{display:flex;align-items:center;gap:4px;padding:0 12px 8px 52px}.sw-sub .seg{flex:1}.sw-sub .seg button{flex:1;text-align:center!important;padding:0!important}
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="sw-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="sw-mask" viewBox="0 0 24 24"><path d="M4 9c0-3 3-5 8-5s8 2 8 5v3c0 4-3 8-8 8s-8-4-8-8z"/><path d="M8 11h2M14 11h2"/></symbol>
+<symbol id="sw-star" viewBox="0 0 24 24"><path d="m12 4 2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.700-4.800 2.700 1-5.400-4-3.800 5.400-.7z"/></symbol>
+<symbol id="sw-dl" viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></symbol>
+<symbol id="sw-pdf" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 14h6M10 17h4"/></symbol>
+<symbol id="sw-desk" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M9 21h6M12 17v4"/></symbol>
+<symbol id="sw-link" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="12" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></symbol>
+<symbol id="sw-home" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></symbol>
+<symbol id="sw-hist" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 3-6.200M4 4v4h4M12 8v5l3 2"/></symbol>
+<symbol id="sw-back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+<symbol id="sw-chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="sw-i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.1"/></symbol>
+<symbol id="sw-ok" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+<symbol id="sw-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+<symbol id="sw-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+<symbol id="sw-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l3 3"/></symbol>
+</defs></svg>
+
+<h2 id="small-wins">Small wins</h2>
+<p>Four small features: launcher shortcuts, Save as PDF, Clear on exit and a desktop site that is remembered per site. Phone 4 is tappable; the others show states.</p>
+<div class="sheetrow">
+
+<!-- 1. Launcher -->
+<figure><div class="phone sw-launch" aria-label="Launcher with the Pocket Zen shortcut menu">
+  <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+  <div class="sw-grid">
+    <div><i style="--h:200"></i>Notes</div><div><i style="--h:30"></i>Maps</div><div><i style="--h:150"></i>Clock</div><div><i style="--h:300"></i>Mail</div>
+    <div><i style="--h:60"></i>Camera</div><div><i style="--h:10"></i>Music</div><div><i style="--h:240"></i>Files</div><div><i style="--h:100"></i>Photos</div>
+    <div><i style="--h:330"></i>Chat</div><div><i style="--h:180"></i>Weather</div><div><span class="sw-appicon" style="outline:3px solid rgba(255,255,255,.7);outline-offset:3px"><u></u></span>Pocket Zen</div><div><i style="--h:270"></i>Calc</div>
+  </div>
+  <div class="sw-pop" style="top:336px;translate:0 0" role="menu">
+    <div role="menuitem"><svg class="i"><use href="#sw-plus"/></svg>New tab</div>
+    <div role="menuitem"><svg class="i"><use href="#sw-mask"/></svg>New private tab</div>
+    <div role="menuitem"><svg class="i"><use href="#sw-star"/></svg>Bookmarks</div>
+    <div role="menuitem"><svg class="i"><use href="#sw-dl"/></svg>Downloads</div>
+  </div>
+  <div style="flex:1"></div><div class="nav"><b style="background:#fff"></b></div></div>
+<figcaption><b>1. Long-press the app icon</b>Four shortcuts, the most a phone launcher shows. The private one uses a plain mask icon, not purple, and opens a private tab without any address in its intent.</figcaption></figure>
+
+<!-- 2. Menu with Save as PDF -->
+<figure><div class="phone" aria-label="Main menu with Save as PDF">
+  <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+  <div class="tb"><div class="addr"><span>reeds.example/trail-guide</span></div><span class="ring"><b>3</b></span></div>
+  <div class="card"><div class="web"><header>Reeds Journal</header><h3>The slow trail guide</h3><small>12 min read</small><div class="im"></div><i></i><i></i><i style="width:60%"></i></div></div>
+  <div class="nav"><b></b></div><div class="scrim"></div>
+  <div class="sheet" style="padding-bottom:28px"><span class="hd"></span><div class="sw-mrs">
+    <button class="mr"><svg class="i"><use href="#sw-star"/></svg>Bookmarks</button>
+    <button class="mr"><svg class="i"><use href="#sw-hist"/></svg>History</button>
+    <button class="mr"><svg class="i"><use href="#sw-dl"/></svg>Downloads</button>
+    <button class="mr"><svg class="i"><use href="#sw-home"/></svg>Add to home screen</button>
+    <button class="mr"><svg class="i"><use href="#sw-link"/></svg>Copy link</button>
+    <button class="mr s" style="background:linear-gradient(var(--t1),var(--t2))"><svg class="i"><use href="#sw-pdf"/></svg>Save as PDF</button>
+    <button class="mr"><svg class="i"><use href="#sw-desk"/></svg>Desktop site<span class="sw sw-s" style="margin-left:auto"><b></b></span></button>
+  </div></div></div>
+<figcaption><b>2. Menu: Save as PDF</b>One row between Copy link and Desktop site. It is hidden in private tabs, so no file or Downloads entry exists for a private page.</figcaption></figure>
+
+<!-- 3. PDF states -->
+<figure><div class="phone" data-state="saving" id="sw-pdfphone" aria-label="Save as PDF progress">
+  <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+  <div class="tb"><div class="addr"><span>reeds.example/trail-guide</span></div><span class="ring"><b>3</b></span></div>
+  <div class="card"><div class="web"><header>Reeds Journal</header><h3>The slow trail guide</h3><small>12 min read</small><div class="im"></div><i></i><i></i></div></div>
+  <div class="nav"><b></b></div>
+  <div class="sw-snack glass" data-s="saving" role="status"><i class="sw-spin"></i><span>Saving PDF…</span><button class="txt" style="color:var(--ac)">Cancel</button></div>
+  <div class="sw-snack glass" data-s="done" role="status" hidden><svg class="i" style="color:var(--ac)"><use href="#sw-ok"/></svg><span>Saved to Downloads</span><button class="txt">Open</button></div>
+  <div class="sw-snack glass" data-s="failed" role="status" hidden><svg class="i" style="color:var(--ac)"><use href="#sw-x"/></svg><span>Couldn't save the PDF</span><button class="txt">Retry</button></div>
+</div>
+<figcaption><b>3. Saving, done, failed</b>Same snackbar the app already uses, plus the Downloads notification. Page title becomes the file name.
+<div class="sw-chips" data-grp="pdf"><button aria-pressed="true" data-v="saving">Saving</button><button aria-pressed="false" data-v="done">Done</button><button aria-pressed="false" data-v="failed">Failed</button></div></figcaption></figure>
+
+<!-- 4. Clear on exit: tappable -->
+<figure><div class="phone" id="sw-ce" data-step="off" aria-label="Settings, Privacy, Clear on exit">
+  <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+  <div class="top glass" style="padding-top:36px"><button class="ib" aria-label="Back"><svg class="i"><use href="#sw-back"/></svg></button><h4 style="margin-left:8px">Privacy</h4></div>
+  <div class="set">
+    <div class="grp s" style="padding:4px 16px"><button class="sr" style="width:100%"><span>Passwords</span><svg class="i"><use href="#sw-chev"/></svg></button><button class="sr" style="width:100%"><span>Site settings</span><svg class="i"><use href="#sw-chev"/></svg></button></div>
+    <h5>Tracking protection</h5>
+    <div class="grp s" style="padding:4px 16px"><div class="sr"><span>Standard</span><svg class="i" style="color:var(--ac)"><use href="#sw-ok"/></svg></div><div class="sr"><span>Strict</span></div></div>
+    <h5>Close and clear</h5>
+    <div class="grp s" style="padding:4px 16px">
+      <div class="sr"><span style="display:flex;align-items:center">Clear on exit<button class="nfo" data-t="Deletes the data you pick each time Zen closes. Passwords and bookmarks are never deleted."><svg class="i"><use href="#sw-i"/></svg></button></span><button class="sw" id="sw-ce-sw" role="switch" aria-checked="false" aria-label="Clear on exit"><b></b></button></div>
+      <button class="sr" id="sw-ce-row" style="width:100%" hidden><span style="flex:none;white-space:nowrap">What to clear</span><em id="sw-ce-sum" style="flex:1;min-width:0;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">History, cookies, cache</em><svg class="i"><use href="#sw-chev"/></svg></button>
+    </div>
+  </div>
+  <div class="nav" style="position:absolute;inset:auto 0 0"><b></b></div>
+  <div class="scrim" id="sw-ce-scrim" hidden></div>
+  <div class="sw-dlg" id="sw-ce-dlg" role="alertdialog" aria-label="Turn on Clear on exit" hidden>
+    <h4>Turn on Clear on exit?</h4>
+    <p>When Zen closes it will delete your browsing history, cookies and site data, and the cache. You'll be signed out of most sites. Passwords and bookmarks are never deleted.</p>
+    <div class="btns"><button class="txt" id="sw-ce-no">Cancel</button><button class="txt s" id="sw-ce-yes" style="border-radius:14px;padding:0 16px!important;min-height:48px">Turn on</button></div>
+  </div>
+  <div class="sheet" id="sw-ce-sheet" role="dialog" aria-label="Data to clear" hidden style="padding-bottom:32px">
+    <span class="hd"></span><h4 style="padding:4px 12px 8px">Clear when Zen closes</h4>
+    <button class="sw-chk" role="checkbox" aria-checked="true" data-k="History" style="padding:0 12px"><b><svg class="i"><use href="#sw-ok"/></svg></b>Browsing history</button>
+    <button class="sw-chk" role="checkbox" aria-checked="true" data-k="cookies" style="padding:0 12px"><b><svg class="i"><use href="#sw-ok"/></svg></b>Cookies and site data</button>
+    <button class="sw-chk" role="checkbox" aria-checked="true" data-k="cache" style="padding:0 12px"><b><svg class="i"><use href="#sw-ok"/></svg></b>Cached images and files</button>
+    <button class="sw-chk" role="checkbox" aria-checked="false" data-k="tabs" style="padding:0 12px"><b><svg class="i"><use href="#sw-ok"/></svg></b>Open tabs</button>
+    <div class="sw-never" style="padding:8px 12px 0"><svg class="i"><use href="#sw-lock"/></svg>Passwords and bookmarks are never deleted</div>
+    <button class="cta" id="sw-ce-done" style="margin-top:16px;border-radius:16px">Done</button>
+  </div>
+</div>
+<figcaption><b>4. Settings, Privacy: Clear on exit</b>Tap the switch: a confirmation comes first, then the list of what to clear (history, cookies, cache on; open tabs off). Default is off.</figcaption></figure>
+
+<!-- 5. Next start -->
+<figure><div class="phone" data-state="clearing" aria-label="Zen starting and clearing data">
+  <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+  <div class="tb"><div class="addr well"><span style="color:var(--mut)">Search or enter address</span></div><span class="ring"><b>1</b></span></div>
+  <div class="card"><div class="ntp" style="align-items:center;justify-content:center;gap:20px">
+    <div class="sw-appicon" style="width:72px;height:72px;border-radius:20px"><u style="width:42px;height:42px;box-shadow:0 0 0 2px #F4B48A,inset 0 0 0 10px #221E25,inset 0 0 0 12px #F4B48A"></u></div>
+    <div class="hi" data-s="clearing" style="gap:12px"><i class="sw-spin"></i><span>Clearing browsing data…</span></div>
+    <div class="hi" data-s="done" hidden style="gap:12px"><svg class="i" style="color:var(--ac)"><use href="#sw-ok"/></svg><span>Browsing data cleared</span></div>
+    <div class="hi" data-s="failed" hidden style="gap:12px"><svg class="i" style="color:var(--ac)"><use href="#sw-x"/></svg><span>Couldn't clear everything. Will retry</span></div>
+  </div></div>
+  <div class="nav"><b></b></div>
+</div>
+<figcaption><b>5. Next start</b>Android can end Zen without telling it, so anything left over is cleared at the next launch, before the first page loads. If it fails, it tries again on the next start.
+<div class="sw-chips" data-grp="start"><button aria-pressed="true" data-v="clearing">Clearing</button><button aria-pressed="false" data-v="done">Done</button><button aria-pressed="false" data-v="failed">Failed</button></div></figcaption></figure>
+
+<!-- 6. Desktop site in menu -->
+<figure><div class="phone" aria-label="Menu desktop site row with This site and All sites">
+  <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+  <div class="tb"><div class="addr"><span>reeds.example/trail-guide</span></div><span class="ring"><b>3</b></span></div>
+  <div class="card"><div class="web" style="left:0;right:0"><header style="background:#3D5A45">Reeds Journal</header><h3 style="font-size:14px;margin-top:12px">Desktop layout</h3><div class="im" style="height:90px"></div><i></i><i></i></div></div>
+  <div class="nav"><b></b></div><div class="scrim"></div>
+  <div class="sheet" style="padding-bottom:28px"><span class="hd"></span><div class="sw-mrs">
+    <button class="mr"><svg class="i"><use href="#sw-home"/></svg>Add to home screen</button>
+    <button class="mr"><svg class="i"><use href="#sw-link"/></svg>Copy link</button>
+    <button class="mr"><svg class="i"><use href="#sw-pdf"/></svg>Save as PDF</button>
+    <div class="mr" style="padding-bottom:0"><svg class="i"><use href="#sw-desk"/></svg><span style="display:flex;align-items:center">Desktop site<button class="nfo" data-t="This site remembers it for next time. All sites uses the desktop layout everywhere."><svg class="i"><use href="#sw-i"/></svg></button></span><span class="sw on" style="margin-left:auto"><b></b></span></div>
+    <div class="sw-sub" data-segs><div class="seg well"><button class="on s">This site</button><button>All sites</button></div></div>
+  </div></div></div>
+<figcaption><b>6. Desktop site, remembered</b>Switching it on shows a choice: this site (the default, remembered next visit) or all sites. In a private tab the choice is hidden and only the current tab changes.</figcaption></figure>
+
+<!-- 7. Site settings list -->
+<figure><div class="phone" aria-label="Site settings showing desktop sites">
+  <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+  <div class="top glass" style="padding-top:36px"><button class="ib" aria-label="Back"><svg class="i"><use href="#sw-back"/></svg></button><h4 style="margin-left:8px">Site settings</h4></div>
+  <div class="set">
+    <div class="grp s" style="padding:4px 16px"><div class="sr"><span style="display:flex;align-items:center">Desktop site for all sites<button class="nfo" data-t="Every page loads its desktop layout. Turn it off to go back to the sites you picked."><svg class="i"><use href="#sw-i"/></svg></button></span><span class="sw"><b></b></span></div></div>
+    <h5>Sites</h5>
+    <div class="grp s" style="padding:4px 16px">
+      <div class="sr"><i class="disc" style="--h:140">R</i><span>reeds.example<small>Desktop site</small></span><button class="ib" aria-label="Forget reeds.example"><svg class="i"><use href="#sw-x"/></svg></button></div>
+      <div class="sr"><i class="disc" style="--h:20">M</i><span>maps.example<small>Desktop site, Location</small></span><button class="ib" aria-label="Forget maps.example"><svg class="i"><use href="#sw-x"/></svg></button></div>
+      <div class="sr"><i class="disc" style="--h:260">C</i><span>chat.example<small>Notifications</small></span><button class="ib" aria-label="Forget chat.example"><svg class="i"><use href="#sw-x"/></svg></button></div>
+    </div>
+    <button class="s" style="width:100%;min-height:56px;margin-top:12px;text-align:center;font-weight:600">Clear all site settings</button>
+  </div>
+  <div class="nav" style="position:absolute;inset:auto 0 0"><b></b></div></div>
+<figcaption><b>7. Site settings</b>Remembered desktop sites sit next to permissions, one row per site. The X forgets that site; Clear all also forgets them. Private visits never add a row.</figcaption></figure>
+
+</div>
+<script>
+(()=>{
+const q=(s,r=document)=>r.querySelector(s);
+// state chips for phones 3 and 5
+document.querySelectorAll('.sw-chips').forEach(c=>{const ph=c.closest('figure').querySelector('.phone');c.querySelectorAll('button').forEach(b=>b.onclick=()=>{c.querySelectorAll('button').forEach(o=>o.setAttribute('aria-pressed',o===b));ph.querySelectorAll('[data-s]').forEach(e=>e.hidden=e.dataset.s!==b.dataset.v)})});
+// segmented choice in phone 6
+document.querySelectorAll('[data-segs] button').forEach(b=>b.onclick=()=>b.parentNode.querySelectorAll('button').forEach(o=>o.className=o===b?'on s':''));
+// phone 4: Clear on exit
+const ph=q('#sw-ce'),sw=q('#sw-ce-sw',ph),row=q('#sw-ce-row',ph),dlg=q('#sw-ce-dlg',ph),scrim=q('#sw-ce-scrim',ph),sheet=q('#sw-ce-sheet',ph),sum=q('#sw-ce-sum',ph);
+const show=(el,on)=>el.hidden=!on;
+const setOn=on=>{sw.setAttribute('aria-checked',on);sw.classList.toggle('on',on);show(row,on)};
+sw.onclick=()=>{if(sw.getAttribute('aria-checked')==='true'){setOn(false)}else{show(dlg,true);show(scrim,true)}};
+q('#sw-ce-no',ph).onclick=()=>{show(dlg,false);show(scrim,false)};
+q('#sw-ce-yes',ph).onclick=()=>{show(dlg,false);show(scrim,false);setOn(true)};
+row.onclick=()=>{show(scrim,true);show(sheet,true)};
+scrim.onclick=()=>{if(!sheet.hidden)q('#sw-ce-done',ph).click();else q('#sw-ce-no',ph).click()};
+const label={History:'History',cookies:'Cookies',cache:'Cache',tabs:'Open tabs'};
+sheet.querySelectorAll('.sw-chk').forEach(b=>b.onclick=()=>{b.setAttribute('aria-checked',b.getAttribute('aria-checked')!=='true');upd()});
+const upd=()=>{const on=[...sheet.querySelectorAll('.sw-chk[aria-checked=true]')].map(b=>label[b.dataset.k]);sum.textContent=on.length?on.join(', '):'Nothing selected'};
+q('#sw-ce-done',ph).onclick=()=>{show(sheet,false);show(scrim,false);if(sheet.querySelectorAll('.sw-chk[aria-checked=true]').length===0)setOn(false)};
+document.querySelectorAll('.sw-s').forEach(s=>s.classList.remove('on'));
+})();
+</script>
