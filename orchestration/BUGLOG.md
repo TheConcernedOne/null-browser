@@ -311,3 +311,11 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - tried and failed: none.
 - not fixed here (cannot be confirmed without the phone): select-all racing the keyboard and the address field focusing itself at cold start (`ZenChrome.kt`, the focus event comes from `MainViewModel.kt`), Settings focus behind the glass bar, light status icons over a bright private page, welcome button highlight, private title in short windows.
 - tags: ui, contrast, privacy, cleanup
+
+## BUG-032: First key typed into the address bar is lost after the field gains focus
+- symptom: tapping the address field and typing at once could drop or replace the first character.
+- where: `ui/main/ZenChrome.kt`, `LaunchedEffect(focused)`.
+- root cause: select-all ran after `withFrameNanos`, so a key typed in that frame was selected and replaced by the next key.
+- fix: 2026-12-24 (branch `fix/backlog-bugs-2`): select all and set the pending flag in `onFocusChanged`; `keepSelectAll` keeps it only while the text is unchanged. Test: `AddressSelectAllTest`.
+- tried and failed: none. Not run on a phone.
+- tags: ui, address-bar

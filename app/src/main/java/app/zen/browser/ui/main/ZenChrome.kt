@@ -149,6 +149,9 @@ internal val AddressRadius = 14.dp
 /** The tap that focuses the address field moves the caret just after focus lands and would undo select-all. */
 private const val SELECT_ALL_GRACE_MS = 250L
 
+/** While select-all is pending, a change that only moves the selection keeps everything selected; a typed key never does. */
+internal fun keepSelectAll(pending: Boolean, oldText: String, newText: String) = pending && oldText == newText
+
 /** Private chrome must not save UI state (including lazy-layout tab ids) into Android's instance-state bundle. */
 @Composable
 fun BrowserModeTheme(isPrivate: Boolean, content: @Composable () -> Unit) {
@@ -272,8 +275,6 @@ fun BrowserToolbar(
             // A programmatic focus request alone can leave the editor focused with no IME.
             withFrameNanos { }
             keyboard?.show()
-            selectAllPending = true
-            address = address.copy(selection = TextRange(0, address.text.length))
             delay(SELECT_ALL_GRACE_MS)
             selectAllPending = false
         } else {
@@ -415,7 +416,7 @@ fun BrowserToolbar(
                                 kotlin.math.abs(address.selection.end - address.selection.start), new.text.length)
                             typedText = new.text
                         }
-                        address = if (selectAllPending && selectionOnly) new.copy(selection = TextRange(0, new.text.length)) else new
+                        address = if (keepSelectAll(selectAllPending, address.text, new.text)) new.copy(selection = TextRange(0, new.text.length)) else new
                     },
                     modifier = Modifier
                         .weight(1f)
@@ -430,7 +431,14 @@ fun BrowserToolbar(
                             }
                         }
                         .focusRequester(focusRequester)
-                        .onFocusChanged { focused = it.isFocused },
+                        .onFocusChanged {
+                            // Select all now, not a frame later: a key typed in that frame would be selected and replaced by the next one.
+                            if (it.isFocused && !focused) {
+                                selectAllPending = true
+                                address = address.copy(selection = TextRange(0, address.text.length))
+                            }
+                            focused = it.isFocused
+                        },
                     singleLine = true,
                     textStyle = AddressTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
