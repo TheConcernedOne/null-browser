@@ -105,18 +105,17 @@ Sensitive files (AGENTS.md "Audit", rules in `scripts/audit-rules.ps1`) are mark
 **Today.** Per tab only: `MainViewModel.toggleDesktopMode` (`:1112`) flips `session.setDesktopMode` (`gecko/ZenGeckoSession.kt:690`) and the runtime flag; a new page in the same tab or a new tab loads mobile again.
 
 **Where site data lives.** "Site settings" is a Gecko permissions list: `SettingsViewModel.sites` and `refreshSitePermissions` (`:103-120`), `gecko/StoredSitePermissions.kt`, the screen at `SettingsActivity.kt:190, 312, 482`. Gecko's permission store has no desktop-mode entry, and Room has no per-site table (`db/ZenDatabase.kt:31-47`, version 5). So the choice is stored in **DataStore** as a string set of hosts, not Room: no migration, no schema file, no `db/` change. (A Room table would be correct only if per-site data grows; not now.)
-- Keys (`prefs/PrefKeys.kt`, `PreferenceKeys.java`): `DESKTOP_SITES` (`Set<String>`) and `DESKTOP_ALL_SITES` (Boolean, default false).
+- Key (`prefs/PrefKeys.kt`, `PreferenceKeys.java`): `DESKTOP_SITES` (`Set<String>`, default empty). There is no "all sites" option.
 - Host key: lowercase, leading `www.` removed, from the committed top-level URL; only http/https. IDN stored as punycode.
-- No migration is needed: new keys, defaults empty and false, existing users see no change until they pick. Per-tab choices made before the update are not remembered (they never were).
+- No migration is needed: a new key, default empty, existing users see no change until they pick. Per-tab choices made before the update are not remembered (they never were).
 - Backup: the preferences file is backed up (sanitised); the host list goes with it. Acceptable; say so in the PR. Cap the set at 500 hosts, oldest dropped.
 
 **Behaviour.**
-- Menu "Desktop site" row (`ZenChrome.kt:731-737`) keeps its switch. When on, a segmented choice appears under it: **This site** (default) / **All sites**, with an (i): "This site remembers it for next time. All sites uses the desktop layout everywhere." (one line, no helper text under the row).
-- Switch on + This site: add host to `DESKTOP_SITES`. Switch on + All sites: set `DESKTOP_ALL_SITES`. Switch off: remove the current host; if All sites was on, turn it off (my call: no "all except this one"; keep one level of choice).
-- Applying: when a top-level navigation starts on a host, desired = `ALL || host in SITES`. If it differs from the session, set the mode first. Hook in `gecko/ZenGeckoSession.kt` **[S]** at the navigation start (`onLoadRequest`), so the first load already uses the right mode. If changing the setting mid-request does not take effect on Gecko 162, fall back to set then `loadUri` once and avoid a loop (one retry per navigation). **Unverified: confirm on the phone.**
-- Any "on" is remembered (This site or All sites); the old "this tab only" mode goes away. My call, noted for the owner.
-- **Private tabs:** read yes, write never. The saved list applies to a private tab (a host the user saved), but toggling in a private tab changes that tab only, the "This site / All sites" choice is hidden, and nothing is added to `DESKTOP_SITES`. The Site settings screen never gains a row from private browsing.
-- **Clearing:** Settings > Privacy > Site settings gets a switch "Desktop site for all sites" at the top and per-site rows tagged "Desktop site"; X forgets that site (and its other permissions stay). "Clear all site settings" (renamed from "Clear all site permissions", `SettingsActivity.kt:748`) also empties `DESKTOP_SITES` and turns the global off. "Delete browsing data > Site permissions" (`ClearTarget.PERMISSIONS`, `SettingsViewModel.kt:274`) also clears the list. Clear on exit never touches it.
+- Menu "Desktop site" row (`ZenChrome.kt:731-737`) keeps its switch and gets a one-line (i), 48dp target: "Zen remembers the desktop layout for this site." Switch on: add the host to `DESKTOP_SITES`. Switch off: remove it. No choice dialog.
+- Applying: when a top-level navigation starts on a host, desired = `host in SITES`. If it differs from the session, set the mode first. Hook in `gecko/ZenGeckoSession.kt` **[S]** at the navigation start (`onLoadRequest`), so the first load already uses the right mode. If changing the setting mid-request does not take effect on Gecko 162, fall back to set then `loadUri` once and avoid a loop (one retry per navigation). **Unverified: confirm on the phone.**
+- Any "on" is remembered; the old "this tab only" mode goes away. My call, noted for the owner.
+- **Private tabs:** read yes, write never. The saved list applies to a private tab (a host the user saved), but toggling in a private tab changes that tab only, the toggle changes that tab only, and nothing is added to `DESKTOP_SITES`. The Site settings screen never gains a row from private browsing.
+- **Clearing:** Settings > Privacy > Site settings shows remembered sites as rows tagged "Desktop site"; X forgets that site (and its other permissions stay). "Clear all site settings" (renamed from "Clear all site permissions", `SettingsActivity.kt:748`) also empties `DESKTOP_SITES`. "Delete browsing data > Site permissions" (`ClearTarget.PERMISSIONS`, `SettingsViewModel.kt:274`) also clears the list. Clear on exit never touches it.
 - The row list merges Gecko permission hosts and desktop hosts (`groupStoredPermissions`, `StoredSitePermissions.kt:28`), with a subtitle that lists the parts.
 
 **Files.** `ui/main/ZenChrome.kt`, `ui/main/MainActivity.kt` **[S]** (wiring), `ui/main/MainViewModel.kt` (state, private rule; touches private tabs, audit that part), `gecko/ZenGeckoSession.kt` **[S]**, `ui/settings/SettingsActivity.kt` **[S]**, `ui/settings/SettingsViewModel.kt`, `gecko/StoredSitePermissions.kt`, `prefs/PrefKeys.kt`, `prefs/PreferenceKeys.java`. No `db/`, no `app/schemas`.
@@ -129,7 +128,7 @@ Sensitive files (AGENTS.md "Audit", rules in `scripts/audit-rules.ps1`) are mark
 - Shortcuts: New tab, New private tab, Bookmarks, Downloads; static only.
 - PDF: row hidden in private tabs; PDF goes through the existing download pipeline.
 - Clear on exit: next-start clear is the real guarantee; Quit row only while the feature is on; Downloads-list type dropped; open tabs optional and off.
-- Desktop: DataStore not Room; "This tab only" dropped; "All sites" is a single global switch.
+- Desktop: DataStore not Room; "This tab only" dropped; no "all sites" option (owner cut).
 
 ## Not verified
 - GeckoView 162 has `saveAsPdf`, and a navigation-time mode change works without a second load: unchecked, needs the AAR and a phone.

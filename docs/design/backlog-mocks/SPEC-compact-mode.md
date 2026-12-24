@@ -7,8 +7,8 @@ One 3-way **Toolbar** setting (Settings > Appearance, segmented control, with an
 
 | Choice | Pref value | Behaviour |
 |---|---|---|
-| Always visible | `always` | Toolbar and system bars always shown. |
-| Hide while scrolling | `scroll` | Today's scroll-linked hide (`toolbarHiddenOffset`). **New-install default.** |
+| Always | `always` | Toolbar and system bars always shown. |
+| Hide on scroll | `scroll` | Today's scroll-linked hide (`toolbarHiddenOffset`). **New-install default.** |
 | Compact | `compact` | Today's full-screen browsing (toolbar + status/nav bars hidden on web pages) plus a **peek handle**. |
 
 Compact details:
@@ -17,7 +17,7 @@ Compact details:
 - **Pinned visible** exactly as today (`pinBrowsingChrome`, `needsToolbar`, loading). New-tab page and non-web pages: toolbar visible, no handle (`immersivePage` already false).
 - **Keyboard:** the page already lifts above the keyboard (`imePadding`), the handle is inside the page box, so it rides above the keyboard. No new code. Edge reveal stays off while the IME shows (existing).
 - **Top toolbar:** handle at the top edge; reveal slides the bar down.
-- **TalkBack:** while touch exploration is on, the effective mode is `always` for Compact. The stored value does not change; when TalkBack goes off the mode returns. The (i) on the Toolbar row switches to one line: "TalkBack is on, so the toolbar stays visible." Switch Access is not detected in v1; those users keep Compact because the handle is a focusable control.
+- **TalkBack:** while touch exploration is on, the effective mode is `always` for Compact. The stored value does not change; when TalkBack goes off the mode returns. The (i) on the Toolbar row switches to one line: "TalkBack keeps the toolbar visible." Switch Access is not detected in v1; those users keep Compact because the handle is a focusable control.
 - **Private tabs:** same behaviour; handle and bars use the private (plum) scheme through the existing `BrowserModeTheme`/colour scheme. Nothing about the reveal is stored. The first-use hint is shared (not per mode).
 - **First use:** the first time Compact is active on a web page, the handle is 76x26dp, tinted with the accent, with a one-line bubble "Tap to bring the toolbar back" above it. Any touch, or the first reveal, clears it and sets `zen.appearance.compact_hint_seen` = true (same pattern as `TAB_SWIPE_HINT_SEEN`). Bubble text is a string resource.
 - Motion uses `ZenTheme.motion` (reduce-motion and system animation scale already honoured); no pulsing.
@@ -38,7 +38,7 @@ Old keys `HIDE_TOOLBAR_WHILE_SCROLLING` and `FULLSCREEN_BROWSING` stay defined a
 | true | true | `compact` |
 | false | true | `compact` |
 | true | false | `scroll` |
-| false | false | `always` |
+| false | false | `always` (Always) |
 
 (Rule: `fullscreen != false` -> compact; else `hide != false` -> scroll; else always. Hide-while-scrolling was inert when full-screen was on, so the first two rows behave exactly as before.)
 
@@ -64,7 +64,7 @@ Backup/restore: no code reads these prefs elsewhere (grep of `zen.appearance` ou
 | `ui/main/MainActivity.kt` (inside the page `Box`, after `PageViewport` ~:846 and the `BrowserModeTheme` block, ~:870) | draw `CompactHandle` when `hideBrowsingChrome` is true and not fullscreen; on click set `lastReveal = SystemClock.uptimeMillis()`. Touches on the toolbar already refresh via `onPageGesture`; add a toolbar-touch refresh if the existing wiring does not cover it (verify on device). |
 | `ui/main/CompactHandle.kt` (new) | composable + the handle's position rule (bottom/top). |
 | `ui/main/FullscreenBrowsing.kt` | unchanged (3 s constant, reveal rules kept). |
-| `ui/settings/SettingsActivity.kt:164-168, :222, :309, :437-468` | drop the `hideToolbarWhileScrolling` parameter plumbing; new `Group("Toolbar", info = ...)` with `SegmentedGroup` (:996) using the three options; keep "Swipe address bar to switch tabs" as the only switch in its group; remove the Full-screen switch. When TalkBack is on, the (i) line changes (see section 1). |
+| `ui/settings/SettingsActivity.kt:164-168, :222, :309, :437-468` | drop the `hideToolbarWhileScrolling` parameter plumbing; new `Group("Toolbar", info = ...)` with `SegmentedGroup` (:996) using the three options; remove both old switches; the "Swipe address bar to switch tabs" row moves to Mods (key `TAB_SWIPE` unchanged). When TalkBack is on, the (i) line changes (see section 1). |
 | `ui/settings/SettingsViewModel.kt:159` | `toolbarMode = state(PrefKeys.TOOLBAR_MODE, ToolbarMode.SCROLL.pref)`; remove `fullscreenBrowsing`. |
 | `res/values/strings.xml:29-30` | replace `fullscreen_browsing*` with `toolbar_setting`, `toolbar_always`, `toolbar_scroll`, `toolbar_compact`, `toolbar_info`, `toolbar_info_talkback`, `compact_handle_label`, `compact_hint`. |
 | `test/.../ui/theme/ZenSurfaceTest.kt:111` | `fullscreenKeepsItsHelp` checks `R.string.fullscreen_browsing_summary`; change it to check `R.string.toolbar_info` (the help that says the handle brings the bar back). |

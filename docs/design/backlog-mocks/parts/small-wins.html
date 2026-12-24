@@ -1,25 +1,34 @@
 <!-- small-wins: launcher shortcuts, save as PDF, clear on exit, desktop site per site. Spec: SPEC-small-wins.md -->
 <style>
 .phone [hidden]{display:none!important}
+.calls{max-width:76ch;margin:0 0 24px;padding-left:24px}.calls li{margin:0 0 6px}main>h3.sw-h{font-size:16px;margin:32px 0 8px}
 .sw-chips{display:flex;gap:4px;padding:12px 0 0}.sw-chips button{font:600 14px/20px inherit;font-family:inherit;min-height:44px;padding:0 14px;border:0;border-radius:12px;background:#CFC8C3;color:#231E22;cursor:pointer}.sw-chips button[aria-pressed=true]{background:#231E22;color:#fff}
 .sw-launch{background:linear-gradient(165deg,#3B5A7A,#6C5B8F 55%,#B27A83)!important;color:#fff}
 .sw-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:22px 8px;padding:20px 16px;font-size:11px;text-align:center;color:#fff}
 .sw-grid div{display:grid;gap:6px;justify-items:center}.sw-grid i{width:52px;height:52px;border-radius:16px;background:hsl(var(--h) 45% 55%);box-shadow:0 4px 10px -2px rgba(0,0,0,.35)}
-.sw-appicon{width:52px;height:52px;border-radius:16px;background:#221E25;display:grid;place-items:center;box-shadow:0 4px 10px -2px rgba(0,0,0,.35)}
-.sw-appicon u{width:30px;height:30px;border-radius:50%;box-shadow:0 0 0 2px #F4B48A,inset 0 0 0 7px #221E25,inset 0 0 0 9px #F4B48A}
-.sw-pop{position:absolute;left:16px;width:236px;padding:8px;border-radius:24px;background:rgba(250,246,243,.95);color:#231E22;box-shadow:0 18px 40px -8px rgba(0,0,0,.5)}
-.sw-pop div{display:flex;align-items:center;gap:14px;height:52px;padding:0 12px;border-radius:16px;font-size:15px}.sw-pop div:first-child{background:rgba(0,0,0,.06)}
-.sw-pop .i{width:22px;height:22px;color:#5A5156}.sw-pop em{margin-left:auto;font-style:normal;font-size:11px;color:#5A5156}
-.sw-snack{position:absolute;inset:auto 14px 96px;min-height:56px;border-radius:18px;padding:0 8px 0 16px;display:flex;align-items:center;gap:12px;font-size:14px}.sw-snack span{flex:1}
+.sw-appicon{width:52px;height:52px;border-radius:16px;overflow:hidden;display:block;box-shadow:0 4px 10px -2px rgba(0,0,0,.35)}
+.sw-pop{position:absolute;width:228px;padding:8px;border-radius:24px;display:flex;flex-direction:column-reverse;background:rgba(34,28,56,.72);backdrop-filter:blur(22px) saturate(1.4);color:#fff;box-shadow:0 18px 40px -8px rgba(10,5,30,.6),inset 0 1px 1px -.5px rgba(255,255,255,.35)}
+.sw-pop div{display:flex;align-items:center;gap:14px;height:52px;padding:0 12px;border-radius:16px;font-size:15px}.sw-pop div:first-child{background:rgba(255,255,255,.14)}
+.sw-pop .i{width:22px;height:22px;color:#fff;opacity:.85}
+.sw-snack{position:absolute;inset:auto 14px 104px;min-height:56px;border-radius:18px;padding:0 8px 0 16px;display:flex;align-items:center;gap:12px;font-size:14px}.sw-snack span{flex:1}
 .sw-spin{width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 3px var(--w);border-top:3px solid var(--ac);animation:sw-r 1s linear infinite}@keyframes sw-r{to{rotate:360deg}}
 .sw-dlg{position:absolute;inset:auto 24px;top:50%;translate:0 -50%;padding:24px;border-radius:28px;background:linear-gradient(var(--sheet1),var(--sheet2) 45%);box-shadow:inset 0 1px 1px -.5px var(--hi),var(--shL)}.sw-dlg h4{margin-bottom:12px}.sw-dlg p{margin:0 0 20px;font-size:14px;line-height:20px;color:var(--mut)}.sw-dlg .btns{display:flex;justify-content:flex-end;gap:8px}
 .sw-chk{display:flex;align-items:center;gap:16px;min-height:56px;width:100%}.sw-chk b{width:24px;height:24px;flex:none;border-radius:8px;display:grid;place-items:center;background:var(--w);box-shadow:var(--wi)}.sw-chk[aria-checked=true] b{background:linear-gradient(var(--a1),var(--a2));color:var(--ai)}.sw-chk b .i{width:16px;height:16px;stroke-width:3;opacity:0}.sw-chk[aria-checked=true] b .i{opacity:1}
 .sw-never{display:flex;align-items:center;gap:12px;min-height:44px;font-size:14px;color:var(--mut)}.sw-never .i{width:18px;height:18px}
 .sw-tag{font-size:12px;line-height:16px;font-weight:600;padding:2px 8px;border-radius:8px;background:var(--w);box-shadow:var(--wi);color:var(--mut)}
-.sw-mrs{padding:0 4px 8px}.sw-sub{display:flex;align-items:center;gap:4px;padding:0 12px 8px 52px}.sw-sub .seg{flex:1}.sw-sub .seg button{flex:1;text-align:center!important;padding:0!important}
+.sw-mrs{padding:0 4px 8px}.sw-mrs .g{margin-top:12px}.sw-sub{display:flex;align-items:center;gap:4px;padding:0 12px 8px 52px}.sw-sub .seg{flex:1}.sw-sub .seg button{flex:1;text-align:center!important;padding:0!important}
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-<symbol id="sw-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="sw-logo" viewBox="0 0 108 108"><linearGradient id="sw-lg" gradientUnits="userSpaceOnUse" x1="40.03" y1="1.84" x2="67.97" y2="106.16"><stop offset="0" stop-color="#3C3C3C"/><stop offset=".25" stop-color="#292929"/><stop offset=".5" stop-color="#1D1D1D"/><stop offset=".75" stop-color="#161616"/><stop offset="1" stop-color="#0F0F0F"/></linearGradient>
+<path fill="url(#sw-lg)" d="M23.7,0L84.3,0C98.5,0 108,9.5 108,23.7L108,84.3C108,98.5 98.5,108 84.3,108L23.7,108C9.5,108 0,98.5 0,84.3L0,23.7C0,9.5 9.5,0 23.7,0Z"/>
+<g fill="none" stroke="#F1EDE1"><path stroke="#FFFFFF" stroke-opacity=".09" stroke-width=".98" d="M23.98,0.49L84.02,0.49C98.1,0.49 107.51,9.9 107.51,23.98L107.51,84.02C107.51,98.1 98.1,107.51 84.02,107.51L23.98,107.51C9.9,107.51 0.49,98.1 0.49,84.02L0.49,23.98C0.49,9.9 9.9,0.49 23.98,0.49Z"/>
+<path stroke-width="3.38" d="M74.02,91.01L33.98,91.01A6.94,6.94 0 0 1 27.38,86.22L15,48.13A6.94,6.94 0 0 1 17.52,40.37L49.92,16.84A6.94,6.94 0 0 1 58.08,16.84L90.48,40.37A6.94,6.94 0 0 1 93,48.13L80.62,86.22A6.94,6.94 0 0 1 74.02,91.01Z"/>
+<path stroke-width="3.04" d="M71.58,81.76L41.17,84.48A5.69,5.69 0 0 1 35.42,81.04L23.44,52.95A5.69,5.69 0 0 1 24.93,46.42L47.95,26.35A5.69,5.69 0 0 1 54.62,25.75L80.82,41.44A5.69,5.69 0 0 1 83.45,47.59L76.63,77.36A5.69,5.69 0 0 1 71.58,81.76Z"/>
+<path stroke-width="2.3" d="M69.29,72.89L48.11,78.13A4.55,4.55 0 0 1 43.15,76.12L31.63,57.59A4.55,4.55 0 0 1 32.01,52.26L46.06,35.57A4.55,4.55 0 0 1 51.25,34.28L71.47,42.49A4.55,4.55 0 0 1 74.29,47.03L72.73,68.79A4.55,4.55 0 0 1 69.29,72.89Z"/>
+<path stroke-width="1.99" d="M61.28,69.45L46.72,69.45A2.91,2.91 0 0 1 43.95,67.43L39.45,53.59A2.91,2.91 0 0 1 40.51,50.33L52.29,41.77A2.91,2.91 0 0 1 55.71,41.77L67.49,50.33A2.91,2.91 0 0 1 68.55,53.59L64.05,67.43A2.91,2.91 0 0 1 61.28,69.45Z"/></g></symbol>
+<symbol id="sw-dots" viewBox="0 0 24 24"><path d="M12 5.5v.01M12 12v.01M12 18.5v.01" stroke-width="3.2"/></symbol>
+<symbol id="sw-lk" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+<symbol id="sw-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15.2 15.2 4.8 4.8"/></symbol><symbol id="sw-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 <symbol id="sw-mask" viewBox="0 0 24 24"><path d="M4 9c0-3 3-5 8-5s8 2 8 5v3c0 4-3 8-8 8s-8-4-8-8z"/><path d="M8 11h2M14 11h2"/></symbol>
 <symbol id="sw-star" viewBox="0 0 24 24"><path d="m12 4 2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.700-4.800 2.700 1-5.400-4-3.800 5.400-.7z"/></symbol>
 <symbol id="sw-dl" viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></symbol>
@@ -37,8 +46,8 @@
 <symbol id="sw-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l3 3"/></symbol>
 </defs></svg>
 
-<h2 id="small-wins">Small wins</h2>
-<p>Four small features: launcher shortcuts, Save as PDF, Clear on exit and a desktop site that is remembered per site. Phone 4 is tappable; the others show states.</p>
+<h2 id="small-wins">2. Small wins</h2>
+<p>Four small features: launcher shortcuts, Save as PDF, Clear on exit and a desktop site that is remembered. Phone 4 is tappable; the others show states.</p>
 <div class="sheetrow">
 
 <!-- 1. Launcher -->
@@ -47,40 +56,40 @@
   <div class="sw-grid">
     <div><i style="--h:200"></i>Notes</div><div><i style="--h:30"></i>Maps</div><div><i style="--h:150"></i>Clock</div><div><i style="--h:300"></i>Mail</div>
     <div><i style="--h:60"></i>Camera</div><div><i style="--h:10"></i>Music</div><div><i style="--h:240"></i>Files</div><div><i style="--h:100"></i>Photos</div>
-    <div><i style="--h:330"></i>Chat</div><div><i style="--h:180"></i>Weather</div><div><span class="sw-appicon" style="outline:3px solid rgba(255,255,255,.7);outline-offset:3px"><u></u></span>Pocket Zen</div><div><i style="--h:270"></i>Calc</div>
-  </div>
-  <div class="sw-pop" style="top:336px;translate:0 0" role="menu">
+    </div>
+  <div style="flex:1"></div><div class="sw-grid" style="padding-bottom:8px"><div><i style="--h:330"></i>Chat</div><div><i style="--h:180"></i>Weather</div><div><span class="sw-appicon" id="sw-icon"><svg viewBox="0 0 108 108" width="52" height="52"><use href="#sw-logo"/></svg></span>Pocket Zen</div><div><i style="--h:270"></i>Calc</div></div>
+  <div class="sw-pop" id="sw-pop" style="left:12px;top:300px" role="menu">
     <div role="menuitem"><svg class="i"><use href="#sw-plus"/></svg>New tab</div>
     <div role="menuitem"><svg class="i"><use href="#sw-mask"/></svg>New private tab</div>
     <div role="menuitem"><svg class="i"><use href="#sw-star"/></svg>Bookmarks</div>
     <div role="menuitem"><svg class="i"><use href="#sw-dl"/></svg>Downloads</div>
   </div>
-  <div style="flex:1"></div><div class="nav"><b style="background:#fff"></b></div></div>
+  <div class="nav"><b style="background:#fff"></b></div></div>
 <figcaption><b>1. Long-press the app icon</b>Four shortcuts, the most a phone launcher shows. The private one uses a plain mask icon, not purple, and opens a private tab without any address in its intent.</figcaption></figure>
 
 <!-- 2. Menu with Save as PDF -->
 <figure><div class="phone" aria-label="Main menu with Save as PDF">
   <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
-  <div class="tb"><div class="addr"><span>reeds.example/trail-guide</span></div><span class="ring"><b>3</b></span></div>
+  
   <div class="card"><div class="web"><header>Reeds Journal</header><h3>The slow trail guide</h3><small>12 min read</small><div class="im"></div><i></i><i></i><i style="width:60%"></i></div></div>
-  <div class="nav"><b></b></div><div class="scrim"></div>
+  <div class="tb"><div class="addr well"><svg class="i"><use href="#sw-lk"/></svg><span>reeds.example</span></div><span class="ring"><b>3</b></span><button class="ib" aria-label="Menu"><svg class="i"><use href="#sw-dots"/></svg></button></div><div class="nav"><b></b></div><div class="scrim"></div>
   <div class="sheet" style="padding-bottom:28px"><span class="hd"></span><div class="sw-mrs">
     <button class="mr"><svg class="i"><use href="#sw-star"/></svg>Bookmarks</button>
     <button class="mr"><svg class="i"><use href="#sw-hist"/></svg>History</button>
     <button class="mr"><svg class="i"><use href="#sw-dl"/></svg>Downloads</button>
-    <button class="mr"><svg class="i"><use href="#sw-home"/></svg>Add to home screen</button>
+    <button class="mr g"><svg class="i"><use href="#sw-home"/></svg>Add to home screen</button>
     <button class="mr"><svg class="i"><use href="#sw-link"/></svg>Copy link</button>
     <button class="mr s" style="background:linear-gradient(var(--t1),var(--t2))"><svg class="i"><use href="#sw-pdf"/></svg>Save as PDF</button>
-    <button class="mr"><svg class="i"><use href="#sw-desk"/></svg>Desktop site<span class="sw sw-s" style="margin-left:auto"><b></b></span></button>
+    <button class="mr g"><svg class="i"><use href="#sw-desk"/></svg>Desktop site<span class="sw" style="margin-left:auto"><b></b></span></button>
   </div></div></div>
 <figcaption><b>2. Menu: Save as PDF</b>One row between Copy link and Desktop site. It is hidden in private tabs, so no file or Downloads entry exists for a private page.</figcaption></figure>
 
 <!-- 3. PDF states -->
 <figure><div class="phone" data-state="saving" id="sw-pdfphone" aria-label="Save as PDF progress">
   <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
-  <div class="tb"><div class="addr"><span>reeds.example/trail-guide</span></div><span class="ring"><b>3</b></span></div>
+  
   <div class="card"><div class="web"><header>Reeds Journal</header><h3>The slow trail guide</h3><small>12 min read</small><div class="im"></div><i></i><i></i></div></div>
-  <div class="nav"><b></b></div>
+  <div class="tb"><div class="addr well"><svg class="i"><use href="#sw-lk"/></svg><span>reeds.example</span></div><span class="ring"><b>3</b></span><button class="ib" aria-label="Menu"><svg class="i"><use href="#sw-dots"/></svg></button></div><div class="nav"><b></b></div>
   <div class="sw-snack glass" data-s="saving" role="status"><i class="sw-spin"></i><span>Saving PDF…</span><button class="txt" style="color:var(--ac)">Cancel</button></div>
   <div class="sw-snack glass" data-s="done" role="status" hidden><svg class="i" style="color:var(--ac)"><use href="#sw-ok"/></svg><span>Saved to Downloads</span><button class="txt">Open</button></div>
   <div class="sw-snack glass" data-s="failed" role="status" hidden><svg class="i" style="color:var(--ac)"><use href="#sw-x"/></svg><span>Couldn't save the PDF</span><button class="txt">Retry</button></div>
@@ -124,40 +133,38 @@
 <!-- 5. Next start -->
 <figure><div class="phone" data-state="clearing" aria-label="Zen starting and clearing data">
   <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
-  <div class="tb"><div class="addr well"><span style="color:var(--mut)">Search or enter address</span></div><span class="ring"><b>1</b></span></div>
   <div class="card"><div class="ntp" style="align-items:center;justify-content:center;gap:20px">
-    <div class="sw-appicon" style="width:72px;height:72px;border-radius:20px"><u style="width:42px;height:42px;box-shadow:0 0 0 2px #F4B48A,inset 0 0 0 10px #221E25,inset 0 0 0 12px #F4B48A"></u></div>
+    <svg viewBox="0 0 108 108" width="72" height="72" style="border-radius:20px;box-shadow:var(--sh)"><use href="#sw-logo"/></svg>
     <div class="hi" data-s="clearing" style="gap:12px"><i class="sw-spin"></i><span>Clearing browsing data…</span></div>
     <div class="hi" data-s="done" hidden style="gap:12px"><svg class="i" style="color:var(--ac)"><use href="#sw-ok"/></svg><span>Browsing data cleared</span></div>
     <div class="hi" data-s="failed" hidden style="gap:12px"><svg class="i" style="color:var(--ac)"><use href="#sw-x"/></svg><span>Couldn't clear everything. Will retry</span></div>
   </div></div>
-  <div class="nav"><b></b></div>
+  <div class="tb"><div class="addr well"><svg class="i"><use href="#sw-search"/></svg><span style="color:var(--mut)">Search or enter address</span></div><span class="ring"><b>1</b></span><button class="ib" aria-label="Menu"><svg class="i"><use href="#sw-dots"/></svg></button></div><div class="nav"><b></b></div>
 </div>
 <figcaption><b>5. Next start</b>Android can end Zen without telling it, so anything left over is cleared at the next launch, before the first page loads. If it fails, it tries again on the next start.
 <div class="sw-chips" data-grp="start"><button aria-pressed="true" data-v="clearing">Clearing</button><button aria-pressed="false" data-v="done">Done</button><button aria-pressed="false" data-v="failed">Failed</button></div></figcaption></figure>
 
 <!-- 6. Desktop site in menu -->
-<figure><div class="phone" aria-label="Menu desktop site row with This site and All sites">
+<figure><div class="phone" aria-label="Menu with the Desktop site row">
   <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
-  <div class="tb"><div class="addr"><span>reeds.example/trail-guide</span></div><span class="ring"><b>3</b></span></div>
+  
   <div class="card"><div class="web" style="left:0;right:0"><header style="background:#3D5A45">Reeds Journal</header><h3 style="font-size:14px;margin-top:12px">Desktop layout</h3><div class="im" style="height:90px"></div><i></i><i></i></div></div>
-  <div class="nav"><b></b></div><div class="scrim"></div>
+  <div class="tb"><div class="addr well"><svg class="i"><use href="#sw-lk"/></svg><span>reeds.example</span></div><span class="ring"><b>3</b></span><button class="ib" aria-label="Menu"><svg class="i"><use href="#sw-dots"/></svg></button></div><div class="nav"><b></b></div><div class="scrim"></div>
   <div class="sheet" style="padding-bottom:28px"><span class="hd"></span><div class="sw-mrs">
     <button class="mr"><svg class="i"><use href="#sw-home"/></svg>Add to home screen</button>
     <button class="mr"><svg class="i"><use href="#sw-link"/></svg>Copy link</button>
     <button class="mr"><svg class="i"><use href="#sw-pdf"/></svg>Save as PDF</button>
-    <div class="mr" style="padding-bottom:0"><svg class="i"><use href="#sw-desk"/></svg><span style="display:flex;align-items:center">Desktop site<button class="nfo" data-t="This site remembers it for next time. All sites uses the desktop layout everywhere."><svg class="i"><use href="#sw-i"/></svg></button></span><span class="sw on" style="margin-left:auto"><b></b></span></div>
-    <div class="sw-sub" data-segs><div class="seg well"><button class="on s">This site</button><button>All sites</button></div></div>
+    <div class="mr g"><svg class="i"><use href="#sw-desk"/></svg><span style="display:flex;align-items:center">Desktop site<button class="nfo" data-t="Zen remembers the desktop layout for this site."><svg class="i"><use href="#sw-i"/></svg></button></span><span class="sw on" style="margin-left:auto"><b></b></span></div>
+    
   </div></div></div>
-<figcaption><b>6. Desktop site, remembered</b>Switching it on shows a choice: this site (the default, remembered next visit) or all sites. In a private tab the choice is hidden and only the current tab changes.</figcaption></figure>
+<figcaption><b>6. Desktop site, remembered</b>Switching it on remembers this site for next time. In a private tab it changes only that tab and saves nothing.</figcaption></figure>
 
 <!-- 7. Site settings list -->
 <figure><div class="phone" aria-label="Site settings showing desktop sites">
   <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
   <div class="top glass" style="padding-top:36px"><button class="ib" aria-label="Back"><svg class="i"><use href="#sw-back"/></svg></button><h4 style="margin-left:8px">Site settings</h4></div>
   <div class="set">
-    <div class="grp s" style="padding:4px 16px"><div class="sr"><span style="display:flex;align-items:center">Desktop site for all sites<button class="nfo" data-t="Every page loads its desktop layout. Turn it off to go back to the sites you picked."><svg class="i"><use href="#sw-i"/></svg></button></span><span class="sw"><b></b></span></div></div>
-    <h5>Sites</h5>
+    <h5 style="padding-top:0">Sites</h5>
     <div class="grp s" style="padding:4px 16px">
       <div class="sr"><i class="disc" style="--h:140">R</i><span>reeds.example<small>Desktop site</small></span><button class="ib" aria-label="Forget reeds.example"><svg class="i"><use href="#sw-x"/></svg></button></div>
       <div class="sr"><i class="disc" style="--h:20">M</i><span>maps.example<small>Desktop site, Location</small></span><button class="ib" aria-label="Forget maps.example"><svg class="i"><use href="#sw-x"/></svg></button></div>
@@ -169,13 +176,24 @@
 <figcaption><b>7. Site settings</b>Remembered desktop sites sit next to permissions, one row per site. The X forgets that site; Clear all also forgets them. Private visits never add a row.</figcaption></figure>
 
 </div>
+<h3 class="sw-h" style="font-size:16px;margin:32px 0 8px">My calls</h3><ol class="calls" style="list-style:none;padding:0">
+<li><b>1. Shortcuts:</b> New tab, New private tab, Bookmarks, Downloads; static, no code to keep in sync.</li>
+<li><b>2. Private shortcut:</b> plain mask icon, no address in its intent, ignored when Zen is reopened from Recents.</li>
+<li><b>3. PDF:</b> uses the existing download pipeline; the row is hidden in private tabs, so no file or Downloads entry.</li>
+<li><b>4. When Clear on exit runs:</b> on Quit, on backing out of the last screen, and at the next start. Not when switching apps.</li>
+<li><b>5. Why the next start:</b> Android can end Zen from Recents with no warning, so leftovers are cleared at the next launch.</li>
+<li><b>6. What it clears:</b> history, cookies and site data, cache are on by default; open tabs off; passwords and bookmarks never.</li>
+<li><b>7. Downloads list dropped:</b> the Downloads screen reads real files, so a list-only clear is not possible.</li>
+<li><b>8. Desktop site:</b> the switch remembers this site; the list is kept in settings, not the database, so no migration.</li>
+<li><b>9. Private tabs:</b> read the remembered list, never write to it.</li>
+<li><b>10. Gone:</b> "this tab only" desktop mode, and any "all sites" option.</li></ol>
 <script>
 (()=>{
 const q=(s,r=document)=>r.querySelector(s);
 // state chips for phones 3 and 5
 document.querySelectorAll('.sw-chips').forEach(c=>{const ph=c.closest('figure').querySelector('.phone');c.querySelectorAll('button').forEach(b=>b.onclick=()=>{c.querySelectorAll('button').forEach(o=>o.setAttribute('aria-pressed',o===b));ph.querySelectorAll('[data-s]').forEach(e=>e.hidden=e.dataset.s!==b.dataset.v)})});
 // segmented choice in phone 6
-document.querySelectorAll('[data-segs] button').forEach(b=>b.onclick=()=>b.parentNode.querySelectorAll('button').forEach(o=>o.className=o===b?'on s':''));
+{const ic=q('#sw-icon'),pp=q('#sw-pop');if(ic&&pp){const ph=pp.offsetParent.getBoundingClientRect(),r=ic.getBoundingClientRect();pp.style.top='auto';pp.style.bottom=(ph.bottom-r.top+10)+'px';pp.style.left=Math.max(12,r.right-ph.left-pp.offsetWidth)+'px'}}
 // phone 4: Clear on exit
 const ph=q('#sw-ce'),sw=q('#sw-ce-sw',ph),row=q('#sw-ce-row',ph),dlg=q('#sw-ce-dlg',ph),scrim=q('#sw-ce-scrim',ph),sheet=q('#sw-ce-sheet',ph),sum=q('#sw-ce-sum',ph);
 const show=(el,on)=>el.hidden=!on;
@@ -189,6 +207,5 @@ const label={History:'History',cookies:'Cookies',cache:'Cache',tabs:'Open tabs'}
 sheet.querySelectorAll('.sw-chk').forEach(b=>b.onclick=()=>{b.setAttribute('aria-checked',b.getAttribute('aria-checked')!=='true');upd()});
 const upd=()=>{const on=[...sheet.querySelectorAll('.sw-chk[aria-checked=true]')].map(b=>label[b.dataset.k]);sum.textContent=on.length?on.join(', '):'Nothing selected'};
 q('#sw-ce-done',ph).onclick=()=>{show(sheet,false);show(scrim,false);if(sheet.querySelectorAll('.sw-chk[aria-checked=true]').length===0)setOn(false)};
-document.querySelectorAll('.sw-s').forEach(s=>s.classList.remove('on'));
 })();
 </script>
