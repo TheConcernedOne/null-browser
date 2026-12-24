@@ -119,7 +119,13 @@ class BookmarkMigrationTest {
                 }
             }
             database.query("SELECT * FROM bookmark_folders").use { assertEquals(0, it.count) }
-            database.query("SELECT username FROM logins").use { assertEquals(if (version >= 4) 1 else 0, it.count) }
+            database.query("SELECT guid, origin, username, encryptedPassword, timesUsed FROM logins").use {
+                assertEquals(if (version >= 4) 1 else 0, it.count)
+                if (version >= 4) {
+                    assertTrue(it.moveToFirst())
+                    assertEquals(listOf("login-1", "https://example.com", "me", "sealed", "2"), (0..4).map { i -> it.getString(i) })
+                }
+            }
             database.query("SELECT * FROM login_exceptions").use { assertEquals(0, it.count) }
             database.execSQL("INSERT INTO bookmarks (url, title, createdAt) VALUES ('https://saved.example/', 'Saved', 400)")
             database.query("SELECT title FROM bookmarks WHERE url = 'https://saved.example/'").use { cursor ->

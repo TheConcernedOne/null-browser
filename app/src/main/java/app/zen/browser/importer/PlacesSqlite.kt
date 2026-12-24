@@ -13,6 +13,10 @@ import org.mozilla.geckoview.GeckoSession.HistoryDelegate
 object PlacesSqlite {
     const val HISTORY_LIMIT = 10_000
     private const val MAX_FOLDER_DEPTH = 64
+    private const val ROOTED = 0
+    private const val LOOSE = 1
+    private const val TAG = 2
+    private const val TAGS_GUID = "tags________"
     private val ROOT_GUIDS = setOf("menu________", "toolbar_____", "unfiled_____", "mobile______")
 
     fun read(copy: File): PlacesImport = SQLiteDatabase.openDatabase(
@@ -23,20 +27,26 @@ object PlacesSqlite {
         // parent -> (its parent, title, guid) for every folder, to walk each bookmark up to a Firefox root.
         class Folder(val parent: Long, val title: String?, val guid: String?)
         val folders = HashMap<Long, Folder>()
-        database.rawQuery("SELECT id, parent, title, guid FROM moz_bookmarks WHERE type = 2", null).use { cursor ->
+        // A copy without moz_bookmarks.guid still imports: every bookmark then lands at the top level.
+        val hasGuid = database.rawQuery("PRAGMA table_info(moz_bookmarks)", null).use { cursor ->
+            generateSequence { if (cursor.moveToNext()) cursor.getString(1) else null }.any { it == "guid" }
+        }
+        if (hasGuid) database.rawQuery("SELECT id, parent, title, guid FROM moz_bookmarks WHERE type = 2", null).use { cursor ->
             while (cursor.moveToNext()) folders[cursor.getLong(0)] = Folder(cursor.getLong(1), cursor.getString(2), cursor.getString(3))
         }
-        // Null when the walk does not reach one of the four roots (a tag, an orphan or a loop); a rooted folder name or null (top level).
-        fun folderOf(parent: Long): Pair<Boolean, String?> {
+        // (ROOTED, folder name or null for the top level) when the walk reaches one of the four roots; TAG for Firefox's tag
+        // entries (copies of real bookmarks, dropped); LOOSE for an orphan or a loop (kept at the top level, after the rooted ones).
+        fun folderOf(parent: Long): Pair<Int, String?> {
             var current = parent
             var below: Folder? = null
             repeat(MAX_FOLDER_DEPTH) {
-                val folder = folders[current] ?: return false to null
-                if (folder.guid in ROOT_GUIDS) return true to below?.let { importFolderName(it.title) }
+                val folder = folders[current] ?: return LOOSE to null
+                if (folder.guid == TAGS_GUID) return TAG to null
+                if (folder.guid in ROOT_GUIDS) return ROOTED to below?.let { importFolderName(it.title) }
                 below = folder
                 current = folder.parent
             }
-            return false to null
+            return LOOSE to null
         }
         // INNER JOIN deliberately discards folders/separators and dangling foreign keys.
         val unrooted = mutableListOf<ImportBookmark>()
@@ -49,10 +59,10 @@ object PlacesSqlite {
                 val url = cursor.getString(0).orEmpty()
                 val date = cursor.getLong(2)
                 if (!isImportableUrl(url) || date < 0) { badBookmarks++; continue }
-                val (rooted, folder) = folderOf(cursor.getLong(3))
+                val (kind, folder) = folderOf(cursor.getLong(3))
+                if (kind == TAG) continue
                 val row = ImportBookmark(url, cursor.getString(1)?.takeIf { it.isNotBlank() } ?: url, date / 1000, folder)
-                // Tag entries sit outside the four roots; they come last so a real bookmark's folder wins the duplicate check.
-                if (rooted) bookmarks += row else unrooted += row
+                if (kind == ROOTED) bookmarks += row else unrooted += row
             }
         }
         bookmarks += unrooted

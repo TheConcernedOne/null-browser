@@ -10,6 +10,7 @@ import android.net.Uri
 import androidx.room.withTransaction
 import app.zen.browser.db.ZenDatabase
 import app.zen.browser.model.Bookmark
+import app.zen.browser.model.BookmarkFolder
 import app.zen.browser.model.HistoryEntry
 import app.zen.browser.passwords.LoginRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -89,7 +90,7 @@ class FirefoxImporter @Inject constructor(
             // Case-insensitive match to an existing folder, else a new one at the end; past 50 folders the rest go to the top level.
             val folder = row.folder?.let { name ->
                 folders.firstOrNull { it.name.equals(name, ignoreCase = true) }
-                    ?: dao.createFolder(name, System.currentTimeMillis())?.also { folders += it }
+                    ?: (if (folders.size < BookmarkFolder.MAX_FOLDERS) dao.createFolder(name, System.currentTimeMillis()) else null)?.also { folders += it }
             }
             dao.add(Bookmark(row.url, row.title, row.createdAt, folder?.id))
             imported++

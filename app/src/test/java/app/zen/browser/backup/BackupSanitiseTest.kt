@@ -173,6 +173,12 @@ class BackupSanitiseTest {
         DbBackup.stageSanitised(live, filesDir)
         val staged = File(filesDir, "${DbBackup.STAGING_DIR}/${DbBackup.DB_NAME}")
         assertEquals(1, count(staged, "bookmark_folders"))
+        SQLiteDatabase.openDatabase(staged.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            db.rawQuery("SELECT f.name FROM bookmarks b JOIN bookmark_folders f ON f.id = b.folderId", null).use {
+                assertTrue(it.moveToFirst())
+                assertEquals("Reading", it.getString(0))
+            }
+        }
 
         // Export (Auto Backup and manual) copies the file whole; restoring it brings the folders and each bookmark's folder back.
         val out = tmp.newFolder("backup")

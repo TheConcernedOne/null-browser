@@ -154,10 +154,17 @@ abstract class BookmarkDao {
         deleteFolderRow(id)
     }
 
-    /** Undo of a folder delete: the folder and every bookmark row with its folder, in one step. */
+    /**
+     * Undo of a folder delete: the folder and every bookmark row with its folder, in one step. If the name was taken or
+     * the 50-folder cap was reached meanwhile, the folder stays gone and the bookmarks come back at the top level (false).
+     */
     @Transaction
-    open suspend fun restoreFolder(folder: BookmarkFolder, bookmarks: List<Bookmark>) {
-        insertFolder(folder)
-        addAll(bookmarks)
+    open suspend fun restoreFolder(folder: BookmarkFolder, bookmarks: List<Bookmark>): Boolean {
+        val all = folders()
+        val fits = all.any { it.id == folder.id } ||
+            (all.size < BookmarkFolder.MAX_FOLDERS && BookmarkFolder.cleanName(folder.name, all) != null)
+        if (fits) insertFolder(folder)
+        addAll(if (fits) bookmarks else bookmarks.map { it.copy(folderId = null) })
+        return fits
     }
 }

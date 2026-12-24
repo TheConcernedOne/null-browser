@@ -14,7 +14,8 @@ data class ImportBookmark(val url: String, val title: String, val createdAt: Lon
 
 /** A Firefox folder title as a Zen folder name: trimmed, cut to 40 characters, blank becomes "Imported". */
 fun importFolderName(title: String?): String =
-    title.orEmpty().trim().take(app.zen.browser.model.BookmarkFolder.MAX_NAME).trim().ifEmpty { "Imported" }
+    title.orEmpty().trim().take(app.zen.browser.model.BookmarkFolder.MAX_NAME)
+        .let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }.trim().ifEmpty { "Imported" }
 data class ImportHistory(val url: String, val title: String?, val lastVisitedAt: Long, val visitCount: Int)
 data class PlacesImport(val bookmarks: ParsedImport<ImportBookmark>, val history: ParsedImport<ImportHistory>)
 data class ImportResult(val imported: Int = 0, val duplicates: Int = 0, val invalid: Int = 0, val merged: Int = 0)

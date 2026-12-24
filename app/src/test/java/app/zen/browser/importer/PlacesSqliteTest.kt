@@ -38,7 +38,7 @@ class PlacesSqliteTest {
         assertArrayEquals(before, file.readBytes())
     }
 
-    @Test fun foldersFlattenToTheFolderUnderTheRootAndTagEntriesNeverWin() {
+    @Test fun foldersFlattenToTheFolderUnderTheRootAndTagEntriesAreDropped() {
         val file = temporary.newFile("folders.sqlite")
         SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
             createPlacesTables(db)
@@ -60,10 +60,20 @@ class PlacesSqliteTest {
         }
         val rows = PlacesSqlite.read(file).bookmarks.rows
         assertEquals(
-            listOf("https://p1.example/" to "Reading", "https://p2.example/" to null,
-                "https://p1.example/" to null, "https://p3.example/" to null),
+            listOf("https://p1.example/" to "Reading", "https://p2.example/" to null, "https://p3.example/" to null),
             rows.map { it.url to it.folder },
         )
+    }
+
+    @Test fun databaseWithoutGuidColumnStillImportsAtTheTopLevel() {
+        val file = temporary.newFile("noguid.sqlite")
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            db.execSQL("CREATE TABLE moz_places (id INTEGER PRIMARY KEY, url TEXT, title TEXT, visit_count INTEGER, last_visit_date INTEGER, hidden INTEGER)")
+            db.execSQL("CREATE TABLE moz_bookmarks (id INTEGER PRIMARY KEY, type INTEGER, fk INTEGER, parent INTEGER, title TEXT, dateAdded INTEGER)")
+            db.execSQL("INSERT INTO moz_places VALUES (1, 'https://a.example/', 'A', 1, 1000, 0)")
+            db.execSQL("INSERT INTO moz_bookmarks VALUES (2, 1, 1, 0, 'A', 1000)")
+        }
+        assertEquals(listOf(ImportBookmark("https://a.example/", "A", 1, null)), PlacesSqlite.read(file).bookmarks.rows)
     }
 
     @Test fun historyIsCappedAtTenThousandMostRecentRecordableRows() {

@@ -118,7 +118,7 @@ class BookmarkDaoTest {
         assertEquals(listOf(other), dao.folders())
         assertNull(dao.get(a.url)?.folderId)
         assertEquals(other.id, dao.get(c.url)?.folderId)
-        dao.restoreFolder(reading, listOf(a, b)) // undo
+        assertTrue(dao.restoreFolder(reading, listOf(a, b))) // undo
         assertEquals(listOf(reading.id, other.id), dao.folders().map { it.id })
         assertEquals(reading.id, dao.get(a.url)?.folderId)
         assertEquals(reading.id, dao.get(b.url)?.folderId)
@@ -136,5 +136,20 @@ class BookmarkDaoTest {
         assertEquals(-1L, dao.addIfAbsent(Bookmark("https://a.example/", "Star", 99)))
         assertEquals(Bookmark("https://a.example/", "Mine", 10, reading.id), dao.get("https://a.example/"))
         assertNotEquals(-1L, dao.addIfAbsent(Bookmark("https://new.example/", "New", 1)))
+    }
+
+    @Test fun undoDoesNotBypassTheNameRuleOrTheCap() = runTest {
+        val reading = dao.createFolder("Reading", 1)!!
+        val a = Bookmark("https://a.example/", "A", 10, reading.id)
+        dao.add(a)
+        dao.deleteFolderWithBookmarks(reading.id)
+        dao.createFolder("reading", 2)!! // the name is taken meanwhile
+        assertFalse(dao.restoreFolder(reading, listOf(a)))
+        assertEquals(1, dao.folders().size)
+        assertNull(dao.get(a.url)?.folderId) // back at the top level, never dangling
+        dao.deleteFolderKeepBookmarks(dao.folders().single().id)
+        for (i in 1..50) dao.createFolder("F$i", 3)
+        assertFalse(dao.restoreFolder(reading, listOf(a)))
+        assertEquals(50, dao.folders().size)
     }
 }
