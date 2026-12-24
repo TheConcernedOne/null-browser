@@ -1568,6 +1568,7 @@ class MainViewModel @Inject constructor(
             _events.tryEmit(BrowserEvent.Message("Download failed"))
             return
         }
+        if (tab.isIncognito && _privateHidden.value) { runCatching { body.close() }; return } // arrived after private tabs locked
         val headers = response.headers
         fun header(name: String) = headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
         val name = resolveDownloadName(response.uri, header("Content-Disposition"), header("Content-Type"), Downloads.mimeLookup)
