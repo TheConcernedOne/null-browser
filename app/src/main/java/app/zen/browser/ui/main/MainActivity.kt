@@ -282,7 +282,7 @@ class MainActivity : ComponentActivity() {
                 onboardingViewModel.awaitDecision()
                 when (request) {
                     ShortcutRequest.NewTab -> viewModel.createNewTab()
-                    ShortcutRequest.NewPrivateTab -> viewModel.createNewTab(isPrivate = true)
+                    ShortcutRequest.NewPrivateTab -> viewModel.requestPrivateTab()
                     else -> {
                         viewModel.awaitStartup()
                         viewModel.screenRequest.value = request
@@ -413,7 +413,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         )
     }
     LaunchedEffect(currentTabId, trayOpen, essentials.isEmpty()) { editingEssentials = false }
-    LaunchedEffect(addressFocused) { if (addressFocused) editingEssentials = false }
+    LaunchedEffect(addressFocused) { if (addressFocused) editingEssentials = false else viewModel.privateTabPending = false }
     val downloadOffer by viewModel.downloadOffer.collectAsStateWithLifecycle()
     val pagePrompt by viewModel.pagePrompt.collectAsStateWithLifecycle()
     val launchedPagePrompt by viewModel.launchedPagePrompt.collectAsStateWithLifecycle()
@@ -659,7 +659,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.restoreClosedTab()
                 }
-                BrowserEvent.FocusAddress -> runCatching { addressFocus.requestFocus() }
+                BrowserEvent.FocusAddress -> { trayOpen = false; runCatching { addressFocus.requestFocus() } }
                 is BrowserEvent.BookmarkChanged -> scope.launch {
                     if (event.isPrivate && viewModel.privateHidden.value) return@launch
                     snackbar.currentSnackbarData?.dismiss()
@@ -689,7 +689,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         }
     }
 
-    BrowserSystemBars(fullscreen, immersivePage, hideBrowsingChrome) {
+    BrowserSystemBars(fullscreen, immersivePage, hideBrowsingChrome && glance == null) {
         lastReveal = browsingChromeReveal(PageSwipe.UP, lastReveal, SystemClock.uptimeMillis())
     }
 
@@ -720,8 +720,13 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         onNavigate = viewModel::loadUrl,
         onPrivatePasscode = { input ->
             if (viewModel.tryUnlockPrivate(input)) {
-                trayStartPrivate = true
-                trayOpen = true
+                if (viewModel.privateTabPending) {
+                    viewModel.privateTabPending = false
+                    viewModel.createNewTab(isPrivate = true)
+                } else {
+                    trayStartPrivate = true
+                    trayOpen = true
+                }
                 true
             } else false
         },
@@ -1080,9 +1085,11 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     }
 
     bookmarkEditing?.let { saved ->
-        BookmarkSheet(saved.bookmark, bookmarkFolders, onCreateFolder = viewModel::createBookmarkFolder,
-            onDone = { title, folderId -> bookmarkEditing = null; viewModel.editBookmark(saved.bookmark.url, title, folderId, saved.isPrivate) },
-            onRemove = { bookmarkEditing = null; viewModel.removeBookmark(saved.bookmark.url, saved.isPrivate) })
+        BrowserModeTheme(saved.isPrivate) {
+            BookmarkSheet(saved.bookmark, bookmarkFolders, onCreateFolder = viewModel::createBookmarkFolder,
+                onDone = { title, folderId -> bookmarkEditing = null; viewModel.editBookmark(saved.bookmark.url, title, folderId, saved.isPrivate) },
+                onRemove = { bookmarkEditing = null; viewModel.removeBookmark(saved.bookmark.url, saved.isPrivate) })
+        }
     }
     bookmarkMenu?.let { bookmark ->
         BookmarkRowMenu(bookmark, bookmarkFolders, onCreateFolder = viewModel::createBookmarkFolder,

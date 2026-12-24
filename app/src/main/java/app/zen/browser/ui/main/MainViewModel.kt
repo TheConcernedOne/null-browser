@@ -223,6 +223,16 @@ class MainViewModel @Inject constructor(
         _privateUnlocked.value = unlocked
         _privateHidden.value = _privateLockEnabled.value && !unlocked
         if (_privateHidden.value && _glance.value?.isPrivate == true) closeGlance()
+        if (_privateHidden.value) _downloadOffer.getAndUpdate { if (it?.isPrivate == true) null else it }?.takeIf { it.isPrivate }?.discard()
+    }
+
+    /** A "New private tab" shortcut waiting for the passcode; memory only, forgotten when the address bar loses focus. */
+    var privateTabPending = false
+
+    fun requestPrivateTab() {
+        if (!privateHidden.value) { createNewTab(isPrivate = true); return }
+        privateTabPending = true
+        _events.tryEmit(BrowserEvent.FocusAddress)
     }
 
     private val passcodes = PasscodeChecker()
@@ -350,7 +360,11 @@ class MainViewModel @Inject constructor(
         session.navigationListener = object : ZenGeckoSession.NavigationListener {
             override fun onLocationChange(url: String) = update { it.copy(url = url) }
             override fun onTitleChange(title: String) = update { it.copy(title = title) }
-            override fun onLoadRequest(request: GeckoSession.NavigationDelegate.LoadRequest) = classifyLink(request.uri) != LinkTarget.WEB
+            override fun onLoadRequest(request: GeckoSession.NavigationDelegate.LoadRequest): Boolean {
+                val web = classifyLink(request.uri) == LinkTarget.WEB
+                if (web && request.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) glanceDesktopFor(session, request.uri)
+                return !web
+            }
             override fun onPageStart(url: String) = update { it.copy(progress = 0, failed = glanceFailedAfterPageStart(it.failed, url), secure = false) }
             override fun onSecurityChange(security: SiteSecurity) = update { it.copy(secure = security.isSecure) }
             override fun onCrashChange(crashed: Boolean) { if (crashed && glanceSession === session) closeGlance() }
@@ -378,6 +392,7 @@ class MainViewModel @Inject constructor(
         _glanceSession.value = session
         _glance.value = GlanceState(url, private)
         refreshPagePrompt()
+        glanceDesktopFor(session, url)
         session.loadUrl(url)
         trimSessions()
         // Every tab session may be protected (current tab, private keeper): then there is no room for the card.
@@ -619,6 +634,7 @@ class MainViewModel @Inject constructor(
         prefs.observe(key, default).asFlow().stateIn(viewModelScope, SharingStarted.Eagerly, default)
 
     private suspend fun selectMostRecentTab() {
+        desktopSites.value = prefs.get(PrefKeys.DESKTOP_SITES, "") // restored tabs apply it before they load
         // Never an Essential: a tile loads only when it is tapped.
         val list = splitEssentials(tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID).first()).normal
         showTab(list.maxByOrNull { it.lastAccessed })
@@ -810,7 +826,6 @@ class MainViewModel @Inject constructor(
                     downloadTabCandidates.remove(id)
                     previousTabs.remove(id)
                     sitePermissions.remove(id)
-                    privateDesktop.remove(id)
                     sessions.remove(id)?.destroy()
                     savedStates.remove(id)
                 }
@@ -854,6 +869,7 @@ class MainViewModel @Inject constructor(
         val list = normal + privateList
         val closing = list.filter { it.id in ids }
         if (closing.isEmpty()) return null
+        closing.forEach { privateDesktop.remove(it.id) }
         val currentId = _currentTabId.value
         val previous = if (returnToPrevious) openTab(currentId?.let { previousTabs[it] })?.takeUnless { it.id in ids } else null
         val next = previous ?: tabAfterClosing(normal, privateList, currentId, ids,
@@ -1254,7 +1270,7 @@ class MainViewModel @Inject constructor(
         val session = sessions[tab.id] ?: return
         val url = currentUrl() ?: return
         val state = runtime.value[tab.id]
-        if (!canSavePdf(true, tab.isIncognito, state?.crashed == true || state?.failed == true, isPdfUrl(url))) return
+        if (!canSavePdf(true, tab.isIncognito, state?.crashed == true || state?.failed == true, isPdfUrl(url), state?.isLoading == true)) return
         val name = pdfFileName(tab.title, displayHost(url))
         _events.tryEmit(BrowserEvent.Message("Saving PDF…"))
         viewModelScope.launch {
@@ -1270,7 +1286,11 @@ class MainViewModel @Inject constructor(
     }
 
     /** Hosts that keep the desktop layout. Private tabs read it and never write. */
-    private val desktopSites = prefState(PrefKeys.DESKTOP_SITES, "")
+    private val desktopSites = MutableStateFlow("")
+    init {
+        // Kept current by hand too (toggle, startup), so a reload or restore never reads the value from before the write.
+        viewModelScope.launch { prefs.observe(PrefKeys.DESKTOP_SITES, "").asFlow().collect { desktopSites.value = it } }
+    }
     /** A desktop choice made in a private tab: tab id to host and mode. Lives in memory, for that tab only. */
     private val privateDesktop = HashMap<String, Pair<String, Boolean>>()
 
@@ -1280,12 +1300,19 @@ class MainViewModel @Inject constructor(
         val enabled = !session.isDesktopMode()
         val host = siteKey(currentUrl())
         if (shouldSaveDesktopChoice(tab.isIncognito, host)) {
-            viewModelScope.launch {
-                prefs.update(PrefKeys.DESKTOP_SITES, desktopSitesWith(parseDesktopSites(prefs.get(PrefKeys.DESKTOP_SITES, "")), host!!, enabled).joinToString("\n"))
-            }
+            val saved = desktopSitesWith(parseDesktopSites(desktopSites.value), host!!, enabled).joinToString("\n")
+            desktopSites.value = saved
+            viewModelScope.launch { prefs.update(PrefKeys.DESKTOP_SITES, saved) }
         } else if (tab.isIncognito && host != null) privateDesktop[tab.id] = host to enabled
         session.setDesktopMode(enabled)
         updateRuntime(tab.id) { it.copy(desktopMode = enabled) }
+    }
+
+    /** Glance has no tab row or runtime entry: same remembered layout as a tab, nothing to record. */
+    private fun glanceDesktopFor(session: ZenGeckoSession, url: String) {
+        val host = siteKey(url) ?: return
+        val desired = desiredDesktop(parseDesktopSites(desktopSites.value), host, null)
+        if (desired != session.isDesktopMode()) session.setDesktopMode(desired, reload = false)
     }
 
     /** Before a top-level load: the site's remembered layout, so the first request already uses it. */
@@ -1545,7 +1572,7 @@ class MainViewModel @Inject constructor(
         fun header(name: String) = headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
         val name = resolveDownloadName(response.uri, header("Content-Disposition"), header("Content-Type"), Downloads.mimeLookup)
         val size = header("Content-Length")?.trim()?.toLongOrNull()?.takeIf { it >= 0 }
-        val offer = DownloadOffer(Downloads.newId(), name.fileName, name.mimeType, size, body)
+        val offer = DownloadOffer(Downloads.newId(), name.fileName, name.mimeType, size, body, tab.isIncognito)
         // A newer download replaces an unanswered prompt; the old response is dropped.
         _downloadOffer.getAndUpdate { offer }?.discard()
         if (sessions[tabId] === session && shouldCloseDownloadTab(
@@ -1563,6 +1590,7 @@ class MainViewModel @Inject constructor(
     /** The user tapped Download: stream the response to the Downloads folder. */
     fun confirmDownload() {
         val offer = _downloadOffer.getAndUpdate { null } ?: return
+        if (offer.isPrivate && _privateHidden.value) { offer.discard(); return }
         Downloads.start(getApplication(), offer)
         _events.tryEmit(BrowserEvent.Message("Downloading ${offer.fileName}…"))
     }
