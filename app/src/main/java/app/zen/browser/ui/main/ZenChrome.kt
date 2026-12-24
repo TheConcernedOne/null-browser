@@ -112,7 +112,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
@@ -381,8 +380,8 @@ fun BrowserToolbar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(ZenSize.toolbar)
-                    .tabSwipeGesture(swipe, swipeInputs, LocalHapticFeedback.current)
+                    .height(LocalMods.current.toolbarHeight.height())
+                    .tabSwipeGesture(swipe, swipeInputs, modsHaptics())
                     .padding(horizontal = ZenSpacing.xxs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -529,7 +528,7 @@ private fun AddressPill(
     val showingPage = pageUrl.isNotEmpty() && idle
     val indicator = siteIndicator(pageUrl, runtime)
 
-    val pillShape = RoundedCornerShape(AddressRadius)
+    val pillShape = RoundedCornerShape(LocalMods.current.addressShape.radius())
     CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
         Row(
             modifier.fillMaxWidth().height(ZenSize.addressBar).zenWell(pillShape).clip(pillShape)

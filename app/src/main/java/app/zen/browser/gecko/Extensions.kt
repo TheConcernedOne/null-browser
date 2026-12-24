@@ -7,6 +7,7 @@ package app.zen.browser.gecko
 import android.util.Log
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
+import app.zen.browser.prefs.readerOptionsFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -132,6 +133,7 @@ class Extensions(private val preferences: PreferencesRepository) {
             ) = GeckoResult.deny()
         }
         readerView.start(runtime)
+        scope.launch { readerOptionsFlow(preferences).collect { readerView.options(it) } }
         scope.launch {
             operations.withLock {
                 try {

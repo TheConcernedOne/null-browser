@@ -13,6 +13,9 @@
   let controls = null;
   const preferences = { theme: "auto", fontSize: 20 };
   const themes = ["auto", "light", "sepia", "dark"];
+  // Mods > Reading: the app sends these as fixed words; anything else falls back to the first (today's look).
+  const allowedOptions = { font: ["serif", "sans", "mono"], spacing: ["normal", "tight", "loose"], width: ["medium", "narrow", "wide"] };
+  const options = { font: "serif", spacing: "normal", width: "medium" };
   const loadedPreferences = browser.storage.local.get("readerPreferences").then(stored => {
     const saved = stored.readerPreferences;
     if (!saved) return;
@@ -35,8 +38,23 @@
     return node;
   }
 
+  function applyOptions(root) {
+    root.dataset.readerFont = options.font;
+    root.dataset.readerSpacing = options.spacing;
+    root.dataset.readerWidth = options.width;
+  }
+
+  function setOptions(message) {
+    for (const key of Object.keys(allowedOptions)) {
+      const value = message?.[key];
+      options[key] = typeof value === "string" && allowedOptions[key].includes(value) ? value : allowedOptions[key][0];
+    }
+    if (showing) applyOptions(document.documentElement);
+  }
+
   function applyPreferences(root, save = false) {
     root.dataset.readerTheme = preferences.theme;
+    applyOptions(root);
     root.style.setProperty("--reader-font-size", `${preferences.fontSize}px`);
     if (controls) {
       controls.smaller.disabled = preferences.fontSize <= 16;
@@ -166,6 +184,7 @@
         if (connection !== port) return;
         if (message?.type === "show") void showReader();
         else if (message?.type === "hide") hideReader();
+        else if (message?.type === "options") setOptions(message);
       });
       connection.onDisconnect.addListener(() => { if (port === connection) port = null; });
     }

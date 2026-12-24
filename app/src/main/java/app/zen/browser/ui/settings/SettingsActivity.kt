@@ -192,6 +192,7 @@ private enum class Section(val title: String, val icon: ImageVector) {
     ACCESSIBILITY("Accessibility", Icons.Outlined.Accessibility),
     ABOUT("About", Icons.Outlined.Info),
     // Pages below About: not listed on the Settings home (see [hiddenFromHome]); Back goes to [parent].
+    MODS("Mods", Icons.Outlined.Tune),
     LICENSES("Open-source licenses", Icons.Outlined.Info),
     PRIVACY_NOTICE("Privacy notice", Icons.Outlined.Info),
     LICENSE_APACHE("Apache License 2.0", Icons.Outlined.Info),
@@ -200,7 +201,7 @@ private enum class Section(val title: String, val icon: ImageVector) {
 }
 
 private val hiddenFromHome = setOf(
-    Section.PASSWORDS, Section.PERMISSIONS, Section.TRANSLATIONS,
+    Section.PASSWORDS, Section.PERMISSIONS, Section.TRANSLATIONS, Section.MODS,
     Section.LICENSES, Section.PRIVACY_NOTICE, Section.LICENSE_APACHE, Section.LICENSE_MPL, Section.LICENSE_OFL,
 )
 
@@ -208,6 +209,7 @@ private val hiddenFromHome = setOf(
 private fun Section?.parent(): Section? = when (this) {
     Section.PASSWORDS, Section.PERMISSIONS -> Section.PRIVACY
     Section.TRANSLATIONS -> Section.GENERAL
+    Section.MODS -> Section.APPEARANCE
     Section.LICENSES, Section.PRIVACY_NOTICE -> Section.ABOUT
     Section.LICENSE_APACHE, Section.LICENSE_MPL, Section.LICENSE_OFL -> Section.LICENSES
     else -> null
@@ -306,7 +308,8 @@ fun SettingsScreen(
                         Section.GENERAL -> GeneralSettings(viewModel, onLanguages = { section = Section.TRANSLATIONS })
                         Section.TRANSLATIONS -> TranslationSettings(viewModel)
                         Section.TABS -> TabsSettings(viewModel)
-                        Section.APPEARANCE -> AppearanceSettings(viewModel, hideToolbarWhileScrolling)
+                        Section.APPEARANCE -> AppearanceSettings(viewModel, hideToolbarWhileScrolling, onMods = { section = Section.MODS })
+                        Section.MODS -> ModsSettings(viewModel, snackbar)
                         Section.PRIVACY -> PrivacySettings(viewModel,
                             onPasswords = { section = Section.PASSWORDS },
                             onSiteSettings = { section = Section.PERMISSIONS })
@@ -434,11 +437,10 @@ private fun TabsSettings(viewModel: SettingsViewModel) {
 }
 
 @Composable
-private fun AppearanceSettings(viewModel: SettingsViewModel, hideToolbarWhileScrolling: Boolean) {
+private fun AppearanceSettings(viewModel: SettingsViewModel, hideToolbarWhileScrolling: Boolean, onMods: () -> Unit) {
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val toolbar by viewModel.toolbarPosition.collectAsStateWithLifecycle()
     val fullscreenBrowsing by viewModel.fullscreenBrowsing.collectAsStateWithLifecycle()
-    val tabSwipe by viewModel.tabSwipe.collectAsStateWithLifecycle()
     val accent by viewModel.accent.collectAsStateWithLifecycle()
     Group(stringResource(R.string.onboarding_theme_label), info = "Websites get the same light or dark preference.") {
         SegmentedGroup(
@@ -463,10 +465,10 @@ private fun AppearanceSettings(viewModel: SettingsViewModel, hideToolbarWhileScr
     }
     Group {
         SwitchRow("Hide toolbar while scrolling", hideToolbarWhileScrolling, { viewModel.set(PrefKeys.HIDE_TOOLBAR_WHILE_SCROLLING, it) })
-        SwitchRow("Swipe address bar to switch tabs", tabSwipe, { viewModel.set(PrefKeys.TAB_SWIPE, it) })
         SwitchRow(stringResource(R.string.fullscreen_browsing), fullscreenBrowsing, { viewModel.set(PrefKeys.FULLSCREEN_BROWSING, it) },
             info = stringResource(R.string.fullscreen_browsing_summary))
     }
+    Group { NavRow(null, stringResource(R.string.mods), null, onClick = onMods) }
 }
 
 @Composable
@@ -926,7 +928,7 @@ internal fun Group(label: String? = null, info: String? = null, content: @Compos
 
 /** The row title, with an (i) right after it when the name alone is not enough. */
 @Composable
-private fun RowScope.RowTitle(title: String, info: String?) {
+internal fun RowScope.RowTitle(title: String, info: String?) {
     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge)
         if (info != null) InfoButton(info, title)
@@ -954,7 +956,7 @@ private fun NavRow(icon: ImageVector?, title: String, value: String?, modifier: 
 }
 
 @Composable
-private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true, info: String? = null) {
+internal fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true, info: String? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -993,7 +995,7 @@ private fun RadioGroup(
 
 /** Two to four short choices as a pressed-in track with the chosen one raised. */
 @Composable
-private fun SegmentedGroup(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+internal fun SegmentedGroup(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
     ZenSegmented(
         options.map { it.first }, selected, onSelect,
         Modifier.fillMaxWidth().padding(horizontal = ZenSpacing.m, vertical = ZenSpacing.s),

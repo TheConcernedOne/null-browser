@@ -42,7 +42,7 @@ html[data-zen-reader] body {
   padding: 0 1.1rem 3rem;
   background: var(--reader-bg);
   color: var(--reader-fg);
-  font: var(--reader-font-size, 20px)/1.65 Georgia, "Noto Serif", serif;
+  font: var(--reader-font-size, 20px)/var(--reader-line, 1.65) var(--reader-family, Georgia, "Noto Serif", serif);
   overflow-wrap: anywhere;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -73,7 +73,17 @@ html[data-zen-reader] .zen-reader-toolbar select:focus-visible {
   outline: 2px solid var(--reader-link);
   outline-offset: 2px;
 }
-html[data-zen-reader] main { max-width: 38em; margin: auto; }
+/* Mods > Reading. reader.js only ever sets these attributes to words from a fixed list. */
+html[data-zen-reader][data-reader-font="sans"] { --reader-family: system-ui, "Noto Sans", sans-serif; }
+html[data-zen-reader][data-reader-font="mono"] { --reader-family: ui-monospace, "Noto Sans Mono", monospace; }
+html[data-zen-reader][data-reader-spacing="tight"] { --reader-line: 1.4; }
+html[data-zen-reader][data-reader-spacing="loose"] { --reader-line: 1.95; }
+/* Narrow also leaves more side space on a phone; Wide trims the side padding (the toolbar keeps its place). */
+html[data-zen-reader][data-reader-width="narrow"] { --reader-width: min(30em, 84%); }
+html[data-zen-reader][data-reader-width="wide"] { --reader-width: 48em; }
+html[data-zen-reader][data-reader-width="wide"] body { padding-inline: .5rem; }
+html[data-zen-reader][data-reader-width="wide"] .zen-reader-toolbar { padding-inline: .6rem; }
+html[data-zen-reader] main { max-width: var(--reader-width, 38em); margin: auto; }
 html[data-zen-reader] h1 { font-size: 1.8em; line-height: 1.2; margin: .5em 0; }
 html[data-zen-reader] h2, html[data-zen-reader] h3 { line-height: 1.3; }
 html[data-zen-reader] .zen-reader-meta,
