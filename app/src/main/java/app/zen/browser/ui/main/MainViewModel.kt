@@ -226,6 +226,15 @@ class MainViewModel @Inject constructor(
         if (_privateHidden.value) _downloadOffer.getAndUpdate { if (it?.isPrivate == true) null else it }?.takeIf { it.isPrivate }?.discard()
     }
 
+    /** A "New private tab" shortcut waiting for the passcode; memory only, forgotten when the address bar loses focus. */
+    var privateTabPending = false
+
+    fun requestPrivateTab() {
+        if (!privateHidden.value) { createNewTab(isPrivate = true); return }
+        privateTabPending = true
+        _events.tryEmit(BrowserEvent.FocusAddress)
+    }
+
     private val passcodes = PasscodeChecker()
 
     /** Suspends while the passcode hash is checked off the main thread; the caller must not search the text until it returns. */

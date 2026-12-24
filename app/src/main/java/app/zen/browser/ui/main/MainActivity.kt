@@ -282,7 +282,7 @@ class MainActivity : ComponentActivity() {
                 onboardingViewModel.awaitDecision()
                 when (request) {
                     ShortcutRequest.NewTab -> viewModel.createNewTab()
-                    ShortcutRequest.NewPrivateTab -> viewModel.createNewTab(isPrivate = true)
+                    ShortcutRequest.NewPrivateTab -> viewModel.requestPrivateTab()
                     else -> {
                         viewModel.awaitStartup()
                         viewModel.screenRequest.value = request
@@ -413,7 +413,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         )
     }
     LaunchedEffect(currentTabId, trayOpen, essentials.isEmpty()) { editingEssentials = false }
-    LaunchedEffect(addressFocused) { if (addressFocused) editingEssentials = false }
+    LaunchedEffect(addressFocused) { if (addressFocused) editingEssentials = false else viewModel.privateTabPending = false }
     val downloadOffer by viewModel.downloadOffer.collectAsStateWithLifecycle()
     val pagePrompt by viewModel.pagePrompt.collectAsStateWithLifecycle()
     val launchedPagePrompt by viewModel.launchedPagePrompt.collectAsStateWithLifecycle()
@@ -720,8 +720,13 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         onNavigate = viewModel::loadUrl,
         onPrivatePasscode = { input ->
             if (viewModel.tryUnlockPrivate(input)) {
-                trayStartPrivate = true
-                trayOpen = true
+                if (viewModel.privateTabPending) {
+                    viewModel.privateTabPending = false
+                    viewModel.createNewTab(isPrivate = true)
+                } else {
+                    trayStartPrivate = true
+                    trayOpen = true
+                }
                 true
             } else false
         },
