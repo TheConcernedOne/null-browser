@@ -5,7 +5,7 @@ _Owner: the lead session. Update at the end of every task. Keep this file under 
 ## Current goal
 Personal daily driver on a public community repo. **Latest release: v1.0.0** (2026-12-22, first Pocket Zen release; tag `v1.0.0` at 71d5c7f, APK 101,458,825 B, SHA-256 `e768c05c…968dbfce6`). It uses a new signing key, so it does not install over v0.6.1 or older (BUG-030). Roadmap: `orchestration/MVP.md`. Workflow rules: `AGENTS.md`, `docs/WORKFLOW.md`.
 Repo: https://github.com/oauracle/pocket-zen (public, MPL 2.0, branch `master`). Renamed 2026-12-20 and again 2026-12-22 (Pocket Zen); the older names `null-browser`, `zen-android-unofficial` and `Zen-android` redirect here; ignore any older URL.
-Version source of truth: `docs/WORKFLOW.md` > "Versions". The code is at `releaseTag = "v1.0.0"`, which is published (v0.6.2 was skipped; PR #41 content is in it).
+Version source of truth: `docs/WORKFLOW.md` > "Versions". The code is at `releaseTag = "v1.1.0"`, for the unreleased v1.1.0 (v1.0.0 is the latest published).
 
 ## In flight
 | Task | Lane | Files locked | Status |
