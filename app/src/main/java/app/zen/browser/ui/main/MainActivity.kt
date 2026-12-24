@@ -712,6 +712,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         onShare = { viewModel.currentUrl()?.let { share(it, currentTab?.title) } },
         onCopyLink = { viewModel.currentUrl()?.let(::copyLink) },
         onToggleDesktop = viewModel::toggleDesktopMode,
+        onSavePdf = viewModel::savePdf,
         onSettings = { openSettings() },
         onFind = { focusManager.clearFocus(); viewModel.openFind() },
         onToggleBookmark = viewModel::toggleBookmark,

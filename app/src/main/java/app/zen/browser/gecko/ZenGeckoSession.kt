@@ -701,6 +701,9 @@ class ZenGeckoSession(
         session.reload()
     }
 
+    /** The page as a PDF stream (Gecko 162 has it; checked with javap on the AAR). */
+    fun saveAsPdf(): GeckoResult<java.io.InputStream> = session.saveAsPdf()
+
     fun isDesktopMode(): Boolean = session.settings.userAgentMode == GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
 
     /** Returns the latest state delivered by Gecko's progress delegate. */

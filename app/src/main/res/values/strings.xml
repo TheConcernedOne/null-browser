@@ -162,4 +162,6 @@
     <string name="shortcut_new_private_tab_long">Open a new private tab</string>
     <string name="shortcut_bookmarks">Bookmarks</string>
     <string name="shortcut_downloads">Downloads</string>
+    <!-- Small wins: save page as PDF -->
+    <string name="menu_save_pdf">Save as PDF</string>
 </resources>

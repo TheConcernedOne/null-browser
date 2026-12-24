@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
@@ -192,6 +193,7 @@ class ToolbarActions(
     val onUblock: () -> Unit = {},
     val onTranslate: () -> Unit = {},
     val onReader: () -> Unit = {},
+    val onSavePdf: () -> Unit = {},
 )
 
 /**
@@ -496,7 +498,7 @@ fun BrowserToolbar(
                             isPinned = tab?.isPinned == true,
                             isEssential = tab?.isEssential == true, essentialCount = essentials.size,
                             canAddEssential = tab != null && canBeEssential(tab),
-                            canRead = runtime.readerable || runtime.readerView,
+                            canRead = runtime.readerable || runtime.readerView, isPdfPage = isPdfUrl(pageUrl),
                             canTranslate = translationsSupported && isHttpPage(pageUrl) && !runtime.readerView,
                             privateHidden = privateHidden, ublockAction = ublockAction, actions = actions)
                     }
@@ -637,6 +639,7 @@ private fun ToolbarMenu(
     ublockAction: ExtensionBrowserAction?,
     canTranslate: Boolean,
     canRead: Boolean,
+    isPdfPage: Boolean,
     actions: ToolbarActions,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -727,6 +730,12 @@ private fun ToolbarMenu(
                     enabled = hasPage,
                     leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
                     onClick = { run(actions.onCopyLink) },
+                )
+                if (showSavePdf(isPrivate)) DropdownMenuItem(
+                    text = { Text(stringResource(R.string.menu_save_pdf)) },
+                    enabled = hasSession && canSavePdf(hasPage, isPrivate, runtime.crashed || runtime.failed, isPdfPage),
+                    leadingIcon = { Icon(Icons.Outlined.PictureAsPdf, contentDescription = null) },
+                    onClick = { run(actions.onSavePdf) },
                 )
                 DropdownMenuItem(
                     text = { Text("Desktop site") },

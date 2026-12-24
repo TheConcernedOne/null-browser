@@ -42,6 +42,7 @@ import app.zen.browser.prefs.PASSCODE_UNREADABLE
 import app.zen.browser.prefs.readPasscodeFailClosed
 import app.zen.browser.prefs.PasscodeChecker
 import app.zen.browser.service.DownloadOffer
+import app.zen.browser.service.DownloadResult
 import app.zen.browser.service.Downloads
 import app.zen.browser.service.resolveDownloadName
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -1173,6 +1174,27 @@ class MainViewModel @Inject constructor(
             bookmarkWrites.withLock {
                 if (change.added) bookmarkDao.delete(change.bookmark.url) else bookmarkDao.add(change.bookmark)
             }
+        }
+    }
+
+    /** Saves the page as a PDF through the download service. Not for private tabs. */
+    fun savePdf() {
+        val tab = currentTab() ?: return
+        val session = sessions[tab.id] ?: return
+        val url = currentUrl() ?: return
+        val state = runtime.value[tab.id]
+        if (!canSavePdf(true, tab.isIncognito, state?.crashed == true || state?.failed == true, isPdfUrl(url))) return
+        val name = pdfFileName(tab.title, displayHost(url))
+        _events.tryEmit(BrowserEvent.Message("Saving PDF…"))
+        viewModelScope.launch {
+            val stream = try {
+                withTimeoutOrNull(PDF_SAVE_TIMEOUT_MS) { session.saveAsPdf().await() }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                null
+            }
+            if (stream == null) Downloads.report(DownloadResult.Failed(name))
+            else Downloads.start(getApplication(), DownloadOffer(Downloads.newId(), name, "application/pdf", null, stream))
         }
     }
 
