@@ -659,7 +659,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.restoreClosedTab()
                 }
-                BrowserEvent.FocusAddress -> runCatching { addressFocus.requestFocus() }
+                BrowserEvent.FocusAddress -> { trayOpen = false; runCatching { addressFocus.requestFocus() } }
                 is BrowserEvent.BookmarkChanged -> scope.launch {
                     if (event.isPrivate && viewModel.privateHidden.value) return@launch
                     snackbar.currentSnackbarData?.dismiss()
@@ -689,7 +689,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         }
     }
 
-    BrowserSystemBars(fullscreen, immersivePage, hideBrowsingChrome) {
+    BrowserSystemBars(fullscreen, immersivePage, hideBrowsingChrome && glance == null) {
         lastReveal = browsingChromeReveal(PageSwipe.UP, lastReveal, SystemClock.uptimeMillis())
     }
 
@@ -1085,9 +1085,11 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     }
 
     bookmarkEditing?.let { saved ->
-        BookmarkSheet(saved.bookmark, bookmarkFolders, onCreateFolder = viewModel::createBookmarkFolder,
-            onDone = { title, folderId -> bookmarkEditing = null; viewModel.editBookmark(saved.bookmark.url, title, folderId, saved.isPrivate) },
-            onRemove = { bookmarkEditing = null; viewModel.removeBookmark(saved.bookmark.url, saved.isPrivate) })
+        BrowserModeTheme(saved.isPrivate) {
+            BookmarkSheet(saved.bookmark, bookmarkFolders, onCreateFolder = viewModel::createBookmarkFolder,
+                onDone = { title, folderId -> bookmarkEditing = null; viewModel.editBookmark(saved.bookmark.url, title, folderId, saved.isPrivate) },
+                onRemove = { bookmarkEditing = null; viewModel.removeBookmark(saved.bookmark.url, saved.isPrivate) })
+        }
     }
     bookmarkMenu?.let { bookmark ->
         BookmarkRowMenu(bookmark, bookmarkFolders, onCreateFolder = viewModel::createBookmarkFolder,
