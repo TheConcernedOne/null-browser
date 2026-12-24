@@ -44,8 +44,8 @@ class ClearOnExitTest {
         assertEquals(setOf(ExitClearItem.CACHE), itemsToEnable(setOf(ExitClearItem.CACHE)))
     }
 
-    @Test fun startClearNeedsTheFeaturePendingAndTheFirstBrowserOfTheProcess() {
-        assertTrue(shouldClearOnStart(enabled = true, pending = true, firstInProcess = true))
+    @Test fun startClearNeedsTheFeaturePendingAndARunTheUserLeft() {
+        assertTrue(shouldClearOnStart(enabled = true, pending = true, lastRunLeft = true))
         assertFalse(shouldClearOnStart(false, true, true))
         assertFalse(shouldClearOnStart(true, false, true))
         // Android recreated the browser in the same process: the flag is this run's own, so nothing is cleared.

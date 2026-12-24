@@ -359,3 +359,11 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-24 (branch `fix/audit-data`): both folder deletes return the rows they took, in one transaction; Undo adds only missing rows and puts back the folder of rows nobody changed. Test: `BookmarkDaoTest.deletingAFolderReturnsTheRowsItTookAndUndoKeepsNewerOnes` (not run by the author).
 - tried and failed: none.
 - tags: bookmarks, database, undo
+
+## BUG-038: Reopening right after Quit raced the clear-on-exit job
+- symptom: with Clear on exit on, reopening Zen right after Quit could restore tabs that the old job then deleted, and the new run lost its pending flag; a failed clear was not retried until the process died.
+- where: `privacy/ClearOnExit.kt` (`startGate`, `clearIfPending`), `ui/main/MainActivity.kt` (`onDestroy`).
+- root cause: `gateRan` only knew "first start in this process", so a second start skipped both the lock and the pending flag. Android can also destroy the old screen after the new one has started.
+- fix: 2026-12-24 (branch `fix/audit-data`): the finishing screen reports `leave()` in onPause; the next start stops a running exit clear, does the whole clear itself and sets its own flag under the same lock; a late exit job does nothing once a new run has started. Test: `ExitClearTest` (not run by the author; not tried on a phone).
+- tried and failed: none.
+- tags: privacy, clear-on-exit, race, data-loss

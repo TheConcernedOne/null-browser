@@ -142,6 +142,7 @@ class MainActivity : ComponentActivity() {
     private var pipTabId: String? = null
     private var pipCandidate: MediaPlaybackState? = null
     private var pipAllowed = false
+    private var reportedLeaving = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -185,10 +186,23 @@ class MainActivity : ComponentActivity() {
         openFromIntent(intent)
     }
 
+    // Android may destroy this screen only after the next one started, so leaving is reported as soon as it is known.
+    override fun onPause() {
+        super.onPause()
+        reportLeaving()
+    }
+
     override fun onDestroy() {
         super.onDestroy()
-        // Only when the user leaves: not for a rotation or a recreated activity, and not when Android reclaims it.
-        if (isFinishing && !isChangingConfigurations) (application as ZenBrowserApp).exitClear.clearIfPending()
+        reportLeaving() // finished while already stopped: no onPause then
+        if (reportedLeaving) (application as ZenBrowserApp).exitClear.clearIfPending()
+    }
+
+    /** Only when the user leaves: not for a rotation or a recreated activity, and not when Android reclaims it. */
+    private fun reportLeaving() {
+        if (!isFinishing || isChangingConfigurations || reportedLeaving) return
+        reportedLeaving = true
+        (application as ZenBrowserApp).exitClear.leave()
     }
 
     override fun onStart() {
