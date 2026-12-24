@@ -314,7 +314,7 @@ class MainViewModel @Inject constructor(
         val private = tab.isIncognito
         val id = "glance-" + UUID.randomUUID()
         val session = ZenGeckoSession(
-            context = getApplication(), tabId = id, isIncognito = private,
+            context = getApplication(), tabId = id, isIncognito = private, allowExtensionInstall = false,
             historyRecorder = historyRecorder.takeIf { glanceRecordsHistory(private) },
         )
         fun update(change: (GlanceState) -> GlanceState) { if (glanceSession === session) _glance.update { it?.let(change) } }
@@ -322,7 +322,9 @@ class MainViewModel @Inject constructor(
             override fun onLocationChange(url: String) = update { it.copy(url = url) }
             override fun onTitleChange(title: String) = update { it.copy(title = title) }
             override fun onLoadRequest(request: GeckoSession.NavigationDelegate.LoadRequest) = classifyLink(request.uri) != LinkTarget.WEB
-            override fun onPageStart(url: String) = update { it.copy(progress = 0, failed = false) }
+            override fun onPageStart(url: String) = update { it.copy(progress = 0, failed = glanceFailedAfterPageStart(it.failed, url), secure = false) }
+            override fun onSecurityChange(security: SiteSecurity) = update { it.copy(secure = security.isSecure) }
+            override fun onCrashChange(crashed: Boolean) { if (crashed && glanceSession === session) closeGlance() }
             override fun onPageStop(success: Boolean) = update { it.copy(progress = null) }
             override fun onHistoryChange(canGoBack: Boolean, canGoForward: Boolean) = update { it.copy(canGoBack = canGoBack) }
             override fun onLoadFailed(failed: Boolean) = update { it.copy(failed = failed) }
@@ -337,6 +339,8 @@ class MainViewModel @Inject constructor(
         _glance.value = GlanceState(url, private)
         session.loadUrl(url)
         trimSessions()
+        // Every tab session may be protected (current tab, private keeper): then there is no room for the card.
+        if (sessionsOverBudget(sessions.size, true, maxLiveSessions) > 0) closeGlance()
     }
 
     fun closeGlance() {
@@ -345,6 +349,8 @@ class MainViewModel @Inject constructor(
         _glanceSession.value = null
         _glance.value = null
         session.destroy()
+        // Destroying the card detached its extension session; make the current tab the active one again.
+        currentTab()?.let { sessions[it.id] }?.setVisible(true)
     }
 
     /** System Back inside the card: one page back, then close. */
