@@ -164,8 +164,8 @@ class ExitClear(
                     val dao = database.tabDao()
                     val thumbnails = ThumbnailStore(context)
                     dao.allTabs().filter { !it.isIncognito && !it.isEssential && !it.isPinned }.forEach {
-                        thumbnails.delete(it.id) // the page picture goes first, so a failed row delete never leaves one behind
-                        dao.deleteTab(it.id)
+                        // The page picture goes first; if it cannot be deleted its tab row stays, so the retry still finds it.
+                        if (thumbnails.delete(it.id)) dao.deleteTab(it.id) else ok = false
                     }
                 }
                 ok

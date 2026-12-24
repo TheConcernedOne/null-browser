@@ -367,3 +367,11 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-24 (branch `fix/audit-data`): the finishing screen reports `leave()` in onPause; the next start stops a running exit clear, does the whole clear itself and sets its own flag under the same lock; a late exit job does nothing once a new run has started. Test: `ExitClearTest` (not run by the author; not tried on a phone).
 - tried and failed: none.
 - tags: privacy, clear-on-exit, race, data-loss
+
+## BUG-039: Clear on exit reported success with a page thumbnail left on disk
+- symptom: when a thumbnail file could not be deleted, its tab row was deleted anyway and the clear counted as done, so nothing could find the file again.
+- where: `privacy/ClearOnExit.kt` (`clear`).
+- root cause: the false result of `ThumbnailStore.delete` was ignored.
+- fix: 2026-12-24 (branch `fix/audit-data`): the tab row stays and the clear counts as failed, so the pending flag makes the next start retry. Test: `ExitClearTest.aThumbnailThatCannotBeDeletedKeepsItsTabForTheRetry` (not run by the author).
+- tried and failed: none.
+- tags: privacy, clear-on-exit, thumbnails

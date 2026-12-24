@@ -134,6 +134,23 @@ class ExitClearTest {
         assertEquals(emptySet<String>(), tabIds())
     }
 
+    @Test fun aThumbnailThatCannotBeDeletedKeepsItsTabForTheRetry() = runBlocking<Unit> {
+        assertTrue(start())
+        addTab("stuck")
+        addTab("other")
+        val picture = File(context.cacheDir, "thumbnails/stuck.webp")
+        assertTrue(File(picture, "child").mkdirs()) // a folder with something in it: File.delete() returns false
+        exit.leave()
+
+        exit.clearIfPending().join()
+        assertEquals(setOf("stuck"), tabIds())
+        assertTrue(pending.exists())
+
+        assertTrue(picture.deleteRecursively())
+        assertTrue(start())
+        assertEquals(emptySet<String>(), tabIds())
+    }
+
     @Test fun switchingTheSettingOffStopsARunningExitClear() = runBlocking<Unit> {
         engine = { awaitCancellation() }
         assertTrue(start())
