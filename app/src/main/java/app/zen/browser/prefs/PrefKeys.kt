@@ -46,6 +46,12 @@ object PrefKeys {
     const val MODS_PULL_TO_REFRESH = "zen.mods.pull_to_refresh"
     const val MODS_HAPTICS = "zen.mods.haptics"
 
+    // Bookmark folders on the new tab (see BookmarkPrefs.kt)
+    /** Id of the folder the new tab shows, "" for none. */
+    const val BOOKMARKS_NEWTAB_FOLDER = "zen.bookmarks.newtab_folder"
+    /** Id of the folder the star saves to, "" for the top level. Never written from a private tab. */
+    const val BOOKMARKS_LAST_FOLDER = "zen.bookmarks.last_folder"
+
     // Tabs and workspaces
     /** "select_previous" | "select_next" */
     const val CLOSE_TAB_BEHAVIOR = "zen.tabs.close_behavior"
