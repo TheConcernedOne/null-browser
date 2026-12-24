@@ -37,7 +37,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -144,7 +143,7 @@ internal fun BookmarkRowMenu(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var moving by rememberSaveable { mutableStateOf(false) }
+    var moving by remember { mutableStateOf(false) }
     ZenBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = ZenSpacing.l)) {
             if (moving) {
@@ -168,8 +167,8 @@ internal fun BookmarkSheet(
     onCreateFolder: suspend (String) -> BookmarkFolder?,
     onRemove: () -> Unit,
 ) {
-    var title by rememberSaveable { mutableStateOf(bookmark.title) }
-    var folderId by rememberSaveable { mutableStateOf(bookmark.folderId) }
+    var title by remember { mutableStateOf(bookmark.title) }
+    var folderId by remember { mutableStateOf(bookmark.folderId) }
     ZenBottomSheet(onDismissRequest = { onDone(title, folderId) }) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = ZenSpacing.l).padding(bottom = ZenSpacing.l)) {
             ZenTextField(title, { title = it }, Modifier.fillMaxWidth(), label = stringResource(R.string.bookmark_title_label))
@@ -192,9 +191,9 @@ private fun FolderPicker(
     sidePadding: Int = 16,
     onPick: (String?) -> Unit,
 ) {
-    var creating by rememberSaveable { mutableStateOf(false) }
-    var name by rememberSaveable { mutableStateOf("") }
-    var refused by rememberSaveable { mutableStateOf(false) }
+    var creating by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var refused by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     if (creating) {
         Column(Modifier.padding(horizontal = sidePadding.dp), verticalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {

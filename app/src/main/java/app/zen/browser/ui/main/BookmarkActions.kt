@@ -46,6 +46,11 @@ internal class BookmarkActions(private val dao: BookmarkDao, private val prefs: 
     }
 
     suspend fun undo(change: BrowserEvent.BookmarkChanged) {
-        if (change.added) dao.delete(change.bookmark.url) else dao.add(change.bookmark)
+        when (change.kind) {
+            BrowserEvent.BookmarkChanged.Kind.Saved -> dao.delete(change.bookmark.url)
+            BrowserEvent.BookmarkChanged.Kind.Removed -> dao.add(change.bookmark)
+            // Only the folder goes back: a bookmark deleted or renamed since is left alone.
+            BrowserEvent.BookmarkChanged.Kind.Moved -> dao.moveToFolder(change.bookmark.url, change.bookmark.folderId)
+        }
     }
 }

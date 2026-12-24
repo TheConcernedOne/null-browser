@@ -408,7 +408,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     val pinBrowsingChrome = needsToolbar || (runtime.isLoading && !runtime.hasShownPage) ||
         siteInfoOpen || translationOpen || linkContext != null ||
         extensionPopup != null || extensionPrompt != null || extensionError != null ||
-        pagePrompt != null || downloadOffer != null || external != null || essentialMenuId != null
+        pagePrompt != null || downloadOffer != null || external != null || essentialMenuId != null || bookmarkEditing != null
     var lastReveal by remember(currentTabId, immersivePage, pinBrowsingChrome) { mutableStateOf<Long?>(null) }
     val hideBrowsingChrome = immersivePage && !pinBrowsingChrome && lastReveal == null
     LaunchedEffect(lastReveal) {
@@ -621,11 +621,12 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                 }
                 BrowserEvent.FocusAddress -> runCatching { addressFocus.requestFocus() }
                 is BrowserEvent.BookmarkChanged -> scope.launch {
+                    if (event.isPrivate && viewModel.privateHidden.value) return@launch
                     snackbar.currentSnackbarData?.dismiss()
                     val result = snackbar.showSnackbar(bookmarkMessage(context, event),
                         actionLabel = context.getString(if (event.added) R.string.bookmark_change else R.string.pin_undo),
                         duration = SnackbarDuration.Long)
-                    if (result == SnackbarResult.ActionPerformed) { if (event.added) bookmarkEditing = event else viewModel.undoBookmark(event) }
+                    if (result == SnackbarResult.ActionPerformed) { if (event.added) { if (!(event.isPrivate && viewModel.privateHidden.value)) bookmarkEditing = event } else viewModel.undoBookmark(event) }
                 }
             }
         }
@@ -1000,6 +1001,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     LaunchedEffect(isPrivate) {
         if (isPrivate) {
             essentialMenuId = null
+            bookmarkMenu = null
             addEssentialOpen = false
         }
     }
