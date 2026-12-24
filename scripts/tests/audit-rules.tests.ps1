@@ -80,7 +80,7 @@ foreach ($f in 'app/schemas/a.json', 'app/src/main/AndroidManifest.xml', 'app/bu
   if (-not (Test-Risky @($f) 'x')) { Write-Output "FAIL: should be risky: $f"; exit 1 }; $script:count++
 }
 if (Test-Risky @('README.md', 'docs/WORKFLOW.md') 'x') { Write-Output 'FAIL: docs are not risky'; exit 1 }
-foreach ($f in 'app/src/main/java/app/zen/browser/gecko/HistoryRules.kt', 'app/src/main/java/app/zen/browser/ui/history/HistoryViewModel.kt', 'app/src/main/java/app/zen/browser/model/HistoryEntry.kt', 'app/src/main/java/app/zen/browser/ui/main/PrivateTabs.kt', 'app/src/main/java/app/zen/browser/gecko/EngineSettings.kt', 'app/src/main/java/app/zen/browser/model/SavedLogin.kt', 'app/src/main/java/app/zen/browser/gecko/PagePrompts.kt', 'app/src/main/java/app/zen/browser/ui/main/LinkInApps.kt', 'app/src/main/java/app/zen/browser/gecko/ExternalLinks.kt', 'app/src/main/java/app/zen/browser/ui/main/IncomingIntent.kt', 'app/src/main/java/app/zen/browser/service/DownloadNaming.kt') {
+foreach ($f in 'app/src/main/java/app/zen/browser/gecko/HistoryRules.kt', 'app/src/main/java/app/zen/browser/ui/history/HistoryViewModel.kt', 'app/src/main/java/app/zen/browser/model/HistoryEntry.kt', 'app/src/main/java/app/zen/browser/ui/main/PrivateTabs.kt', 'app/src/main/java/app/zen/browser/gecko/EngineSettings.kt', 'app/src/main/java/app/zen/browser/model/SavedLogin.kt', 'app/src/main/java/app/zen/browser/gecko/PagePrompts.kt', 'app/src/main/java/app/zen/browser/ui/main/LinkInApps.kt', 'app/src/main/java/app/zen/browser/gecko/ExternalLinks.kt', 'app/src/main/java/app/zen/browser/ui/main/IncomingIntent.kt', 'app/src/main/java/app/zen/browser/service/DownloadNaming.kt', 'app/src/main/java/app/zen/browser/ui/main/PagePromptUi.kt', 'app/src/main/java/app/zen/browser/service/DownloadService.kt', 'app/src/main/java/app/zen/browser/ui/main/ThumbnailStore.kt') {
   if (-not (Test-Risky @($f) 'x')) { Write-Output "FAIL: should be risky: $f"; exit 1 }; $script:count++
   if (-not (Test-Path (Join-Path $PSScriptRoot "../../$f"))) { Write-Output "FAIL: $f was moved or renamed: update audit-rules.ps1"; exit 1 }; $script:count++
 }
@@ -91,6 +91,10 @@ foreach ($f in 'app/src/main/java/app/zen/browser/prefs/PrivatePasscode.kt', 'ap
 foreach ($c in @(@('codex', $true, 1, 0, $true), @('claude', $true, 1, 1, $false), @('claude,codex', $true, 1, 0, $true), @('claude', $false, 1, 0, $false), @('claude', $false, 0, 1, $true), @('claude', $true, 0, 2, $false), @('codex', $false, 0, 1, $true), @('claude', $true, 2, 0, $false))) {
   if ((Test-NeedClaude ($c[0] -split ',') $c[1] $c[2] $c[3]) -ne $c[4]) { Write-Output "FAIL: need-claude $($c -join ' ')"; exit 1 }; $script:count++
 }
+# The rename check must also run when app source changes, and audit.ps1 must offer the override for files outside the list.
+if ((Get-Content (Join-Path $PSScriptRoot '..\..\.github\workflows\audit-tests.yml') -Raw) -notmatch "app/src/main/java/\*\*") { Write-Output 'FAIL: audit-tests.yml must run on app source changes'; exit 1 }; $script:count++
+$auditText = Get-Content (Join-Path $PSScriptRoot '..\audit.ps1') -Raw
+if ($auditText -notmatch '\[switch\]\$ForceRisky' -or $auditText -notmatch '\$ForceRisky -or \(Test-Risky') { Write-Output 'FAIL: audit.ps1 lost -ForceRisky'; exit 1 }; $script:count++
 # The two "test" jobs must not share a name.
 if ((Get-Content (Join-Path $PSScriptRoot '..\..\.github\workflows\audit-tests.yml') -Raw) -match '(?m)^  test:') { Write-Output 'FAIL: audit-tests.yml job name collides with ci.yml'; exit 1 }; $script:count++
 # The gate must run from the base branch and never check out the PR's code.

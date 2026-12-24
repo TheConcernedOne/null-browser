@@ -2,7 +2,7 @@ name: Audit rules test
 
 on:
   pull_request:
-    paths: ['scripts/**', '.github/workflows/audit*.yml']
+    paths: ['scripts/**', '.github/workflows/audit*.yml', 'app/src/main/java/**']
 
 permissions:
   contents: read
