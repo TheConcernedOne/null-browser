@@ -89,6 +89,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -965,6 +966,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                         },
                     )
         }
+        // A private page may bleed under the status bar, whose icons are light: keep plum behind them, over the page.
+        if (isPrivate) Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(barStrip))
 
         // The tab manager covers the whole screen, as in Firefox. The page stays composed underneath, so
         // returning to it is instant.

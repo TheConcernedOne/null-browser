@@ -311,3 +311,43 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - tried and failed: none.
 - not fixed here (cannot be confirmed without the phone): select-all racing the keyboard and the address field focusing itself at cold start (`ZenChrome.kt`, the focus event comes from `MainViewModel.kt`), Settings focus behind the glass bar, light status icons over a bright private page, welcome button highlight, private title in short windows.
 - tags: ui, contrast, privacy, cleanup
+
+## BUG-032: First key typed into the address bar is lost after the field gains focus
+- symptom: tapping the address field and typing at once could drop or replace the first character.
+- where: `ui/main/ZenChrome.kt`, `LaunchedEffect(focused)`.
+- root cause: select-all ran after `withFrameNanos`, so a key typed in that frame was selected and replaced by the next key.
+- fix: 2026-12-24 (branch `fix/backlog-bugs-2`): select all and set the pending flag in `onFocusChanged`; `keepSelectAll` keeps it only while the text is unchanged. Test: `AddressSelectAllTest`.
+- tried and failed: none. Not run on a phone.
+- tags: ui, address-bar
+
+## BUG-033: Settings keyboard focus lands behind the frosted bar
+- symptom: tabbing through Settings with a keyboard scrolled the focused row under the glass top bar.
+- where: `ui/settings/SettingsActivity.kt` (the list and the scrolling pages).
+- root cause: the pages scroll under the bar with content padding, and the default bring-into-view measures against the whole viewport, ignoring the bar and the bottom inset.
+- fix: 2026-12-24 (branch `fix/backlog-bugs-2`): `KeepFocusClear` provides a `BringIntoViewSpec` using `bringIntoViewDistance`. Test: `BringIntoViewTest`. Not run on a phone or with a keyboard.
+- tried and failed: none.
+- tags: ui, settings, keyboard
+
+## BUG-034: Light status icons over a bright private page
+- symptom: in a private tab with full-screen browsing, the light status bar icons were unreadable over a white page.
+- where: `ui/main/MainActivity.kt` (page area, `SystemBarIcons(isPrivate)`).
+- root cause: private tabs force light icons, but the page bleeds under the status bar when the toolbar is hidden or the page is immersive, so nothing dark sat behind them.
+- fix: 2026-12-24 (branch `fix/backlog-bugs-2`): a private tab always draws the plum `barStrip` over the status bar inset, above the page; the icon colour is unchanged. Test: `PrivateStatusBackingTest` (source check; not seen on a phone).
+- tried and failed: none.
+- tags: ui, private, status-bar
+
+## BUG-035: Private title cut off in very short windows
+- symptom: in a window about 640x200dp, or with 200% text, the "Private tab" title of the new private tab page was clipped.
+- where: `ui/main/BrowserViewport.kt` (the private branch of the new-tab page). `TabTray.kt:668` (the Tabs/Private labels) already shrinks its text to one line, so it was left alone.
+- root cause: the tile, gap and title sat in a fixed, centred column that could not scroll.
+- fix: 2026-12-24 (branch `fix/backlog-bugs-2`): the column scrolls and is at least as tall as the window, so it stays centred when there is room. Test: `PrivatePageShortWindowTest` (source check; no render test, Gradle was not run).
+- tried and failed: none.
+- tags: ui, private, layout
+
+## BUG-036: Welcome button highlight spills outside the button
+- symptom: during the welcome entrance, the light sweep over the main button showed in its corners and shadow.
+- where: `ui/onboarding/WelcomeContent.kt`, `welcomeLightSweep` on `WelcomePrimaryAction`.
+- root cause: the sweep draws a plain rectangle over the button's full bounds, outside its rounded shape.
+- fix: 2026-12-24 (branch `fix/backlog-bugs-2`): `welcomeLightSweep` takes `clipTo`; the main button passes its shape. Test: `WelcomeSweepTest` (source check; no render test, Gradle was not run).
+- tried and failed: none.
+- tags: ui, onboarding
