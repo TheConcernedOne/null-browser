@@ -14,7 +14,8 @@ $RiskyPatterns = @(
   '(Password|ImportFirefox)\w*\.kt$'
   '/(MainActivity|SettingsActivity|ZenBrowserApp)\.kt$'   # permission, passcode and restore code
   '/(HistoryRules|HistoryViewModel|HistoryEntry|PrivateTabs|EngineSettings|SavedLogin|PagePrompts)\.kt$'   # history, private tabs, tracking settings, logins
-  '/(LinkInApps|ExternalLinks|IncomingIntent|DownloadNaming)\.kt$'   # links and file names from outside
+  '/(LinkInApps|ExternalLinks|IncomingIntent|DownloadNaming|DownloadList|DownloadsActivity)\.kt$'   # links and file names from outside
+  '/(PagePromptUi|DownloadService|ThumbnailStore)\.kt$'   # page prompts, downloads, stored page thumbnails
   '/assets/extensions/'
   'AndroidManifest\.xml$'
   'Permission\w*\.kt$'
@@ -57,6 +58,11 @@ function Test-NeedClaude([string[]]$Authors, [bool]$Risky, [int]$Passed, [int]$F
 # HTML comments and fenced code are not part of the PR's text, whichever opens first. An unclosed fence hides the rest.
 $NotText = '(?ms)<!--.*?(?:-->|\z)|^[ \t]{0,3}(`{3,}|~{3,}).*?(^[ \t]{0,3}\1[`~]*[ \t]*\r?$|\z)'
 
+# A PR audited with -ForceRisky says so in its block; the check then holds it to the risky rules (stricter only).
+function Test-ClaimsRisky([string]$Body) {
+  ("$Body" -replace $NotText, '') -match '(?ms)^## Audit[ \t]*\r?$(?:(?!^## ).)*?^Risk:[ \t]*risky[ \t]*\r?$'
+}
+
 # Returns the list of problems with a PR body; empty means it passes.
 function Get-AuditProblems([string]$Body, [string]$Head, [string]$Base, [string[]]$Files, [string]$Branch) {
   $sections = [regex]::Matches(("$Body" -replace $NotText, ''), '(?ms)^## Audit[ \t]*\r?$(.*?)(?=^## |\z)')
@@ -97,7 +103,7 @@ function Get-AuditProblems([string]$Body, [string]$Head, [string]$Base, [string[
   if ($both) { $problems += "$($both -join ', ') is listed as both completed and failed" }
 
   # One rule: short of the required number of outside auditors, every other outside auditor must have been tried.
-  $risky = Test-Risky $Files $Branch
+  $risky = (Test-Risky $Files $Branch) -or (Test-ClaimsRisky $Body)
   $want = if ($risky) { 2 } else { 1 }
   $eligible = @($AuditorVendor.Keys | Where-Object { $AuditorVendor[$_] -notin $authors })
   $outside = @($passed | Where-Object { $_ -in $eligible })

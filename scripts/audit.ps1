@@ -22,7 +22,8 @@ param(
   [string]$Goal = '(not given)',
   [ValidateSet('medium', 'high')][string]$Effort = 'high',
   [string]$GeminiModel,
-  [int]$TimeoutMinutes = 20
+  [int]$TimeoutMinutes = 20,
+  [switch]$ForceRisky   # a change that handles private data or security in a file outside the rules list
 )
 $ErrorActionPreference = 'Continue'
 . (Join-Path $PSScriptRoot 'audit-rules.ps1')
@@ -44,7 +45,7 @@ if ($LASTEXITCODE -ne 0 -or (git ls-files --others --exclude-standard)) { Fail '
 function Get-Tree { (@(git rev-parse HEAD) + @(git status --porcelain) + @(git diff HEAD)) -join "`n" }
 $before = Get-Tree
 
-$risky = Test-Risky $files $branch
+$risky = $ForceRisky -or (Test-Risky $files $branch)
 $outside = @('codex', 'gemini' | Where-Object { $_ -notin $authors })
 $want = if ($risky) { 2 } else { 1 }
 

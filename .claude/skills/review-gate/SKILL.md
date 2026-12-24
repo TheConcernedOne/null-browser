@@ -8,7 +8,7 @@ description: Audit the full diff of a sensitive change with a different vendor t
 Rules (what needs an audit, who audits, fallback): `AGENTS.md` "Audit".
 
 1. **Get the diff ready.** Everything committed, including STATE and DECISIONS edits (a later commit makes the audit stale). Run your area's tests first and keep the output.
-2. **Run it:** `.\scripts\audit.ps1 -Author <claude|codex|gemini|human> -Goal "<3 lines>"`. Run it in the background; it can take several minutes per auditor.
+2. **Run it:** `.\scripts\audit.ps1 -Author <claude|codex|gemini|human> -Goal "<3 lines>"` (add `-ForceRisky` when the change is outside the rules list but handles private data or security). Run it in the background; it can take several minutes per auditor.
 3. **Exit 3:** spawn one `Agent` (`subagent_type: general-purpose`, `model: opus`) with the brief file the script names, then replace the `TODO` lines. If Claude wrote some of the code this is the same-vendor fallback (normal change, or second auditor of a risky one): give the reason on the `Fallback:` line.
    **Exit 2:** a risky change and no outside auditor ran. Wait and run it again.
 4. **Read the findings, don't trust them.** Check each cited `file:line` yourself. A wrong one gets `declined: <why>`.
