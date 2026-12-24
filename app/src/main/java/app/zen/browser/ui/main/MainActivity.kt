@@ -12,6 +12,7 @@ import app.zen.browser.prefs.effectiveToolbarMode
 import app.zen.browser.ui.theme.ZenPrivateColorScheme
 import app.zen.browser.ui.theme.ZenSnackbarHost
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
 import app.zen.browser.ui.theme.LocalZenChrome
@@ -765,7 +766,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     // The Zen ground covers the whole window, under the status bar too; the page floats on it as a card.
     Surface(color = colors.background, contentColor = colors.onSurface) {
     CompositionLocalProvider(LocalZenChrome provides if (isPrivate) ZenPrivateChrome else LocalZenChrome.current) {
-    Box(Modifier.fillMaxSize().zenGround()) {
+    Box(Modifier.fillMaxSize().zenGround().then(if (glance != null) Modifier.clearAndSetSemantics {} else Modifier)) {
         val back = resolveBackAction(
             fullscreen = fullscreen,
             tabsPanelOpen = trayOpen,

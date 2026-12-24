@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -96,7 +97,7 @@ fun GlanceCard(state: GlanceState, session: ZenGeckoSession?, onClose: () -> Uni
             var drag by remember { mutableFloatStateOf(0f) }
             val closeAt = with(LocalDensity.current) { CloseDrag.toPx() }
             Column(
-                Modifier.fillMaxWidth().fillMaxHeight(0.92f).windowInsetsPadding(WindowInsets.statusBars)
+                Modifier.fillMaxWidth().fillMaxHeight(0.92f).semantics { paneTitle = "Glance" }.windowInsetsPadding(WindowInsets.statusBars)
                     .padding(horizontal = 6.dp).offset { IntOffset(0, drag.roundToInt()) }.zenSheet(shape).clip(shape),
             ) {
                 // The handle and title are the drag area.

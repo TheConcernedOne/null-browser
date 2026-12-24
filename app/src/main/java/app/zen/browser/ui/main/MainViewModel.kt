@@ -329,6 +329,13 @@ class MainViewModel @Inject constructor(
         if (!glanceCanOpen(url)) return
         val tab = currentTab() ?: return
         if (tab.isIncognito && _privateHidden.value) return
+        // Only sessions that can't be suspended block the card; with no room, say so instead of opening.
+        val suspendable = suspendableSessionIds(sessions.keys.toList(), _currentTabId.value, _privateTabs.value.mapTo(HashSet()) { it.id }, playingSessionIds())
+            .filterNot { it in pendingPagePrompts }.size
+        if (!glanceHasRoom(sessions.size, suspendable, maxLiveSessions)) {
+            _events.tryEmit(BrowserEvent.Message("Close a tab to use Glance"))
+            return
+        }
         closeGlance()
         if (_findOpen.value) closeFind() // its Back handler would otherwise act behind the card
         val private = tab.isIncognito
@@ -348,6 +355,16 @@ class MainViewModel @Inject constructor(
             override fun onPageStop(success: Boolean) = update { it.copy(progress = null) }
             override fun onHistoryChange(canGoBack: Boolean, canGoForward: Boolean) = update { it.copy(canGoBack = canGoBack) }
             override fun onLoadFailed(failed: Boolean) = update { it.copy(failed = failed) }
+            override fun onFirstContentfulPaint() = update { it.copy(hasShownPage = true) }
+        }
+        // A download goes the normal way (the offer owns the response); the card closes if it has no page to show.
+        session.downloadListener = object : ZenGeckoSession.DownloadListener {
+            override fun onDownloadRequest(request: WebResponse, fromNavigation: Boolean) {
+                if (glanceSession !== session) return
+                val shown = _glance.value?.hasShownPage == true
+                offerDownload(tab, session, request, fromNavigation)
+                if (glanceClosesAfterDownload(shown)) closeGlance()
+            }
         }
         session.progressListener = object : ZenGeckoSession.ProgressListener {
             override fun onProgress(progress: Float) = update { if (it.progress == null) it else it.copy(progress = progress.toInt().coerceIn(0, 100)) }
@@ -358,6 +375,7 @@ class MainViewModel @Inject constructor(
         glanceSession = session
         _glanceSession.value = session
         _glance.value = GlanceState(url, private)
+        refreshPagePrompt()
         session.loadUrl(url)
         trimSessions()
         // Every tab session may be protected (current tab, private keeper): then there is no room for the card.
@@ -369,6 +387,7 @@ class MainViewModel @Inject constructor(
         glanceSession = null
         _glanceSession.value = null
         _glance.value = null
+        refreshPagePrompt()
         session.destroy()
         // Destroying the card detached its extension session; make the current tab the active one again.
         currentTab()?.let { sessions[it.id] }?.setVisible(true)
@@ -454,7 +473,7 @@ class MainViewModel @Inject constructor(
     }
 
     private fun refreshPagePrompt() {
-        _pagePrompt.value = pendingPagePrompts[_currentTabId.value]?.firstOrNull()
+        _pagePrompt.value = promptToShow(_glance.value != null, pendingPagePrompts[_currentTabId.value])
     }
 
     /** System picker results belong to the launching request, even after rotation or switching tabs. */

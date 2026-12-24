@@ -15,6 +15,7 @@ data class GlanceState(
     val canGoBack: Boolean = false,
     val failed: Boolean = false,
     val secure: Boolean = false,
+    val hasShownPage: Boolean = false,
 )
 
 /** A private tab's Glance is private too and writes nothing to history; a normal one records visits. */
@@ -32,3 +33,12 @@ fun glanceBackClosesCard(canGoBack: Boolean): Boolean = !canGoBack
 
 /** Only web links open in the card; other schemes (apps, downloads, file) stay out. */
 fun glanceCanOpen(url: String): Boolean = url.startsWith("https://") || url.startsWith("http://")
+
+/** Room for one more live session: only sessions that cannot be suspended (current tab, private keeper, prompts) block it. */
+fun glanceHasRoom(liveSessions: Int, suspendable: Int, max: Int): Boolean = liveSessions - suspendable + 1 <= max
+
+/** A download that arrives before any page was shown leaves nothing to look at, so the card closes. */
+fun glanceClosesAfterDownload(hasShownPage: Boolean): Boolean = !hasShownPage
+
+/** Prompts from the tab under the card wait (kept, not answered) until the card closes. */
+fun <T> promptToShow(glanceOpen: Boolean, queue: List<T>?): T? = if (glanceOpen) null else queue?.firstOrNull()
