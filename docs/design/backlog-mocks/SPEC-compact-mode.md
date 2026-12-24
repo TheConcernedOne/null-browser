@@ -11,6 +11,8 @@ One 3-way **Toolbar** setting (Settings > Appearance, segmented control, with an
 | Hide on scroll | `scroll` | Today's scroll-linked hide (`toolbarHiddenOffset`). **New-install default.** |
 | Compact | `compact` | Today's full-screen browsing (toolbar + status/nav bars hidden on web pages) plus a **peek handle**. |
 
+**Owner, 2026-12-24 (approved with this change):** the mock's "Hide on scroll" segment has too little side padding; its label nearly touches the edges of the selected tile. In the build every segment keeps at least 12dp between its label and the tile edge on both sides. Size the segments by their label instead of equal thirds, and stack them vertically (as in the Mods 200% phone) when they no longer fit on one line. Do it in the shared segmented control (`SegmentedGroup`, `SettingsActivity.kt:996`, or the theme control it uses) so every setting gets it. Check at 320dp and 360dp width and at 1.0x, 1.3x and 2x font. No label may be cut or wrapped mid-option.
+
 Compact details:
 - **Handle:** glass capsule 56x20dp with a 32x4dp pill, inside a 96x48dp touch target, 20dp above the bottom edge (top toolbar: 36dp below the top edge, under the cut-out). Button with content description "Show toolbar" and a click action, so TalkBack and Switch Access can reach it. Tap or drag toward the page centre reveals the toolbar.
 - **Reveal:** the handle, or the finger-up page swipe that exists today (`browsingChromeReveal`). Lifetime 3 s after the last touch (`BROWSING_CHROME_TIMEOUT_MS`); touching the toolbar restarts it. While revealed the handle is hidden.
