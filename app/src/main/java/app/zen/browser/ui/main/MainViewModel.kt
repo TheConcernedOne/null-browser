@@ -30,6 +30,7 @@ import app.zen.browser.gecko.classifyLink
 import app.zen.browser.gecko.externalLinkFor
 import app.zen.browser.model.Tab
 import app.zen.browser.model.Bookmark
+import app.zen.browser.model.BookmarkFolder
 import app.zen.browser.model.TabFolder
 import app.zen.browser.model.Workspace
 import app.zen.browser.prefs.ModsOptions
@@ -128,7 +129,11 @@ sealed interface BrowserEvent {
     data class InactiveTabsClosed(val count: Int) : BrowserEvent
     data class TabOpened(val tabId: String, val isPrivate: Boolean) : BrowserEvent
     data class PermissionBlocked(val notice: PermissionNotice) : BrowserEvent
-    data class BookmarkChanged(val bookmark: Bookmark, val added: Boolean) : BrowserEvent
+    /** [bookmark] is the row Undo restores (Removed, Moved) or deletes (Saved); [folderName] is where it went (null: top level). */
+    data class BookmarkChanged(val bookmark: Bookmark, val kind: Kind, val folderName: String? = null, val isPrivate: Boolean = false) : BrowserEvent {
+        enum class Kind { Saved, Removed, Moved }
+        val added: Boolean get() = kind == Kind.Saved
+    }
     /** A blank tab was opened: put the cursor in the address field. */
     data object FocusAddress : BrowserEvent
 }
@@ -153,6 +158,7 @@ class MainViewModel @Inject constructor(
     private val historyDao = db.historyDao()
     private val bookmarkDao = db.bookmarkDao()
     private val bookmarkWrites = Mutex()
+    private val bookmarkActions = BookmarkActions(bookmarkDao, prefs)
     private val tabWrites = Mutex()
     /** Set as soon as a tab is made an Essential: the cached tab list lags behind, and a close would end its page. */
     private val essentialIds = HashSet<String>()
@@ -1165,23 +1171,38 @@ class MainViewModel @Inject constructor(
     fun toggleBookmark() {
         val url = currentUrl() ?: return
         val title = currentTab()?.title?.ifBlank { displayHost(url) } ?: displayHost(url)
+        val private = currentTab()?.isIncognito == true
         viewModelScope.launch {
-            bookmarkWrites.withLock {
-                val existing = bookmarkDao.get(url)
-                val bookmark = existing ?: Bookmark(url, title, System.currentTimeMillis())
-                if (existing == null) bookmarkDao.add(bookmark) else bookmarkDao.delete(url)
-                _events.emit(BrowserEvent.BookmarkChanged(bookmark, added = existing == null))
-            }
+            bookmarkWrites.withLock { _events.emit(bookmarkActions.star(url, title, private, System.currentTimeMillis())) }
         }
     }
 
     fun undoBookmark(change: BrowserEvent.BookmarkChanged) {
-        viewModelScope.launch {
-            bookmarkWrites.withLock {
-                if (change.added) bookmarkDao.delete(change.bookmark.url) else bookmarkDao.add(change.bookmark)
-            }
-        }
+        viewModelScope.launch { bookmarkWrites.withLock { bookmarkActions.undo(change) } }
     }
+
+    // Folders on the star's sheet and the new tab's bookmark block
+    val bookmarkFolders: StateFlow<List<BookmarkFolder>> = bookmarkDao.observeFolders()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    private val newTabFolder: StateFlow<String> = prefState(PrefKeys.BOOKMARKS_NEWTAB_FOLDER, "")
+    val newTabBookmarks: StateFlow<NewTabBookmarksData?> =
+        combine(bookmarkDao.observeAll(), bookmarkFolders, newTabFolder) { all, folders, chosen -> newTabBookmarks(all, folders, chosen) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun editBookmark(url: String, title: String, folderId: String?, isPrivate: Boolean) {
+        viewModelScope.launch { bookmarkWrites.withLock { bookmarkActions.edit(url, title, folderId, isPrivate) } }
+    }
+
+    fun removeBookmark(url: String, isPrivate: Boolean) {
+        viewModelScope.launch { bookmarkWrites.withLock { bookmarkActions.remove(url, isPrivate)?.let { _events.emit(it) } } }
+    }
+
+    fun moveBookmark(url: String, folderId: String?) {
+        viewModelScope.launch { bookmarkWrites.withLock { bookmarkActions.move(url, folderId)?.let { _events.emit(it) } } }
+    }
+
+    suspend fun createBookmarkFolder(name: String): BookmarkFolder? =
+        bookmarkWrites.withLock { bookmarkDao.createFolder(name, System.currentTimeMillis()) }
 
     fun toggleDesktopMode() {
         val tab = currentTab() ?: return

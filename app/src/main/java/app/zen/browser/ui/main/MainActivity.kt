@@ -55,6 +55,7 @@ import androidx.core.graphics.drawable.IconCompat
 import app.zen.browser.R
 import app.zen.browser.onboarding.OnboardingViewModel
 import app.zen.browser.ui.onboarding.WelcomeScreen
+import app.zen.browser.model.Bookmark
 import app.zen.browser.ui.bookmarks.BookmarksActivity
 import app.zen.browser.ui.downloads.DownloadsActivity
 import app.zen.browser.gecko.toolbarHiddenOffset
@@ -369,6 +370,11 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     var editingEssentials by remember { mutableStateOf(false) }
     var essentialMenuId by remember { mutableStateOf<String?>(null) }
     var addEssentialOpen by remember { mutableStateOf(false) }
+    // Bookmark folders: the sheet behind "Change" and the long-press menu on the new tab
+    var bookmarkEditing by remember { mutableStateOf<BrowserEvent.BookmarkChanged?>(null) }
+    var bookmarkMenu by remember { mutableStateOf<Bookmark?>(null) }
+    val bookmarkFolders by viewModel.bookmarkFolders.collectAsStateWithLifecycle()
+    val newTabBookmarks by viewModel.newTabBookmarks.collectAsStateWithLifecycle()
     val essentialActions = remember(viewModel, focusManager) {
         EssentialActions(
             onOpen = { id -> viewModel.selectTab(id); if (trayOpen) closeTray() },
@@ -431,6 +437,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         if (privateHidden) {
             snackbar.currentSnackbarData?.dismiss()
             activePermissionNotice = null
+            bookmarkEditing = null
+            bookmarkMenu = null
             siteInfoOpen = false
             external = null
         }
@@ -614,9 +622,10 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                 BrowserEvent.FocusAddress -> runCatching { addressFocus.requestFocus() }
                 is BrowserEvent.BookmarkChanged -> scope.launch {
                     snackbar.currentSnackbarData?.dismiss()
-                    val result = snackbar.showSnackbar(if (event.added) "Bookmarked" else "Bookmark removed",
-                        actionLabel = "Undo", duration = SnackbarDuration.Long)
-                    if (result == SnackbarResult.ActionPerformed) viewModel.undoBookmark(event)
+                    val result = snackbar.showSnackbar(bookmarkMessage(context, event),
+                        actionLabel = context.getString(if (event.added) R.string.bookmark_change else R.string.pin_undo),
+                        duration = SnackbarDuration.Long)
+                    if (result == SnackbarResult.ActionPerformed) { if (event.added) bookmarkEditing = event else viewModel.undoBookmark(event) }
                 }
             }
         }
@@ -876,6 +885,10 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                                         thumbAtBottom = position == ToolbarPosition.BOTTOM,
                                         onBottomSection = { essentialsHeight = it },
                                         isPrivate = isPrivate,
+                                        bookmarks = if (isPrivate) null else newTabBookmarks,
+                                        onOpenBookmark = viewModel::loadUrl,
+                                        onAllBookmarks = { historyLauncher.launch(Intent(context, BookmarksActivity::class.java)) },
+                                        onBookmarkMenu = { bookmarkMenu = it },
                                     )
                                     runtime.crashed -> CrashedPage(onReload = { viewModel.reload() })
                                 } }
@@ -1007,6 +1020,20 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
             onRemove = { essentialMenuId = null; viewModel.removeEssential(id) },
             onDismiss = { essentialMenuId = null },
         )
+    }
+
+    bookmarkEditing?.let { saved ->
+        BookmarkSheet(saved.bookmark, bookmarkFolders, onCreateFolder = viewModel::createBookmarkFolder,
+            onDone = { title, folderId -> bookmarkEditing = null; viewModel.editBookmark(saved.bookmark.url, title, folderId, saved.isPrivate) },
+            onRemove = { bookmarkEditing = null; viewModel.removeBookmark(saved.bookmark.url, saved.isPrivate) })
+    }
+    bookmarkMenu?.let { bookmark ->
+        BookmarkRowMenu(bookmark, bookmarkFolders, onCreateFolder = viewModel::createBookmarkFolder,
+            onOpenNewTab = { viewModel.createNewTab(bookmark.url, select = false, announce = true) },
+            onCopy = { copyLink(bookmark.url) },
+            onMove = { folderId -> bookmarkMenu = null; viewModel.moveBookmark(bookmark.url, folderId) },
+            onDelete = { viewModel.removeBookmark(bookmark.url, isPrivate = false) },
+            onDismiss = { bookmarkMenu = null })
     }
 
     if (addEssentialOpen) AddEssentialSheet(
