@@ -12,9 +12,9 @@ L-005 | tokens, review | candidate | hits 0 | last 2026-12-20 | supersedes -
 Haiku Explore digests (under 60 lines) replace wide reads by the lead; record lead tool calls and digest count in the budget line to prove the saving.
 Check: handoff `Budget:` lines of 3 sessions show tool calls with and without digests | ev: `docs/WORKFLOW.md:8`, `docs/WORKFLOW.md:23` (budgets are starting values, not measurements). Delete if unconfirmed by 2027-01-03.
 
-L-007 | device, ui | candidate | hits 0 | last 2026-12-20 | supersedes -
-On the phone, fullscreen browsing (default on) hides Zen's toolbar and the status bar after any page loads, and reveals them only briefly on a swipe up. A scripted tap on the toolbar must follow the swipe within about 0.7 s, in one `adb shell` call; a tap sent later lands on the web page. "Close all tabs" (tray menu) cleans up test tabs.
-Check: next device run opens the tab tray by swipe-up then tap without a stray page tap | ev: `app/src/main/java/app/zen/browser/ui/main/FullscreenBrowsing.kt:11` (swipe UP reveals), `MainViewModel.kt:360` (default true); the baseline run on 2026-12-20 sent a tap that hit the page. Delete if unconfirmed by 2027-01-03.
+L-007 | device, ui | active | hits 2 | last 2026-12-25 | supersedes -
+On the phone, find each control by its label (`uiautomator dump`) right before tapping; never chain taps at fixed coordinates. The toolbar hides again within seconds.
+Check: after a scripted run, the exported database matches the backup | ev: 2026-12-20 a tap hit the page; 2026-12-25 text went into an open page (`orchestration/tasks/HANDOFF-v1.1.0-2026-12-24.md`). In Compact mode tap "Show toolbar", then the menu within 1 s.
 
 L-008 | build, review, tokens | active | hits 1 | last 2026-12-24 | supersedes -
 In a parallel batch, builders only write code; the lead merges early and runs one full test run and one combined audit (auditors side by side).
@@ -24,9 +24,9 @@ L-009 | briefs | active | hits 1 | last 2026-12-24 | supersedes -
 Brief a bug with a file to start from, and accept "needs a phone" only after the code was read for the cause.
 Check: a skipped bug in a report names the lines that were read | ev: BUG-032 to BUG-036, first skipped, then found by reading.
 
-L-010 | device | candidate | hits 0 | last 2026-12-24 | supersedes -
+L-010 | device | active | hits 1 | last 2026-12-25 | supersedes -
 Ask for the phone in the first message of a release session, so checks by eye run alongside the builds.
-Check: the handoff's phone list is empty at release | ev: `orchestration/tasks/HANDOFF-v1.1.0-2026-12-24.md`, "Not done". Delete if unconfirmed by 2027-01-07.
+Check: the handoff's phone list is empty at release | ev: `orchestration/tasks/HANDOFF-v1.1.0-2026-12-24.md`, "Not done".
 
 ## Already promoted (pointer only; delete at the next consolidation)
 - L-001 build, tests: Gradle runs from Claude's PowerShell tool since 2026-12-22 (it was blocked before); use `orchestration/bin/gradle-turn.ps1`, which sets JDK 21 and a no-space `user.home` junction for Robolectric. In `AGENTS.md:14`; seen again at `orchestration/STATE.md:16`. Not in `BUGLOG.md`.

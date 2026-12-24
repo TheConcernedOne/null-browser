@@ -3,19 +3,19 @@
 _Owner: the lead session. Update at the end of every task. Keep this file under ~10 KB: finished work goes to `orchestration/archive/` (full pre-trim copy: `archive/STATE-history-2026-12-19.md`, grep it, do not read it whole)._
 
 ## Current goal
-Personal daily driver on a public community repo. **Latest release: v1.0.0** (2026-12-22, first Pocket Zen release; tag `v1.0.0` at 71d5c7f, APK 101,458,825 B, SHA-256 `e768c05c…968dbfce6`). It uses a new signing key, so it does not install over v0.6.1 or older (BUG-030). Roadmap: `orchestration/MVP.md`. Workflow rules: `AGENTS.md`, `docs/WORKFLOW.md`.
+Personal daily driver on a public community repo. **Latest release: v1.1.0** (2026-12-25, tag at 5f3bef3, APK 101,602,477 B, SHA-256 `49ec1fa7…05cf5c9d998`, same key as v1.0.0). Neither installs over v0.6.1 or older (BUG-030). Roadmap: `orchestration/MVP.md`. Workflow rules: `AGENTS.md`, `docs/WORKFLOW.md`.
 Repo: https://github.com/oauracle/pocket-zen (public, MPL 2.0, branch `master`). Renamed 2026-12-20 and again 2026-12-22 (Pocket Zen); the older names `null-browser`, `zen-android-unofficial` and `Zen-android` redirect here; ignore any older URL.
-Version source of truth: `docs/WORKFLOW.md` > "Versions". The code is at `releaseTag = "v1.1.0"`, for the unreleased v1.1.0 (v1.0.0 is the latest published).
+Version source of truth: `docs/WORKFLOW.md` > "Versions". The code is at `releaseTag = "v1.1.0"`, the latest published release.
 
 ## In flight
 | Task | Lane | Files locked | Status |
 |------|------|--------------|--------|
-| v1.1.0 release: the whole backlog | Lead, `release/v1.1.0` | the whole app | PR open, waits for the phone checks and the owner |
 | Audit gaps from PR #50 | PR #53, `chore/audit-gaps` | `scripts/`, `.github/` | waits for the owner |
 
 Add one row per live session (max 3 live sessions). Remove the row when the PR merges; put one line in "Recently released/merged".
 
 ## Recently released / merged (one line each)
+- **v1.1.0** (#54, contains #51 and #52) 2026-12-25: Glance, compact mode, bookmark folders (DB v6), Mods, launcher shortcuts, save as PDF, remembered desktop site, clear on exit, BUG-031 to BUG-039. Installed over v1.0.0 on an OPPO phone: all tabs, history and bookmarks kept.
 - **Rebrand to Null Browser** (#38, a0fa579) 2026-12-20: name, empty-set launcher mark, release APK `null-browser-<tag>.apk`, marker `Documents/Null/null-identity.json` (old `zen-android` markers still accepted). Merged on top of master's README redesign, v1.0.0 version source and legal screens; the conflict fixes were checked by CI only, not by an Opus review. Not checked yet: a release build, the launcher icon by eye. Builds up to v0.6.1 will not show the update notice for the next release (old release-page path only).
 - **Welcome tour + accent colour** (#4, merge 40703a2) 2026-12-20: 4-step tour, accent swatches in Settings > Appearance. Tour not checked by eye on the phone.
 - **ENABLED_MODS pref key** (#39, b6d66b3) 2026-12-20: BUG-026, key renamed to `zen.mods.enabled_ids`, new duplicate-key test.
@@ -42,7 +42,7 @@ Add one row per live session (max 3 live sessions). Remove the row when the PR m
 - L4 "default view for new tabs" from the UX audit (`docs/ux-audit-2026-12-15/REPORT.md`) is not done; containers (F4) deferred.
 - Known deprecation warnings: value-based `BasicTextField` (`ZenChrome.kt`), `Slider` (`SettingsActivity.kt`).
 - Left from the audits of PR #48: the cookie line in the design mock. The rest is fixed in v1.1.0 (BUG-031 to BUG-039).
-- Bugs seen, not fixed: the address field once focused itself on a cold launch; the "vertical tabs" pref only hides the rail; downloads list with real files (open/share/delete) never phone-checked. Details in the archive (grep `racy`). v1.1.0 follow-ups and phone checks: `tasks/HANDOFF-v1.1.0-2026-12-24.md`.
+- Bugs seen, not fixed: a key typed at the instant the address bar auto-completes gets lost (machine speed only; fine at 120 ms per key, seen again 2026-12-25); an Essential keeps Reddit's one-time `solution` code in its address, and TalkBack reads it; the address field once focused itself on a cold launch; the "vertical tabs" pref only hides the rail; downloads list with real files (open/share/delete) never phone-checked. Details in the archive (grep `racy`). v1.1.0 follow-ups and phone checks: `tasks/HANDOFF-v1.1.0-2026-12-24.md`.
 - Handoff files: `orchestration/tasks/HANDOFF-*.md` (older phases); new sessions write theirs with the `handoff` skill.
 
 ## Notes
