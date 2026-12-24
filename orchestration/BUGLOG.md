@@ -335,3 +335,11 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-24 (branch `fix/backlog-bugs-2`): a private tab always draws the plum `barStrip` over the status bar inset, above the page; the icon colour is unchanged. Test: `PrivateStatusBackingTest` (source check; not seen on a phone).
 - tried and failed: none.
 - tags: ui, private, status-bar
+
+## BUG-035: Private title cut off in very short windows
+- symptom: in a window about 640x200dp, or with 200% text, the "Private tab" title of the new private tab page was clipped.
+- where: `ui/main/BrowserViewport.kt` (the private branch of the new-tab page). `TabTray.kt:668` (the Tabs/Private labels) already shrinks its text to one line, so it was left alone.
+- root cause: the tile, gap and title sat in a fixed, centred column that could not scroll.
+- fix: 2026-12-24 (branch `fix/backlog-bugs-2`): the column scrolls and is at least as tall as the window, so it stays centred when there is room. Test: `PrivatePageShortWindowTest` (source check; no render test, Gradle was not run).
+- tried and failed: none.
+- tags: ui, private, layout

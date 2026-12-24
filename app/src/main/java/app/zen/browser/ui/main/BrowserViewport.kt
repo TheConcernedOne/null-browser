@@ -220,7 +220,8 @@ fun NewTabPage(
     ) {
         if (isPrivate) {
             // Centred a little above the middle, so the toolbar and keyboard do not crowd it.
-            Column(Modifier.fillMaxSize().padding(bottom = 72.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+            // Scrolls, so a short window or 200% text never cuts the title off.
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(bottom = 72.dp), Arrangement.Center, Alignment.CenterHorizontally) {
                 Box(Modifier.size(112.dp).zenRaised(RoundedCornerShape(28.dp)), Alignment.Center) {
                     Icon(painterResource(R.drawable.ic_private), contentDescription = null, Modifier.size(64.dp), colors.primary)
                 }
