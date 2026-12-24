@@ -81,6 +81,13 @@ object PrefKeys {
     /** Lets system autofill services (Google Password Manager, Bitwarden) see page fields. Off: only Zen fills. */
     const val ANDROID_AUTOFILL = "zen.passwords.android_autofill"
 
+    // Small wins: sites that keep the desktop layout (newline-separated hosts, oldest first; never written from private tabs)
+    const val DESKTOP_SITES = "zen.sites.desktop"
+
+    // Small wins: Clear on exit (bool) and what it clears (string set of ExitClearItem.pref; never passwords or bookmarks)
+    const val CLEAR_ON_EXIT = "zen.privacy.clear_on_exit"
+    const val CLEAR_ON_EXIT_DATA = "zen.privacy.clear_on_exit_data"
+
     // Accessibility (applied by EngineSettings)
     /** Web content text scale in percent; ignored while FONT_FOLLOW_SYSTEM is on. */
     const val FONT_SCALE_PERCENT = "zen.a11y.font_scale_percent"

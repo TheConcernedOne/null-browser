@@ -46,6 +46,7 @@ import app.zen.browser.prefs.PASSCODE_UNREADABLE
 import app.zen.browser.prefs.readPasscodeFailClosed
 import app.zen.browser.prefs.PasscodeChecker
 import app.zen.browser.service.DownloadOffer
+import app.zen.browser.service.DownloadResult
 import app.zen.browser.service.Downloads
 import app.zen.browser.service.resolveDownloadName
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -206,6 +207,15 @@ class MainViewModel @Inject constructor(
     val privateUnlocked: StateFlow<Boolean> = _privateUnlocked.asStateFlow()
     private val _privateHidden = MutableStateFlow(_privateLockEnabled.value)
     val privateHidden: StateFlow<Boolean> = _privateHidden.asStateFlow()
+
+    private val _clearingOnStart = MutableStateFlow(false)
+    /** True while Clear on exit deletes data at the start; the screen shows a ring and no page loads. */
+    val clearingOnStart: StateFlow<Boolean> = _clearingOnStart.asStateFlow()
+    /** Shows the Quit row in the menu. */
+    val clearOnExit = prefState(PrefKeys.CLEAR_ON_EXIT, false)
+
+    /** Small wins: a launcher shortcut that opens Bookmarks or Downloads; the screen takes it and clears it. */
+    val screenRequest = MutableStateFlow<ShortcutRequest?>(null)
 
     private fun setPrivateUnlocked(unlocked: Boolean) {
         _privateUnlocked.value = unlocked
@@ -537,6 +547,10 @@ class MainViewModel @Inject constructor(
             getApplication<ZenBrowserApp>().backgroundEvents.drop(1).collect { lockPrivate() }
         }
         startup = viewModelScope.launch {
+            // Clear on exit: what the last run left is deleted before any tab is restored, so no page meets old data.
+            if (!getApplication<ZenBrowserApp>().exitClear.startGate { _clearingOnStart.value = it }) {
+                _events.tryEmit(BrowserEvent.Message("Couldn't clear everything. Will retry"))
+            }
             // Old requests had no unique name/custom tag. WorkRequest.Builder automatically tagged
             // them with the worker's fully qualified class name; retain the string for upgrade cleanup.
             WorkManager.getInstance(application)
@@ -1208,12 +1222,55 @@ class MainViewModel @Inject constructor(
     suspend fun createBookmarkFolder(name: String): BookmarkFolder? =
         bookmarkWrites.withLock { bookmarkDao.createFolder(name, System.currentTimeMillis()) }
 
+    /** Saves the page as a PDF through the download service. Not for private tabs. */
+    fun savePdf() {
+        val tab = currentTab() ?: return
+        val session = sessions[tab.id] ?: return
+        val url = currentUrl() ?: return
+        val state = runtime.value[tab.id]
+        if (!canSavePdf(true, tab.isIncognito, state?.crashed == true || state?.failed == true, isPdfUrl(url))) return
+        val name = pdfFileName(tab.title, displayHost(url))
+        _events.tryEmit(BrowserEvent.Message("Saving PDF…"))
+        viewModelScope.launch {
+            val stream = try {
+                withTimeoutOrNull(PDF_SAVE_TIMEOUT_MS) { session.saveAsPdf().await() }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                null
+            }
+            if (stream == null) Downloads.report(DownloadResult.Failed(name))
+            else Downloads.start(getApplication<ZenBrowserApp>(), DownloadOffer(Downloads.newId(), name, "application/pdf", null, stream))
+        }
+    }
+
+    /** Hosts that keep the desktop layout. Private tabs read it and never write. */
+    private val desktopSites = prefState(PrefKeys.DESKTOP_SITES, "")
+    /** A desktop choice made in a private tab: tab id to host and mode. Lives in memory, for that tab only. */
+    private val privateDesktop = HashMap<String, Pair<String, Boolean>>()
+
     fun toggleDesktopMode() {
         val tab = currentTab() ?: return
         val session = sessions[tab.id] ?: return
         val enabled = !session.isDesktopMode()
+        val host = siteKey(currentUrl())
+        if (shouldSaveDesktopChoice(tab.isIncognito, host)) {
+            viewModelScope.launch {
+                prefs.update(PrefKeys.DESKTOP_SITES, desktopSitesWith(parseDesktopSites(prefs.get(PrefKeys.DESKTOP_SITES, "")), host!!, enabled).joinToString("\n"))
+            }
+        } else if (tab.isIncognito && host != null) privateDesktop[tab.id] = host to enabled
         session.setDesktopMode(enabled)
         updateRuntime(tab.id) { it.copy(desktopMode = enabled) }
+    }
+
+    /** Before a top-level load: the site's remembered layout, so the first request already uses it. */
+    private fun applyDesktopFor(tabId: String, url: String) {
+        val session = sessions[tabId] ?: return
+        val host = siteKey(url) ?: return
+        val override = privateDesktop[tabId]?.takeIf { it.first == host }?.second
+        val desired = desiredDesktop(parseDesktopSites(desktopSites.value), host, override)
+        if (desired == session.isDesktopMode()) return
+        session.setDesktopMode(desired, reload = false)
+        updateRuntime(tabId) { it.copy(desktopMode = desired) }
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -1325,7 +1382,7 @@ class MainViewModel @Inject constructor(
 
         override fun onLoadRequest(request: GeckoSession.NavigationDelegate.LoadRequest): Boolean {
             return when (classifyLink(request.uri)) {
-                LinkTarget.WEB -> false
+                LinkTarget.WEB -> { applyDesktopFor(tabId, request.uri); false }
                 LinkTarget.BLOCKED -> true
                 LinkTarget.EXTERNAL_APP -> {
                     // Only a tap by the user may leave the browser; pages can't launch apps on their own.

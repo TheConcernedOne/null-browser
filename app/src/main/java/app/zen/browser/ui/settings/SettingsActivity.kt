@@ -525,6 +525,7 @@ private fun PrivacySettings(viewModel: SettingsViewModel, onPasswords: () -> Uni
             info = "Type the passcode in the address bar to show private tabs.",
         )
     }
+    ClearOnExitGroup(viewModel)
     if (passcodeDialog) PrivatePasscodeDialog(
         stored = privatePasscode,
         onDismiss = { passcodeDialog = false },
@@ -712,6 +713,7 @@ private fun PermissionsSettings(viewModel: SettingsViewModel) {
     val error by viewModel.permissionsError.collectAsStateWithLifecycle()
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     var clearAll by rememberSaveable { mutableStateOf(false) }
+    val desktopSites by viewModel.desktopSites.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.refreshSitePermissions() }
 
     SectionLabel(
@@ -723,7 +725,7 @@ private fun PermissionsSettings(viewModel: SettingsViewModel) {
         Note(it)
         ZenButton(onClick = viewModel::refreshSitePermissions, enabled = !busy, modifier = Modifier.padding(horizontal = ZenSpacing.m)) { Text("Retry") }
     }
-    if (!busy && error == null && sites.isEmpty()) Note("No saved site permissions yet.")
+    if (!busy && error == null && sites.isEmpty() && desktopSites.isEmpty()) Note("No saved site settings yet.")
     sites.forEach { site ->
         Group {
             NavRow(null, site.host, null, modifier = Modifier.semantics { stateDescription = if (expanded == site.host) "Expanded" else "Collapsed" }) {
@@ -752,12 +754,20 @@ private fun PermissionsSettings(viewModel: SettingsViewModel) {
             }
         }
     }
-    ZenButton(onClick = { clearAll = true }, enabled = !busy && sites.isNotEmpty(),
-        modifier = Modifier.padding(ZenSpacing.m)) { Text("Clear all site permissions") }
+    desktopSites.forEach { host ->
+        Group {
+            Text(host, Modifier.padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.s), style = MaterialTheme.typography.bodyLarge)
+            Note(stringResource(R.string.site_desktop_layout))
+            ZenButton(onClick = { viewModel.forgetDesktopSite(host) },
+                modifier = Modifier.padding(ZenSpacing.m)) { Text(stringResource(R.string.site_forget)) }
+        }
+    }
+    ZenButton(onClick = { clearAll = true }, enabled = !busy && (sites.isNotEmpty() || desktopSites.isNotEmpty()),
+        modifier = Modifier.padding(ZenSpacing.m)) { Text("Clear all site settings") }
     if (clearAll) AlertDialog(
         onDismissRequest = { clearAll = false },
-        title = { Text("Clear all site permissions?") },
-        text = { Text("All saved site permissions will be reset. Sites can request permission again.") },
+        title = { Text("Clear all site settings?") },
+        text = { Text("Saved site permissions and desktop layouts will be reset. Sites can request permission again.") },
         confirmButton = { TextButton(onClick = { clearAll = false; viewModel.resetSitePermissions() }) { Text("Clear all") } },
         dismissButton = { TextButton(onClick = { clearAll = false }) { Text("Cancel") } },
     )
@@ -943,7 +953,7 @@ internal fun RowScope.RowTitle(title: String, info: String?) {
 }
 
 @Composable
-private fun NavRow(icon: ImageVector?, title: String, value: String?, modifier: Modifier = Modifier, info: String? = null, onClick: () -> Unit) {
+internal fun NavRow(icon: ImageVector?, title: String, value: String?, modifier: Modifier = Modifier, info: String? = null, onClick: () -> Unit) {
     Row(
         modifier = modifier
             .fillMaxWidth()

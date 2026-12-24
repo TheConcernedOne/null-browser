@@ -693,7 +693,8 @@ class ZenGeckoSession(
         )
     }
 
-    fun setDesktopMode(enabled: Boolean) {
+    /** [reload] is false when called from a load request: the load that follows uses the new mode. */
+    fun setDesktopMode(enabled: Boolean, reload: Boolean = true) {
         session.settings.userAgentMode = if (enabled) {
             GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
         } else {
@@ -704,8 +705,11 @@ class ZenGeckoSession(
         } else {
             GeckoSessionSettings.VIEWPORT_MODE_MOBILE
         }
-        session.reload()
+        if (reload) session.reload()
     }
+
+    /** The page as a PDF stream (Gecko 162 has it; checked with javap on the AAR). */
+    fun saveAsPdf(): GeckoResult<java.io.InputStream> = session.saveAsPdf()
 
     fun isDesktopMode(): Boolean = session.settings.userAgentMode == GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
 

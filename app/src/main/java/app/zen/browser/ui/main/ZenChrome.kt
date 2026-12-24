@@ -20,6 +20,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ripple
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import app.zen.browser.ui.theme.InfoButton
 import app.zen.browser.ui.theme.ZenBottomSheet
 import app.zen.browser.ui.theme.ZenSwitch
 import app.zen.browser.ui.theme.zenPress
@@ -58,6 +59,8 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.automirrored.outlined.ExitToApp
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
@@ -191,6 +194,8 @@ class ToolbarActions(
     val onUblock: () -> Unit = {},
     val onTranslate: () -> Unit = {},
     val onReader: () -> Unit = {},
+    val onSavePdf: () -> Unit = {},
+    val onQuit: () -> Unit = {},
 )
 
 /**
@@ -216,6 +221,7 @@ fun BrowserToolbar(
     privateHidden: Boolean = false,
     ublockAction: ExtensionBrowserAction? = null,
     translationsSupported: Boolean = false,
+    showQuit: Boolean = false,
     /** Tabs in swipe order (see [swipeEntries]); the toolbar swipe is off while fewer than two are listed. */
     swipeTabs: List<SwipeEntry> = emptyList(),
     /** Read lazily: false when the setting is off, the tab strip shows or the toolbar is hidden. */
@@ -495,7 +501,7 @@ fun BrowserToolbar(
                             isPinned = tab?.isPinned == true,
                             isEssential = tab?.isEssential == true, essentialCount = essentials.size,
                             canAddEssential = tab != null && canBeEssential(tab),
-                            canRead = runtime.readerable || runtime.readerView,
+                            canRead = runtime.readerable || runtime.readerView, isPdfPage = isPdfUrl(pageUrl), showQuit = showQuit,
                             canTranslate = translationsSupported && isHttpPage(pageUrl) && !runtime.readerView,
                             privateHidden = privateHidden, ublockAction = ublockAction, actions = actions)
                     }
@@ -636,6 +642,8 @@ private fun ToolbarMenu(
     ublockAction: ExtensionBrowserAction?,
     canTranslate: Boolean,
     canRead: Boolean,
+    isPdfPage: Boolean,
+    showQuit: Boolean,
     actions: ToolbarActions,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -727,10 +735,21 @@ private fun ToolbarMenu(
                     leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
                     onClick = { run(actions.onCopyLink) },
                 )
+                if (showSavePdf(isPrivate)) DropdownMenuItem(
+                    text = { Text(stringResource(R.string.menu_save_pdf)) },
+                    enabled = hasSession && canSavePdf(hasPage, isPrivate, runtime.crashed || runtime.failed, isPdfPage),
+                    leadingIcon = { Icon(Icons.Outlined.PictureAsPdf, contentDescription = null) },
+                    onClick = { run(actions.onSavePdf) },
+                )
                 DropdownMenuItem(
                     text = { Text("Desktop site") },
                     leadingIcon = { Icon(Icons.Outlined.DesktopWindows, contentDescription = null) },
-                    trailingIcon = { ZenSwitch(runtime.desktopMode, enabled = hasPage && hasSession) },
+                    trailingIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            InfoButton(stringResource(R.string.desktop_site_info), "Desktop site")
+                            ZenSwitch(runtime.desktopMode, enabled = hasPage && hasSession)
+                        }
+                    },
                     enabled = hasPage && hasSession,
                     onClick = { run(actions.onToggleDesktop) },
                 )
@@ -760,6 +779,11 @@ private fun ToolbarMenu(
                 text = { Text("Settings") },
                 leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
                 onClick = { run(actions.onSettings) },
+            )
+            if (showQuit) DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_quit)) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ExitToApp, contentDescription = null) },
+                onClick = { run(actions.onQuit) },
             )
         }
         }
