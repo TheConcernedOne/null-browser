@@ -201,6 +201,7 @@ class MainViewModel @Inject constructor(
     private fun setPrivateUnlocked(unlocked: Boolean) {
         _privateUnlocked.value = unlocked
         _privateHidden.value = _privateLockEnabled.value && !unlocked
+        if (_privateHidden.value && _glance.value?.isPrivate == true) closeGlance()
     }
 
     private val passcodes = PasscodeChecker()
@@ -256,6 +257,7 @@ class MainViewModel @Inject constructor(
 
     fun setBrowserVisible(visible: Boolean) {
         browserVisible = visible
+        glanceSession?.setBrowserVisible(visible)
         if (!visible) earlySession.keepOnly(null)
         sessions.values.toList().forEach { it.setBrowserVisible(visible) }
     }
@@ -295,6 +297,68 @@ class MainViewModel @Inject constructor(
     private val _linkContext = MutableStateFlow<LinkContext?>(null)
     val linkContext = _linkContext.asStateFlow()
     fun dismissLinkContext() { _linkContext.value = null }
+
+    // Glance: one link in its own session above the current tab. The session is kept out of [sessions] but counts
+    // against [maxLiveSessions] and is destroyed on close, tab change, memory pressure and when private tabs lock.
+    private val _glance = MutableStateFlow<GlanceState?>(null)
+    val glance: StateFlow<GlanceState?> = _glance.asStateFlow()
+    private var glanceSession: ZenGeckoSession? = null
+    private val _glanceSession = MutableStateFlow<ZenGeckoSession?>(null)
+    val glanceSessionFlow: StateFlow<ZenGeckoSession?> = _glanceSession.asStateFlow()
+
+    fun openGlance(url: String) {
+        if (!glanceCanOpen(url)) return
+        val tab = currentTab() ?: return
+        if (tab.isIncognito && _privateHidden.value) return
+        closeGlance()
+        val private = tab.isIncognito
+        val id = "glance-" + UUID.randomUUID()
+        val session = ZenGeckoSession(
+            context = getApplication(), tabId = id, isIncognito = private,
+            historyRecorder = historyRecorder.takeIf { glanceRecordsHistory(private) },
+        )
+        fun update(change: (GlanceState) -> GlanceState) { if (glanceSession === session) _glance.update { it?.let(change) } }
+        session.navigationListener = object : ZenGeckoSession.NavigationListener {
+            override fun onLocationChange(url: String) = update { it.copy(url = url) }
+            override fun onTitleChange(title: String) = update { it.copy(title = title) }
+            override fun onLoadRequest(request: GeckoSession.NavigationDelegate.LoadRequest) = classifyLink(request.uri) != LinkTarget.WEB
+            override fun onPageStart(url: String) = update { it.copy(progress = 0, failed = false) }
+            override fun onPageStop(success: Boolean) = update { it.copy(progress = null) }
+            override fun onHistoryChange(canGoBack: Boolean, canGoForward: Boolean) = update { it.copy(canGoBack = canGoBack) }
+            override fun onLoadFailed(failed: Boolean) = update { it.copy(failed = failed) }
+        }
+        session.progressListener = object : ZenGeckoSession.ProgressListener {
+            override fun onProgress(progress: Float) = update { if (it.progress == null) it else it.copy(progress = progress.toInt().coerceIn(0, 100)) }
+        }
+        session.setBrowserVisible(browserVisible)
+        session.setVisible(true)
+        glanceSession = session
+        _glanceSession.value = session
+        _glance.value = GlanceState(url, private)
+        session.loadUrl(url)
+        trimSessions()
+    }
+
+    fun closeGlance() {
+        val session = glanceSession ?: return
+        glanceSession = null
+        _glanceSession.value = null
+        _glance.value = null
+        session.destroy()
+    }
+
+    /** System Back inside the card: one page back, then close. */
+    fun glanceBack() {
+        val state = _glance.value ?: return
+        if (glanceBackClosesCard(state.canGoBack)) closeGlance() else glanceSession?.goBack()
+    }
+
+    /** Reload version: the new tab loads the card's current page afresh. */
+    fun glanceToTab() {
+        val state = _glance.value ?: return
+        closeGlance()
+        createNewTab(state.url, select = true, isPrivate = state.isPrivate)
+    }
     fun downloadContextUrl(url: String) { _currentSession.value?.download(url) }
 
     private val _findOpen = MutableStateFlow(false)
@@ -633,7 +697,7 @@ class MainViewModel @Inject constructor(
             showTab(null)
             return
         }
-        if (_currentTabId.value != tab?.id) { closeFind(); dismissLinkContext() }
+        if (_currentTabId.value != tab?.id) { closeFind(); dismissLinkContext(); closeGlance() }
         earlySession.keepOnly(tab?.id)
         val previous = _currentTabId.value?.let { sessions[it] }
         val next = tab?.let { t ->
@@ -1314,7 +1378,7 @@ class MainViewModel @Inject constructor(
     /** Suspends the least recently used hidden sessions beyond the memory budget, excluding playback. */
     private fun trimSessions() {
         val current = _currentTabId.value
-        val excess = sessions.size - maxLiveSessions
+        val excess = sessionsOverBudget(sessions.size, glanceSession != null, maxLiveSessions)
         if (excess <= 0) return
         suspendableSessionIds(sessions.keys.toList(), current, _privateTabs.value.mapTo(HashSet()) { it.id }, playingSessionIds())
             .filterNot { it in pendingPagePrompts }
@@ -1331,6 +1395,7 @@ class MainViewModel @Inject constructor(
     /** Keep playback, the visible session, and a private cookie keeper through memory pressure. */
     fun onTrimMemory() {
         earlySession.keepOnly(null)
+        closeGlance()
         val current = _currentTabId.value
         suspendableSessionIds(sessions.keys.toList(), current, _privateTabs.value.mapTo(HashSet()) { it.id }, playingSessionIds())
             .filterNot { it in pendingPagePrompts }.forEach { id ->
@@ -1385,6 +1450,7 @@ class MainViewModel @Inject constructor(
     override fun onCleared() {
         super.onCleared()
         cancelDownload()
+        closeGlance()
         earlySession.keepOnly(null)
         sessions.values.forEach { it.destroy() }
         sessions.clear()

@@ -90,15 +90,6 @@ data class SplitPane(
 )
 
 @Serializable
-data class GlancePreview(
-    val tabId: String,
-    @kotlinx.serialization.Transient val bitmap: Any? = null,
-    val title: String,
-    val url: String,
-    val timestamp: Long = System.currentTimeMillis(),
-)
-
-@Serializable
 @Entity(tableName = "mods")
 data class Mod(
     @PrimaryKey val id: String,

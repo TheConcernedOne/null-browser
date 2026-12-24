@@ -40,12 +40,6 @@ public final class PreferenceKeys {
     public static final Preferences.Key<Boolean> SHOW_CLOSE_BUTTONS = PreferencesKeys.booleanKey("zen.tabs.show_close_buttons");
     public static final Preferences.Key<Boolean> TAB_PREVIEW_ON_HOVER = PreferencesKeys.booleanKey("zen.tabs.preview_on_hover");
 
-    // Glance Mode
-    public static final Preferences.Key<Boolean> GLANCE_ENABLED = PreferencesKeys.booleanKey("zen.glance.enabled");
-    public static final Preferences.Key<Integer> GLANCE_PREVIEW_DELAY_MS = PreferencesKeys.intKey("zen.glance.preview_delay_ms");
-    public static final Preferences.Key<String> GLANCE_PREVIEW_SIZE = PreferencesKeys.stringKey("zen.glance.preview_size");
-    public static final Preferences.Key<Boolean> GLANCE_SHOW_ON_LONG_PRESS = PreferencesKeys.booleanKey("zen.glance.show_on_long_press");
-
     // Split View
     public static final Preferences.Key<Boolean> SPLIT_VIEW_ENABLED = PreferencesKeys.booleanKey("zen.splitview.enabled");
     public static final Preferences.Key<String> SPLIT_VIEW_DEFAULT_LAYOUT = PreferencesKeys.stringKey("zen.splitview.default_layout");

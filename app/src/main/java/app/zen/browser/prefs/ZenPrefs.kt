@@ -64,18 +64,6 @@ object ZenPrefs {
         val TAB_PREVIEW_ON_HOVER: Any = PreferenceKeys.TAB_PREVIEW_ON_HOVER
     }
 
-    // Glance Mode
-    object Glance {
-        @Suppress("UNCHECKED_CAST")
-        val ENABLED: Any = PreferenceKeys.GLANCE_ENABLED
-        @Suppress("UNCHECKED_CAST")
-        val PREVIEW_DELAY_MS: Any = PreferenceKeys.GLANCE_PREVIEW_DELAY_MS
-        @Suppress("UNCHECKED_CAST")
-        val PREVIEW_SIZE: Any = PreferenceKeys.GLANCE_PREVIEW_SIZE
-        @Suppress("UNCHECKED_CAST")
-        val SHOW_ON_LONG_PRESS: Any = PreferenceKeys.GLANCE_SHOW_ON_LONG_PRESS
-    }
-
     // Split View
     object SplitView {
         @Suppress("UNCHECKED_CAST")
