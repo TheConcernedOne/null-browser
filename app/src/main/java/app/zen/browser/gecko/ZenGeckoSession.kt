@@ -94,6 +94,8 @@ class ZenGeckoSession(
     var downloadListener: DownloadListener? = null
     var promptListener: PromptListener? = null
     var scrollListener: ((Int) -> Unit)? = null
+    /** When set, a reclaimed content process calls this instead of reopening the page (Glance closes instead). */
+    var onKilled: (() -> Unit)? = null
     var selectionSearchListener: ((String) -> Unit)? = null
     var pageScrollY: Int = 0
         private set
@@ -352,7 +354,8 @@ class ZenGeckoSession(
                 reader.pageStarted()
                 media.reset()
                 dismissPrompts()
-                if (visible) recover() else killedInBackground = true
+                val killed = onKilled
+                if (killed != null) killed() else if (visible) recover() else killedInBackground = true
             }
         }
 

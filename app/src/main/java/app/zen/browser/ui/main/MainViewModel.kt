@@ -311,6 +311,7 @@ class MainViewModel @Inject constructor(
         val tab = currentTab() ?: return
         if (tab.isIncognito && _privateHidden.value) return
         closeGlance()
+        if (_findOpen.value) closeFind() // its Back handler would otherwise act behind the card
         val private = tab.isIncognito
         val id = "glance-" + UUID.randomUUID()
         val session = ZenGeckoSession(
@@ -332,6 +333,7 @@ class MainViewModel @Inject constructor(
         session.progressListener = object : ZenGeckoSession.ProgressListener {
             override fun onProgress(progress: Float) = update { if (it.progress == null) it else it.copy(progress = progress.toInt().coerceIn(0, 100)) }
         }
+        session.onKilled = { if (glanceSession === session) closeGlance() }
         session.setBrowserVisible(browserVisible)
         session.setVisible(true)
         glanceSession = session
