@@ -360,7 +360,11 @@ class MainViewModel @Inject constructor(
         session.navigationListener = object : ZenGeckoSession.NavigationListener {
             override fun onLocationChange(url: String) = update { it.copy(url = url) }
             override fun onTitleChange(title: String) = update { it.copy(title = title) }
-            override fun onLoadRequest(request: GeckoSession.NavigationDelegate.LoadRequest) = classifyLink(request.uri) != LinkTarget.WEB
+            override fun onLoadRequest(request: GeckoSession.NavigationDelegate.LoadRequest): Boolean {
+                val web = classifyLink(request.uri) == LinkTarget.WEB
+                if (web && request.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) glanceDesktopFor(session, request.uri)
+                return !web
+            }
             override fun onPageStart(url: String) = update { it.copy(progress = 0, failed = glanceFailedAfterPageStart(it.failed, url), secure = false) }
             override fun onSecurityChange(security: SiteSecurity) = update { it.copy(secure = security.isSecure) }
             override fun onCrashChange(crashed: Boolean) { if (crashed && glanceSession === session) closeGlance() }
@@ -388,6 +392,7 @@ class MainViewModel @Inject constructor(
         _glanceSession.value = session
         _glance.value = GlanceState(url, private)
         refreshPagePrompt()
+        glanceDesktopFor(session, url)
         session.loadUrl(url)
         trimSessions()
         // Every tab session may be protected (current tab, private keeper): then there is no room for the card.
@@ -1296,6 +1301,13 @@ class MainViewModel @Inject constructor(
         } else if (tab.isIncognito && host != null) privateDesktop[tab.id] = host to enabled
         session.setDesktopMode(enabled)
         updateRuntime(tab.id) { it.copy(desktopMode = enabled) }
+    }
+
+    /** Glance has no tab row or runtime entry: same remembered layout as a tab, nothing to record. */
+    private fun glanceDesktopFor(session: ZenGeckoSession, url: String) {
+        val host = siteKey(url) ?: return
+        val desired = desiredDesktop(parseDesktopSites(desktopSites.value), host, null)
+        if (desired != session.isDesktopMode()) session.setDesktopMode(desired, reload = false)
     }
 
     /** Before a top-level load: the site's remembered layout, so the first request already uses it. */
