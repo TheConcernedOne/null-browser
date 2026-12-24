@@ -280,6 +280,7 @@ fun SettingsScreen(
             start = ZenSpacing.m, end = ZenSpacing.m,
             top = padding.calculateTopPadding() + ZenSpacing.s, bottom = padding.calculateBottomPadding() + ZenSpacing.xl,
         )
+        KeepFocusClear(padding.calculateTopPadding(), padding.calculateBottomPadding()) {
         Column(Modifier.fillMaxSize().glassSource(glass).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)), horizontalAlignment = Alignment.CenterHorizontally) {
             val content = Modifier.widthIn(max = 640.dp).fillMaxWidth()
             when (val current = section) {
@@ -335,6 +336,7 @@ fun SettingsScreen(
                 }
                 } // key
             }
+        }
         }
     }
 }

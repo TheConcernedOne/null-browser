@@ -319,3 +319,11 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-24 (branch `fix/backlog-bugs-2`): select all and set the pending flag in `onFocusChanged`; `keepSelectAll` keeps it only while the text is unchanged. Test: `AddressSelectAllTest`.
 - tried and failed: none. Not run on a phone.
 - tags: ui, address-bar
+
+## BUG-033: Settings keyboard focus lands behind the frosted bar
+- symptom: tabbing through Settings with a keyboard scrolled the focused row under the glass top bar.
+- where: `ui/settings/SettingsActivity.kt` (the list and the scrolling pages).
+- root cause: the pages scroll under the bar with content padding, and the default bring-into-view measures against the whole viewport, ignoring the bar and the bottom inset.
+- fix: 2026-12-24 (branch `fix/backlog-bugs-2`): `KeepFocusClear` provides a `BringIntoViewSpec` using `bringIntoViewDistance`. Test: `BringIntoViewTest`. Not run on a phone or with a keyboard.
+- tried and failed: none.
+- tags: ui, settings, keyboard
