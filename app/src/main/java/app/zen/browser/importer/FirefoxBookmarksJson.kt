@@ -37,24 +37,27 @@ object FirefoxBookmarksJson {
         fun JsonObject.string(name: String) = (get(name) as? JsonPrimitive)?.contentOrNull
         if (root.string("type") != "text/x-moz-place-container" || root["children"] !is JsonArray) badFile()
         val rows = mutableListOf<ImportBookmark>()
-        val pending = ArrayDeque<JsonObject>()
-        pending.add(root)
+        // depth 0 is the file's root, depth 1 are Firefox's own roots (not folders), a folder at depth 2 names its subtree.
+        class Pending(val node: JsonObject, val depth: Int, val folder: String?)
+        val pending = ArrayDeque<Pending>()
+        pending.add(Pending(root, 0, null))
         var invalid = 0
         while (pending.isNotEmpty()) {
-            val node = pending.removeLast()
+            val (node, depth, folder) = pending.removeLast().let { Triple(it.node, it.depth, it.folder) }
             when (node.string("type")) {
                 "text/x-moz-place-container" -> {
                     val children = node["children"]
                     if (children != null && children !is JsonArray) { invalid++; continue }
+                    val childFolder = if (depth == 2) importFolderName(node.string("title")) else folder
                     (children as? JsonArray)?.asReversed()?.forEach { child ->
-                        if (child is JsonObject) pending.add(child) else invalid++
+                        if (child is JsonObject) pending.add(Pending(child, depth + 1, childFolder)) else invalid++
                     }
                 }
                 "text/x-moz-place" -> {
                     val url = node.string("uri").orEmpty()
                     val date = (node["dateAdded"] as? JsonPrimitive)?.longOrNull
                     if (!isImportableUrl(url) || (node.containsKey("dateAdded") && (date == null || date < 0))) { invalid++; continue }
-                    rows += ImportBookmark(url, node.string("title")?.takeIf { it.isNotBlank() } ?: url, date?.div(1000) ?: now)
+                    rows += ImportBookmark(url, node.string("title")?.takeIf { it.isNotBlank() } ?: url, date?.div(1000) ?: now, folder)
                 }
                 "text/x-moz-place-separator" -> Unit
                 else -> invalid++

@@ -78,6 +78,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
@@ -131,6 +133,10 @@ fun ZenButton(
     }
 }
 
+/** Thumb gradient: white, except on a lit dark-mode track, where white would vanish into the pale accent. */
+internal fun switchThumb(checked: Boolean, dark: Boolean, onPrimary: Color): List<Color> =
+    if (checked && dark) listOf(onPrimary, onPrimary) else listOf(Color.White, Color(0xFFD9D2D6))
+
 /** A tactile switch, 52x32dp. The row around it owns the click and the semantics, so it takes no callback. */
 @Composable
 fun ZenSwitch(checked: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true) {
@@ -145,7 +151,7 @@ fun ZenSwitch(checked: Boolean, modifier: Modifier = Modifier, enabled: Boolean 
     Box(modifier.alpha(if (enabled) 1f else 0.45f).size(52.dp, 32.dp).then(track)) {
         Box(
             Modifier.offset(x, 4.dp).size(24.dp).zenRaised(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFD9D2D6))), CircleShape),
+                .background(Brush.verticalGradient(switchThumb(checked, colors.surface.luminance() < 0.5f, colors.onPrimary)), CircleShape),
         )
     }
 }
@@ -153,7 +159,14 @@ fun ZenSwitch(checked: Boolean, modifier: Modifier = Modifier, enabled: Boolean 
 /** The one permitted outline: what is selected or current, or the edge of a control that needs 3:1. */
 fun Modifier.selectionRing(color: Color, shape: Shape, width: Dp = 2.dp): Modifier = border(width, color, shape)
 
-/** Two to four choices in a pressed-in track, the chosen one raised. [columns] wraps longer names onto more rows. */
+/** The chosen segment is told apart by a raised tile on a darker track and by a heavier label, never by a line. */
+internal fun segmentWeight(chosen: Boolean) = if (chosen) FontWeight.Bold else FontWeight.Medium
+
+/**
+ * Two to four choices in a pressed-in track, the chosen one raised. Each label keeps at least 12dp to the tile edge on both sides:
+ * segments are sized by label and stack vertically when they no longer fit on one line. [columns] below the option count
+ * wraps longer names onto equal-width rows instead; [adaptive] = false keeps equal thirds for tight bars (the tab tray).
+ */
 @Composable
 fun <T> ZenSegmented(
     options: List<T>,
@@ -162,30 +175,60 @@ fun <T> ZenSegmented(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     columns: Int = options.size,
+    adaptive: Boolean = true,
     label: @Composable RowScope.(T) -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(ZenRadius.m)
-    Column(
-        modifier.zenWell(RoundedCornerShape(ZenRadius.l)).padding(ZenSpacing.xs).selectableGroup(),
-        Arrangement.spacedBy(ZenSpacing.xs),
-    ) { options.chunked(columns).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(ZenSpacing.xs)) {
-        row.forEach { option ->
-            val on = option == selected
-            Row(
-                Modifier.weight(1f).then(if (on) Modifier.zenRaised(shape) else Modifier).clip(shape)
-                    .selectable(on, enabled, Role.RadioButton) { onSelect(option) }
-                    .heightIn(min = ZenSize.touchTarget).padding(horizontal = ZenSpacing.s),
-                Arrangement.spacedBy(ZenSpacing.s, Alignment.CenterHorizontally),
-                Alignment.CenterVertically,
-            ) {
-                CompositionLocalProvider(
-                    LocalContentColor provides if (on) colors.onSurface else colors.onSurfaceVariant,
-                    LocalTextStyle provides MaterialTheme.typography.labelLarge,
-                ) { label(option) }
+    @Composable
+    fun Cell(option: T, cellModifier: Modifier, pad: Dp) {
+        val colors = MaterialTheme.colorScheme
+        val shape = RoundedCornerShape(ZenRadius.m)
+        val on = option == selected
+        Row(
+            cellModifier.then(if (on) Modifier.zenRaised(shape) else Modifier).clip(shape)
+                .selectable(on, enabled, Role.RadioButton) { onSelect(option) }
+                .heightIn(min = ZenSize.touchTarget).padding(horizontal = pad),
+            Arrangement.spacedBy(ZenSpacing.s, Alignment.CenterHorizontally),
+            Alignment.CenterVertically,
+        ) {
+            CompositionLocalProvider(
+                LocalContentColor provides if (on) colors.onSurface else colors.onSurfaceVariant,
+                LocalTextStyle provides MaterialTheme.typography.labelLarge.copy(fontWeight = segmentWeight(on)),
+            ) { label(option) }
+        }
+    }
+    val well = modifier.zenWell(RoundedCornerShape(ZenRadius.l)).padding(ZenSpacing.xs).selectableGroup()
+    if (!adaptive || columns < options.size) {
+        Column(well, Arrangement.spacedBy(ZenSpacing.xs)) { options.chunked(columns).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(ZenSpacing.xs)) {
+                row.forEach { Cell(it, Modifier.weight(1f), ZenSpacing.s) }
+            }
+        } }
+        return
+    }
+    val pad = SEGMENT_LABEL_PADDING_DP.dp
+    SubcomposeLayout(well.fillMaxWidth()) { constraints ->
+        val gap = ZenSpacing.xs.roundToPx()
+        // Probe each cell alone, without padding, to learn how wide its label wants to be.
+        val probes = options.mapIndexed { i, o ->
+            subcompose("probe$i") { Cell(o, Modifier, 0.dp) }.first().measure(Constraints()).width
+        }
+        val widths = segmentWidths(probes, constraints.maxWidth, gap, pad.roundToPx())
+        val cells = options.mapIndexed { i, o ->
+            val w = widths?.get(i) ?: constraints.maxWidth
+            subcompose(i) { Cell(o, Modifier, pad) }.first().measure(Constraints(minWidth = w, maxWidth = w))
+        }
+        if (widths != null) {
+            layout(constraints.maxWidth, cells.maxOf { it.height }) {
+                var x = 0
+                cells.forEach { it.placeRelative(x, 0); x += it.width + gap }
+            }
+        } else {
+            layout(constraints.maxWidth, cells.sumOf { it.height } + gap * (cells.size - 1)) {
+                var y = 0
+                cells.forEach { it.placeRelative(0, y); y += it.height + gap }
             }
         }
-    } } }
+    }
 }
 
 /** Every text field: a pressed-in well instead of an outline. The error colour shows on the label and supporting text. */

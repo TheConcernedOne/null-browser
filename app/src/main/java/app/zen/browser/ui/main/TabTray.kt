@@ -130,7 +130,6 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -663,6 +662,7 @@ private fun TrayBottomBar(
             selected = isPrivate,
             onSelect = onModeChange,
             modifier = Modifier.weight(1f).padding(horizontal = ZenSpacing.s),
+            adaptive = false,
         ) { priv ->
             // Narrow screens and large text need the room for the word.
             if (priv && roomForIcon) Icon(painterResource(R.drawable.ic_private), contentDescription = null, modifier = Modifier.size(20.dp))
@@ -986,7 +986,7 @@ private fun TrayItem(
     modifier: Modifier,
     content: @Composable (Modifier) -> Unit,
 ) {
-    val haptics = LocalHapticFeedback.current
+    val haptics = modsHaptics()
     val dragging = drag.id == tab.id
     // Plain remember, not the saveable default: the grid keeps saved state per tab id, so a tab brought back
     // by Undo would otherwise return already swiped away and close itself again.

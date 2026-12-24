@@ -66,6 +66,8 @@ class ZenGeckoSession(
     userAgent: String? = null,
     historyRecorder: HistoryRecorder? = null,
     private val sitePermissions: SitePermissionState = SitePermissionState(),
+    /** False for a Glance preview and for locked private tabs: a page there must not start the browser-wide add-on install. */
+    @Volatile var allowExtensionInstall: Boolean = true,
 ) {
 
     private val tag = "ZenGeckoSession[${tabId.take(8)}]"
@@ -92,6 +94,8 @@ class ZenGeckoSession(
     var downloadListener: DownloadListener? = null
     var promptListener: PromptListener? = null
     var scrollListener: ((Int) -> Unit)? = null
+    /** When set, a reclaimed content process calls this instead of reopening the page (Glance closes instead). */
+    var onKilled: (() -> Unit)? = null
     var selectionSearchListener: ((String) -> Unit)? = null
     var pageScrollY: Int = 0
         private set
@@ -270,7 +274,7 @@ class ZenGeckoSession(
             }
 
             override fun onLoadRequest(session: GeckoSession, request: LoadRequest): GeckoResult<AllowOrDeny>? {
-                if (isExtensionDownload(request.uri)) {
+                if (allowExtensionInstall && isExtensionDownload(request.uri)) {
                     extensions.install(request.uri)
                     return GeckoResult.deny()
                 }
@@ -350,7 +354,8 @@ class ZenGeckoSession(
                 reader.pageStarted()
                 media.reset()
                 dismissPrompts()
-                if (visible) recover() else killedInBackground = true
+                val killed = onKilled
+                if (killed != null) killed() else if (visible) recover() else killedInBackground = true
             }
         }
 
@@ -549,6 +554,7 @@ class ZenGeckoSession(
     }
 
     private fun installExtensionResponse(response: WebResponse): Boolean {
+        if (!allowExtensionInstall) return false
         val mime = response.headers.entries.firstOrNull { it.key.equals("Content-Type", true) }?.value
         if (!isExtensionDownload(response.uri, mime)) return false
         try { response.body?.close() } catch (_: IOException) { }
@@ -687,7 +693,8 @@ class ZenGeckoSession(
         )
     }
 
-    fun setDesktopMode(enabled: Boolean) {
+    /** [reload] is false when called from a load request: the load that follows uses the new mode. */
+    fun setDesktopMode(enabled: Boolean, reload: Boolean = true) {
         session.settings.userAgentMode = if (enabled) {
             GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
         } else {
@@ -698,8 +705,11 @@ class ZenGeckoSession(
         } else {
             GeckoSessionSettings.VIEWPORT_MODE_MOBILE
         }
-        session.reload()
+        if (reload) session.reload()
     }
+
+    /** The page as a PDF stream (Gecko 162 has it; checked with javap on the AAR). */
+    fun saveAsPdf(): GeckoResult<java.io.InputStream> = session.saveAsPdf()
 
     fun isDesktopMode(): Boolean = session.settings.userAgentMode == GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
 

@@ -18,13 +18,23 @@ import app.zen.browser.gecko.groupStoredPermissions
 import app.zen.browser.model.Tab
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission
+import app.zen.browser.prefs.ModsOptions
 import app.zen.browser.prefs.PrefKeys
+import app.zen.browser.prefs.modsOptionsFlow
+import app.zen.browser.prefs.resetMods
+import app.zen.browser.prefs.restoreMods
+import app.zen.browser.prefs.ToolbarMode
 import app.zen.browser.prefs.CloseInactiveTabs
 import app.zen.browser.prefs.OpenLinksInApps
 import app.zen.browser.prefs.PASSCODE_UNREADABLE
 import app.zen.browser.prefs.readPasscodeFailClosed
 import app.zen.browser.prefs.PreferencesRepository
+import app.zen.browser.privacy.clearBrowsingData
+import app.zen.browser.privacy.clearTargetsFor
+import app.zen.browser.privacy.itemsToEnable
 import app.zen.browser.ui.main.DEFAULT_WORKSPACE_ID
+import app.zen.browser.ui.main.desktopSitesWith
+import app.zen.browser.ui.main.parseDesktopSites
 import app.zen.browser.ui.main.SearchEngine
 import app.zen.browser.ui.main.ToolbarPosition
 import app.zen.browser.ui.theme.ThemeMode
@@ -32,6 +42,7 @@ import app.zen.browser.ui.theme.ZenAccent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -108,6 +119,44 @@ class SettingsViewModel @Inject constructor(
     val permissionsError = _permissionsError.asStateFlow()
     private val storage get() = getApplication<ZenBrowserApp>().geckoRuntime.storageController
 
+    /** Sites that keep the desktop layout (small wins). Listed next to the Gecko permissions. */
+    val desktopSites: StateFlow<List<String>> = state(PrefKeys.DESKTOP_SITES, "")
+        .map(::parseDesktopSites).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun forgetDesktopSite(host: String) {
+        viewModelScope.launch {
+            prefs.update(PrefKeys.DESKTOP_SITES, desktopSitesWith(parseDesktopSites(prefs.get(PrefKeys.DESKTOP_SITES, "")), host, false).joinToString("\n"))
+        }
+    }
+
+    /** Clear on exit (small wins). The stored set is never trusted: [clearTargetsFor] filters it. */
+    val clearOnExit = state(PrefKeys.CLEAR_ON_EXIT, false)
+    val clearOnExitItems: StateFlow<Set<app.zen.browser.privacy.ExitClearItem>> =
+        state(PrefKeys.CLEAR_ON_EXIT_DATA, emptySet<String>()).map(::clearTargetsFor)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, app.zen.browser.privacy.DEFAULT_EXIT_CLEAR)
+
+    fun setClearOnExit(enabled: Boolean) {
+        viewModelScope.launch {
+            if (enabled) {
+                // Nothing usable stored (a restored or edited setting): start from the default, so the switch can turn on.
+                prefs.update(PrefKeys.CLEAR_ON_EXIT_DATA, itemsToEnable(clearOnExitItems.value).map { it.pref }.toSet())
+            }
+            prefs.update(PrefKeys.CLEAR_ON_EXIT, enabled)
+            getApplication<ZenBrowserApp>().exitClear.setEnabled(enabled)
+        }
+    }
+
+    /** An empty choice turns the feature off and goes back to the default list, so no later exit uses a stale list. */
+    fun setClearOnExitItems(items: Set<app.zen.browser.privacy.ExitClearItem>) {
+        viewModelScope.launch {
+            if (items.isEmpty()) {
+                prefs.update(PrefKeys.CLEAR_ON_EXIT, false)
+                getApplication<ZenBrowserApp>().exitClear.setEnabled(false)
+            }
+            prefs.update(PrefKeys.CLEAR_ON_EXIT_DATA, (items.ifEmpty { app.zen.browser.privacy.DEFAULT_EXIT_CLEAR }).map { it.pref }.toSet())
+        }
+    }
+
     fun refreshSitePermissions() = permissionOperation { }
 
     fun setSitePermission(permission: ContentPermission, value: Int) = permissionOperation {
@@ -116,8 +165,10 @@ class SettingsViewModel @Inject constructor(
 
     /** Gecko's clear APIs remove records entirely, including tracking exceptions that reject VALUE_PROMPT. */
     fun resetSitePermissions(host: String? = null) = permissionOperation {
-        if (host == null) storage.clearData(StorageController.ClearFlags.PERMISSIONS).awaitPermissions()
-        else storage.clearDataFromHost(host, StorageController.ClearFlags.PERMISSIONS).awaitPermissions()
+        if (host == null) {
+            storage.clearData(StorageController.ClearFlags.PERMISSIONS).awaitPermissions()
+            prefs.update(PrefKeys.DESKTOP_SITES, "")
+        } else storage.clearDataFromHost(host, StorageController.ClearFlags.PERMISSIONS).awaitPermissions()
     }
 
     private fun permissionOperation(action: suspend () -> Unit) {
@@ -156,8 +207,13 @@ class SettingsViewModel @Inject constructor(
     val theme = state(PrefKeys.THEME, ThemeMode.DEFAULT.pref)
     val accent = state(PrefKeys.PALETTE, ZenAccent.DEFAULT.pref)
     val toolbarPosition = state(PrefKeys.TOOLBAR_POSITION, ToolbarPosition.BOTTOM.pref)
-    val fullscreenBrowsing = state(PrefKeys.FULLSCREEN_BROWSING, true)
-    val tabSwipe = state(PrefKeys.TAB_SWIPE, true)
+    val toolbarMode = state(PrefKeys.TOOLBAR_MODE, ToolbarMode.SCROLL.pref)
+    // Mods: the 8 Mods keys as one value (PrefKeys.TAB_SWIPE is one of them).
+    val mods = modsOptionsFlow(prefs).stateIn(viewModelScope, SharingStarted.Eagerly, ModsOptions())
+    /** Writes the 8 defaults; returns what was stored before, for [restoreMods]. */
+    /** The writes run in viewModelScope, so leaving the page or rotating cannot stop a reset halfway. */
+    suspend fun resetMods() = viewModelScope.async { prefs.resetMods() }.await()
+    fun restoreMods(snapshot: Map<String, Any>) { viewModelScope.launch { prefs.restoreMods(snapshot) } }
 
     // Privacy and security
     val trackingProtection = state(PrefKeys.TRACKING_PROTECTION, TrackingProtection.DEFAULT.pref)
@@ -203,54 +259,14 @@ class SettingsViewModel @Inject constructor(
         val selected = targets.toSet()
         _deleting.value = true
         viewModelScope.launch {
-            val failed = mutableListOf<ClearTarget>()
             try {
-                val flags = browsingDataFlags(selected)
-                if (flags != 0L) {
-                    try {
-                        clearEngineData(flags)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        failed += selected.filter { it.flags != 0L }
-                    }
-                }
-                if (ClearTarget.HISTORY in selected) {
-                    try {
-                        withContext(Dispatchers.IO) { database.historyDao().deleteAll() }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        failed += ClearTarget.HISTORY
-                    }
-                }
-                if (ClearTarget.PASSWORDS in selected) {
-                    try {
-                        database.loginDao().deleteAll()
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        failed += ClearTarget.PASSWORDS
-                    }
-                }
+                val failed = clearBrowsingData(getApplication<ZenBrowserApp>().geckoRuntime, database, selected)
+                if (ClearTarget.PERMISSIONS in selected && ClearTarget.PERMISSIONS !in failed) prefs.update(PrefKeys.DESKTOP_SITES, "")
                 _clearResult.value = ClearResult(ClearTarget.OPEN_TABS in selected, failed)
             } finally {
                 _deleting.value = false
             }
         }
-    }
-
-    private suspend fun clearEngineData(flags: Long) = suspendCancellableCoroutine<Unit> { continuation ->
-        val runtime = getApplication<ZenBrowserApp>().geckoRuntime
-        // Exactly one global engine call, with the union of the selected GeckoView flags.
-        runtime.storageController.clearData(flags).accept(
-            { if (continuation.isActive) continuation.resume(Unit) },
-            { error ->
-                if (continuation.isActive) {
-                    continuation.resumeWithException(error ?: IllegalStateException("Gecko data deletion failed"))
-                }
-            },
-        )
     }
 
     fun consumeClearResult() {

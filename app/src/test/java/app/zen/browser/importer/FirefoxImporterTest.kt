@@ -71,6 +71,29 @@ class FirefoxImporterTest {
         assertEquals(ImportResult(duplicates = 3), importer.importFile(FirefoxImportType.BOOKMARKS, Uri.fromFile(html)).bookmarks)
     }
 
+    @Test fun foldersAreCreatedMatchedIgnoringCaseAndCappedAtFifty() = runTest {
+        val dao = database.bookmarkDao()
+        val mine = dao.createFolder("Reading", 1)!!
+        val rows = mutableListOf(
+            ImportBookmark("https://a.example/", "A", 1, "reading"),
+            ImportBookmark("https://b.example/", "B", 1, "Recipes"),
+            ImportBookmark("https://c.example/", "C", 1, null),
+        )
+        for (i in 1..60) rows += ImportBookmark("https://many$i.example/", "M$i", 1, "Folder $i")
+        val result = importer.importBookmarks(ParsedImport(rows))
+        assertEquals(63, result.imported)
+        assertEquals(mine.id, dao.get("https://a.example/")?.folderId)
+        val folders = dao.folders()
+        assertEquals(50, folders.size)
+        assertEquals(listOf("Reading", "Recipes", "Folder 1"), folders.take(3).map { it.name })
+        assertEquals(folders[1].id, dao.get("https://b.example/")?.folderId)
+        assertNull(dao.get("https://c.example/")?.folderId)
+        assertNull(dao.get("https://many60.example/")?.folderId) // past the cap: top level
+        // A page already saved keeps its place and never moves folder.
+        importer.importBookmarks(ParsedImport(listOf(ImportBookmark("https://a.example/", "A", 1, "Recipes"))))
+        assertEquals(mine.id, dao.get("https://a.example/")?.folderId)
+    }
+
     @Test fun copiedPlacesMergesHistoryCountsKeepsNewerDateAndCleansTemporaryCopy() = runTest {
         val file = temporary.newFile("places.sqlite")
         createPlacesFixture(file)

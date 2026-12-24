@@ -13,6 +13,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.zen.browser.model.Boost
 import app.zen.browser.model.Bookmark
+import app.zen.browser.model.BookmarkFolder
 import app.zen.browser.model.Extension
 import app.zen.browser.model.HistoryEntry
 import app.zen.browser.model.LiveFolderSource
@@ -40,10 +41,11 @@ import kotlinx.serialization.json.Json
         Extension::class,
         HistoryEntry::class,
         Bookmark::class,
+        BookmarkFolder::class,
         app.zen.browser.model.SavedLogin::class,
         app.zen.browser.model.LoginException::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -70,10 +72,22 @@ abstract class ZenDatabase : RoomDatabase() {
                     ZenDatabase::class.java,
                     "zen_browser.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                 INSTANCE = instance
                 instance
+            }
+        }
+
+        internal val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `bookmark_folders` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, " +
+                        "`sortOrder` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_bookmark_folders_sortOrder` ON `bookmark_folders` (`sortOrder`)")
+                database.execSQL("ALTER TABLE `bookmarks` ADD COLUMN `folderId` TEXT")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_bookmarks_folderId` ON `bookmarks` (`folderId`)")
             }
         }
 

@@ -43,6 +43,42 @@ class ZenSurfaceTest {
         }
     }
 
+    private fun ratio(a: Color, b: Color): Float {
+        val (hi, lo) = listOf(a.luminance(), b.luminance()).sortedDescending()
+        return (hi + 0.05f) / (lo + 0.05f)
+    }
+
+    /** A checked switch's thumb must stand out from its lit track (3:1) in every accent, day and night. */
+    @Test fun checkedSwitchThumbStandsOutFromItsTrack() {
+        for (accent in ZenAccent.entries) for (dark in listOf(true, false)) {
+            val c = if (dark) accent.dark else accent.light
+            for (track in accentFill(c.primary, dark)) for (thumb in switchThumb(true, dark, c.onPrimary))
+                assertTrue("$accent dark=$dark ${ratio(thumb, track)}", ratio(thumb, track) >= 3f)
+        }
+    }
+
+    /** The chosen segment is told apart without a line: readable labels, a visible tile-to-track step and a heavier weight. */
+    @Test fun chosenSegmentStandsOutWithoutALine() {
+        for ((chrome, scheme) in listOf(ZenDarkChrome to ZenDarkColors, ZenLightChrome to ZenLightColors)) {
+            val s = chrome.surfaces
+            val track = s.well.compositeOver(chrome.ground[1])
+            val tile = listOf(s.raisedTop, s.raisedLow)
+            val mode = "light=${chrome.ground[1]}"
+            tile.forEach { check("chosen label $mode", scheme.onSurface, it) }
+            check("other label $mode", scheme.onSurfaceVariant, track)
+            assertTrue("tile vs track $mode ${ratio(s.raisedLow, track)}", ratio(s.raisedLow, track) >= 1.2f)
+        }
+        assertTrue(segmentWeight(true).weight > segmentWeight(false).weight)
+        assertTrue(!File("src/main/java/app/zen/browser/ui/theme/ZenControls.kt").readText().contains("zenRaised(shape).selectionRing("))
+    }
+
+    /** Glass content is only recorded while a glass surface draws from it. */
+    @Test fun glassSourceRecordsOnlyWhileUsed() {
+        val source = File("src/main/java/app/zen/browser/ui/theme/ZenSurface.kt").readText()
+        assertTrue(source.substringAfter("fun Modifier.glassSource").substringBefore("fun Modifier.zenGlass").contains("source.users == 0"))
+        assertTrue(source.substringAfter("fun Modifier.zenGlass").contains("source.users++"))
+    }
+
     private fun screens(vararg except: String) = File("src/main/java/app/zen/browser/ui").walk()
         .filter { it.extension == "kt" && it.name !in except }
 
@@ -106,9 +142,9 @@ class ZenSurfaceTest {
         assertEquals(2, menuActionColumns(300, 1f))
     }
 
-    /** The full-screen switch must say how to get the address bar back. */
+    /** The Toolbar setting must say how to get the address bar back. */
     @Test fun fullscreenKeepsItsHelp() = assertTrue(
-        File("src/main/java/app/zen/browser/ui/settings/SettingsActivity.kt").readText().contains("R.string.fullscreen_browsing_summary"),
+        File("src/main/java/app/zen/browser/ui/settings/SettingsActivity.kt").readText().contains("R.string.toolbar_info"),
     )
 
     /** Facts that cost the user something stay on the screen, not behind an (i). */

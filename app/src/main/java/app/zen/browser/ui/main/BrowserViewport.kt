@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -51,6 +52,7 @@ import app.zen.browser.gecko.PageSwipe
 import app.zen.browser.gecko.ZenGeckoSession
 import app.zen.browser.gecko.ZenGeckoView
 import app.zen.browser.gecko.toolbarClipping
+import app.zen.browser.model.Bookmark
 import app.zen.browser.model.Tab
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.zenRaised
@@ -205,10 +207,19 @@ fun NewTabPage(
     /** How much of the bottom the Essentials take, so a message can appear above them. */
     onBottomSection: (Int) -> Unit = {},
     isPrivate: Boolean = false,
+    /** Null: no bookmarks, no block. Never shown on the private page. */
+    bookmarks: NewTabBookmarksData? = null,
+    onOpenBookmark: (String) -> Unit = {},
+    onAllBookmarks: () -> Unit = {},
+    onBookmarkMenu: (Bookmark) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = if (isPrivate) ZenPrivateColorScheme else MaterialTheme.colorScheme
+    val fontScale = LocalDensity.current.fontScale
+    val hasEssentials = !essentials.isNullOrEmpty()
+    // With the bookmark block the first screen must fit a 360 x 760dp phone: fewer recent tabs; the rest scrolls.
     val recent = if (isPrivate) emptyList() else recentTabs.filterNot { it.isIncognito }
+        .let { if (bookmarks != null) it.take(newTabRecentRows(hasEssentials, fontScale)) else it }
     val section: @Composable () -> Unit = {
         if (!isPrivate && essentials != null) EssentialsSection(essentials, currentTabId = null, essentialActions, editing = editingEssentials, canAdd = true)
     }
@@ -220,7 +231,8 @@ fun NewTabPage(
     ) {
         if (isPrivate) {
             // Centred a little above the middle, so the toolbar and keyboard do not crowd it.
-            Column(Modifier.fillMaxSize().padding(bottom = 72.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+            // Scrolls, so a short window or 200% text never cuts the title off.
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(bottom = 72.dp), Arrangement.Center, Alignment.CenterHorizontally) {
                 Box(Modifier.size(112.dp).zenRaised(RoundedCornerShape(28.dp)), Alignment.Center) {
                     Icon(painterResource(R.drawable.ic_private), contentDescription = null, Modifier.size(64.dp), colors.primary)
                 }
@@ -261,6 +273,7 @@ fun NewTabPage(
                     SectionHeader("Recent tabs", Modifier.padding(top = ZenSpacing.m))
                     recent.forEach { tab -> TabRow(tab, onClickLabel = "Switch to tab") { onOpenTab(tab.id) } }
                 }
+                if (bookmarks != null) NewTabBookmarkBlock(bookmarks, newTabBookmarkRows(hasEssentials, fontScale), onOpenBookmark, onAllBookmarks, onBookmarkMenu)
             }
             if (thumbAtBottom) Box(Modifier.onSizeChanged { onBottomSection(it.height) }) { section() }
         }

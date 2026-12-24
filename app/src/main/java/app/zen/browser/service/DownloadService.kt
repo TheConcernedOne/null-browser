@@ -53,6 +53,8 @@ class DownloadOffer(
     val mimeType: String,
     val size: Long?,
     val body: InputStream,
+    /** From a private tab: never offered or started while private tabs are locked. */
+    val isPrivate: Boolean = false,
 ) {
     fun discard() {
         try {

@@ -20,6 +20,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ripple
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import app.zen.browser.ui.theme.InfoButton
 import app.zen.browser.ui.theme.ZenBottomSheet
 import app.zen.browser.ui.theme.ZenSwitch
 import app.zen.browser.ui.theme.zenPress
@@ -58,6 +59,8 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.automirrored.outlined.ExitToApp
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
@@ -112,7 +115,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
@@ -149,6 +151,9 @@ internal val AddressRadius = 14.dp
 
 /** The tap that focuses the address field moves the caret just after focus lands and would undo select-all. */
 private const val SELECT_ALL_GRACE_MS = 250L
+
+/** While select-all is pending, a change that only moves the selection keeps everything selected; a typed key never does. */
+internal fun keepSelectAll(pending: Boolean, oldText: String, newText: String) = pending && oldText == newText
 
 /** Private chrome must not save UI state (including lazy-layout tab ids) into Android's instance-state bundle. */
 @Composable
@@ -192,6 +197,8 @@ class ToolbarActions(
     val onUblock: () -> Unit = {},
     val onTranslate: () -> Unit = {},
     val onReader: () -> Unit = {},
+    val onSavePdf: () -> Unit = {},
+    val onQuit: () -> Unit = {},
 )
 
 /**
@@ -217,6 +224,7 @@ fun BrowserToolbar(
     privateHidden: Boolean = false,
     ublockAction: ExtensionBrowserAction? = null,
     translationsSupported: Boolean = false,
+    showQuit: Boolean = false,
     /** Tabs in swipe order (see [swipeEntries]); the toolbar swipe is off while fewer than two are listed. */
     swipeTabs: List<SwipeEntry> = emptyList(),
     /** Read lazily: false when the setting is off, the tab strip shows or the toolbar is hidden. */
@@ -273,8 +281,6 @@ fun BrowserToolbar(
             // A programmatic focus request alone can leave the editor focused with no IME.
             withFrameNanos { }
             keyboard?.show()
-            selectAllPending = true
-            address = address.copy(selection = TextRange(0, address.text.length))
             delay(SELECT_ALL_GRACE_MS)
             selectAllPending = false
         } else {
@@ -381,8 +387,8 @@ fun BrowserToolbar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(ZenSize.toolbar)
-                    .tabSwipeGesture(swipe, swipeInputs, LocalHapticFeedback.current)
+                    .height(LocalMods.current.toolbarHeight.height())
+                    .tabSwipeGesture(swipe, swipeInputs, modsHaptics())
                     .padding(horizontal = ZenSpacing.xxs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -416,7 +422,7 @@ fun BrowserToolbar(
                                 kotlin.math.abs(address.selection.end - address.selection.start), new.text.length)
                             typedText = new.text
                         }
-                        address = if (selectAllPending && selectionOnly) new.copy(selection = TextRange(0, new.text.length)) else new
+                        address = if (keepSelectAll(selectAllPending, address.text, new.text)) new.copy(selection = TextRange(0, new.text.length)) else new
                     },
                     modifier = Modifier
                         .weight(1f)
@@ -431,7 +437,14 @@ fun BrowserToolbar(
                             }
                         }
                         .focusRequester(focusRequester)
-                        .onFocusChanged { focused = it.isFocused },
+                        .onFocusChanged {
+                            // Select all now, not a frame later: a key typed in that frame would be selected and replaced by the next one.
+                            if (it.isFocused && !focused) {
+                                selectAllPending = true
+                                address = address.copy(selection = TextRange(0, address.text.length))
+                            }
+                            focused = it.isFocused
+                        },
                     singleLine = true,
                     textStyle = AddressTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -496,7 +509,7 @@ fun BrowserToolbar(
                             isPinned = tab?.isPinned == true,
                             isEssential = tab?.isEssential == true, essentialCount = essentials.size,
                             canAddEssential = tab != null && canBeEssential(tab),
-                            canRead = runtime.readerable || runtime.readerView,
+                            canRead = runtime.readerable || runtime.readerView, isPdfPage = isPdfUrl(pageUrl), showQuit = showQuit,
                             canTranslate = translationsSupported && isHttpPage(pageUrl) && !runtime.readerView,
                             privateHidden = privateHidden, ublockAction = ublockAction, actions = actions)
                     }
@@ -529,7 +542,7 @@ private fun AddressPill(
     val showingPage = pageUrl.isNotEmpty() && idle
     val indicator = siteIndicator(pageUrl, runtime)
 
-    val pillShape = RoundedCornerShape(AddressRadius)
+    val pillShape = RoundedCornerShape(LocalMods.current.addressShape.radius())
     CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
         Row(
             modifier.fillMaxWidth().height(ZenSize.addressBar).zenWell(pillShape).clip(pillShape)
@@ -637,6 +650,8 @@ private fun ToolbarMenu(
     ublockAction: ExtensionBrowserAction?,
     canTranslate: Boolean,
     canRead: Boolean,
+    isPdfPage: Boolean,
+    showQuit: Boolean,
     actions: ToolbarActions,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -728,10 +743,21 @@ private fun ToolbarMenu(
                     leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
                     onClick = { run(actions.onCopyLink) },
                 )
+                if (showSavePdf(isPrivate)) DropdownMenuItem(
+                    text = { Text(stringResource(R.string.menu_save_pdf)) },
+                    enabled = hasSession && canSavePdf(hasPage, isPrivate, runtime.crashed || runtime.failed, isPdfPage, runtime.isLoading),
+                    leadingIcon = { Icon(Icons.Outlined.PictureAsPdf, contentDescription = null) },
+                    onClick = { run(actions.onSavePdf) },
+                )
                 DropdownMenuItem(
                     text = { Text("Desktop site") },
                     leadingIcon = { Icon(Icons.Outlined.DesktopWindows, contentDescription = null) },
-                    trailingIcon = { ZenSwitch(runtime.desktopMode, enabled = hasPage && hasSession) },
+                    trailingIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            InfoButton(stringResource(R.string.desktop_site_info), "Desktop site")
+                            ZenSwitch(runtime.desktopMode, enabled = hasPage && hasSession)
+                        }
+                    },
                     enabled = hasPage && hasSession,
                     onClick = { run(actions.onToggleDesktop) },
                 )
@@ -761,6 +787,11 @@ private fun ToolbarMenu(
                 text = { Text("Settings") },
                 leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
                 onClick = { run(actions.onSettings) },
+            )
+            if (showQuit) DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_quit)) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ExitToApp, contentDescription = null) },
+                onClick = { run(actions.onQuit) },
             )
         }
         }

@@ -31,6 +31,33 @@ object PrefKeys {
     const val TAB_SWIPE = "zen.appearance.tab_swipe"
     /** The one-time "Swipe the address bar to switch tabs." card has been shown (or dismissed). */
     const val TAB_SWIPE_HINT_SEEN = "zen.appearance.tab_swipe_hint_seen"
+    // Compact mode: replaces the two switches above (HIDE_TOOLBAR_WHILE_SCROLLING, FULLSCREEN_BROWSING), which nothing reads now.
+    /** "always" | "scroll" (default) | "compact". */
+    const val TOOLBAR_MODE = "zen.appearance.toolbar_mode"
+    /** The compact handle's first-use bubble has been shown. */
+    const val COMPACT_HINT_SEEN = "zen.appearance.compact_hint_seen"
+    /** The old switches were folded into TOOLBAR_MODE (once). */
+    const val TOOLBAR_MODE_MIGRATED = "zen.migration.toolbar_mode"
+
+    // Mods (Settings > Appearance > Mods). Tab swipe above is the eighth Mods key.
+    /** "regular" (default) | "snug" */
+    const val MODS_TOOLBAR_HEIGHT = "zen.mods.toolbar_height"
+    /** "pill" (default) | "square" */
+    const val MODS_ADDRESS_SHAPE = "zen.mods.address_shape"
+    /** "serif" (default) | "sans" | "mono" */
+    const val MODS_READER_FONT = "zen.mods.reader_font"
+    /** "normal" (default) | "tight" | "loose" */
+    const val MODS_READER_SPACING = "zen.mods.reader_spacing"
+    /** "medium" (default) | "narrow" | "wide" */
+    const val MODS_READER_WIDTH = "zen.mods.reader_width"
+    const val MODS_PULL_TO_REFRESH = "zen.mods.pull_to_refresh"
+    const val MODS_HAPTICS = "zen.mods.haptics"
+
+    // Bookmark folders on the new tab (see BookmarkPrefs.kt)
+    /** Id of the folder the new tab shows, "" for none. */
+    const val BOOKMARKS_NEWTAB_FOLDER = "zen.bookmarks.newtab_folder"
+    /** Id of the folder the star saves to, "" for the top level. Never written from a private tab. */
+    const val BOOKMARKS_LAST_FOLDER = "zen.bookmarks.last_folder"
 
     // Tabs and workspaces
     /** "select_previous" | "select_next" */
@@ -53,6 +80,13 @@ object PrefKeys {
     const val AUTOFILL_LOGINS = "zen.passwords.autofill"
     /** Lets system autofill services (Google Password Manager, Bitwarden) see page fields. Off: only Zen fills. */
     const val ANDROID_AUTOFILL = "zen.passwords.android_autofill"
+
+    // Small wins: sites that keep the desktop layout (newline-separated hosts, oldest first; never written from private tabs)
+    const val DESKTOP_SITES = "zen.sites.desktop"
+
+    // Small wins: Clear on exit (bool) and what it clears (string set of ExitClearItem.pref; never passwords or bookmarks)
+    const val CLEAR_ON_EXIT = "zen.privacy.clear_on_exit"
+    const val CLEAR_ON_EXIT_DATA = "zen.privacy.clear_on_exit_data"
 
     // Accessibility (applied by EngineSettings)
     /** Web content text scale in percent; ignored while FONT_FOLLOW_SYSTEM is on. */

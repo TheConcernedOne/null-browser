@@ -10,6 +10,7 @@ import android.net.Uri
 import androidx.room.withTransaction
 import app.zen.browser.db.ZenDatabase
 import app.zen.browser.model.Bookmark
+import app.zen.browser.model.BookmarkFolder
 import app.zen.browser.model.HistoryEntry
 import app.zen.browser.passwords.LoginRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -82,11 +83,17 @@ class FirefoxImporter @Inject constructor(
     private suspend fun storeBookmarks(parsed: ParsedImport<ImportBookmark>): ImportResult {
         var imported = 0
         var duplicates = 0
+        val dao = database.bookmarkDao()
+        val folders = dao.folders().toMutableList()
         for (row in parsed.rows) {
-            if (database.bookmarkDao().get(row.url) != null) duplicates++ else {
-                database.bookmarkDao().add(Bookmark(row.url, row.title, row.createdAt))
-                imported++
+            if (dao.get(row.url) != null) { duplicates++; continue }
+            // Case-insensitive match to an existing folder, else a new one at the end; past 50 folders the rest go to the top level.
+            val folder = row.folder?.let { name ->
+                folders.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                    ?: (if (folders.size < BookmarkFolder.MAX_FOLDERS) dao.createFolder(name, System.currentTimeMillis()) else null)?.also { folders += it }
             }
+            dao.add(Bookmark(row.url, row.title, row.createdAt, folder?.id))
+            imported++
         }
         return ImportResult(imported, duplicates, parsed.invalid)
     }

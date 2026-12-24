@@ -11,7 +11,7 @@ Pocket Zen (independent community project, MPL 2.0; repo `oauracle/pocket-zen`):
 - `.\orchestration\bin\verify-build.ps1` runs `:app:assembleGeckoviewDebug` and prints a short summary; the full log goes to `orchestration/runs/` (gitignored). `-Fast` adds `--profile` (and skips lintVital for release builds).
 - Area tests only: `-Tasks ':app:testGeckoviewDebugUnitTest' -ExtraArgs '--tests','app.zen.browser.<package>.*'` (run from a PowerShell prompt). The full suite and the assemble run once per wave, by the lead.
 - Phone install: `.\orchestration\bin\install-phone.ps1 [-Apk <path>]` (`adb install -r`, then `cmd package compile -m speed -f`; uncompiled debug builds are ~4x slower to open pages, BUG-023).
-- Windows quirks (owner's PC): Claude's own shells cannot run Gradle (JVM loopback blocked: "Unable to establish loopback connection"); run it from the owner's Terminal panel. Robolectric DB tests also fail when the user folder has a space (it opens the folder name with `%20`); set `$env:JAVA_TOOL_OPTIONS = '-Duser.home=C:\<no-space junction to the user folder>'` before running them.
+- Windows quirks (owner's PC): run Gradle from Claude's PowerShell tool through `.\orchestration\bin\gradle-turn.ps1` (one build at a time across worktrees, JDK 21, no-space user folder). If it fails with "Unable to establish loopback connection", use the owner's Terminal panel. Robolectric DB tests also fail when the user folder has a space (it opens the folder name with `%20`); set `$env:JAVA_TOOL_OPTIONS = '-Duser.home=C:\<no-space junction to the user folder>'` before running them.
 - A build is "verified" only when the command was run and its output quoted. "Should work" is not verification.
 
 ## Rules

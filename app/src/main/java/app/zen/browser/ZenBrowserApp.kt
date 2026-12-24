@@ -40,6 +40,13 @@ class ZenBrowserApp : Application(), Configuration.Provider {
 
     @Inject lateinit var loginStorage: app.zen.browser.gecko.LoginStorage
 
+    @Inject lateinit var database: app.zen.browser.db.ZenDatabase
+
+    /** Clear on exit (small wins). */
+    val exitClear by lazy { app.zen.browser.privacy.ExitClear(this, database, preferencesRepository) {
+        app.zen.browser.privacy.clearBrowsingData(geckoRuntime, database, it)
+    } }
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
@@ -64,6 +71,8 @@ class ZenBrowserApp : Application(), Configuration.Provider {
         if (isMainProcess()) DbBackup.restorePendingOnStart(this)
         super.onCreate()
         INSTANCE = this
+        // Once, so the first frame already shows the right toolbar mode (a small local DataStore read).
+        if (isMainProcess()) runBlocking { app.zen.browser.prefs.migrateToolbarMode(preferencesRepository) }
         registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             private var started = 0
 

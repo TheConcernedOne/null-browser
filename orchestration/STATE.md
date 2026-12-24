@@ -5,12 +5,13 @@ _Owner: the lead session. Update at the end of every task. Keep this file under 
 ## Current goal
 Personal daily driver on a public community repo. **Latest release: v1.0.0** (2026-12-22, first Pocket Zen release; tag `v1.0.0` at 71d5c7f, APK 101,458,825 B, SHA-256 `e768c05c…968dbfce6`). It uses a new signing key, so it does not install over v0.6.1 or older (BUG-030). Roadmap: `orchestration/MVP.md`. Workflow rules: `AGENTS.md`, `docs/WORKFLOW.md`.
 Repo: https://github.com/oauracle/pocket-zen (public, MPL 2.0, branch `master`). Renamed 2026-12-20 and again 2026-12-22 (Pocket Zen); the older names `null-browser`, `zen-android-unofficial` and `Zen-android` redirect here; ignore any older URL.
-Version source of truth: `docs/WORKFLOW.md` > "Versions". The code is at `releaseTag = "v1.0.0"`, which is published (v0.6.2 was skipped; PR #41 content is in it).
+Version source of truth: `docs/WORKFLOW.md` > "Versions". The code is at `releaseTag = "v1.1.0"`, for the unreleased v1.1.0 (v1.0.0 is the latest published).
 
 ## In flight
 | Task | Lane | Files locked | Status |
 |------|------|--------------|--------|
-| (none) | | | |
+| v1.1.0 release: the whole backlog | Lead, `release/v1.1.0` | the whole app | PR open, waits for the phone checks and the owner |
+| Audit gaps from PR #50 | PR #53, `chore/audit-gaps` | `scripts/`, `.github/` | waits for the owner |
 
 Add one row per live session (max 3 live sessions). Remove the row when the PR merges; put one line in "Recently released/merged".
 
@@ -37,13 +38,11 @@ Add one row per live session (max 3 live sessions). Remove the row when the PR m
 
 ## Open items
 - Leftovers from the dropped release key (owner to clean up): four `ZEN_*` Actions secrets and four Actions variables holding the key and password in plain text, `<user folder>\zen-release.jks`, root `keystore.properties` (unused). A failed signing run leaves the Gradle daemon holding the .jks: `gradlew --stop`.
-- DB backup/restore does not include preferences (DataStore): a reinstall loses the private-tabs passcode and settings (note 2026-12-16).
 - Not device-checked: tablet tab strip (`ui/main/TabStrip.kt`; needs `wm density 190`, user OK each time), TalkBack custom actions on tab groups/tabs, light theme in places, Welcome-back flight, Always/Never app links, inactive-tab closing on real old tabs.
 - L4 "default view for new tabs" from the UX audit (`docs/ux-audit-2026-12-15/REPORT.md`) is not done; containers (F4) deferred.
 - Known deprecation warnings: value-based `BasicTextField` (`ZenChrome.kt`), `Slider` (`SettingsActivity.kt`).
-- Accepted for v1.0.0, fix in the next release (audits of PR #48): low contrast of the selected option in segmented controls (light) and of a checked switch's thumb (dark); keyboard focus in Settings can land behind the frosted bar; light status icons over a bright private page on phones; welcome button highlight spills out; private title cut off in very short windows; glass content recorded when no glass is drawn; cookie line in the design mock; trailing space in `OFL-1.1.txt`.
-- Seen on the phone 2026-12-22: a key pressed at the instant the address bar auto-completes can get lost (only at machine speed so far); an Essential keeps the full address it was added from, with one-time tokens (Reddit).
-- Bugs seen, not fixed: after a download, a link opened in a new tab leaves an empty tab behind; select-all on focus is racy and the address field once focused itself on a cold launch; the "vertical tabs" pref only hides the rail; downloads list with real files (open/share/delete) never phone-checked. Details in the archive (grep `empty tab`, `racy`).
+- Left from the audits of PR #48: the cookie line in the design mock. The rest is fixed in v1.1.0 (BUG-031 to BUG-039).
+- Bugs seen, not fixed: the address field once focused itself on a cold launch; the "vertical tabs" pref only hides the rail; downloads list with real files (open/share/delete) never phone-checked. Details in the archive (grep `racy`). v1.1.0 follow-ups and phone checks: `tasks/HANDOFF-v1.1.0-2026-12-24.md`.
 - Handoff files: `orchestration/tasks/HANDOFF-*.md` (older phases); new sessions write theirs with the `handoff` skill.
 
 ## Notes

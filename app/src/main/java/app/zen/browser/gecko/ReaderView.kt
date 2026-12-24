@@ -5,6 +5,7 @@
 package app.zen.browser.gecko
 
 import android.util.Log
+import app.zen.browser.prefs.ReaderOptions
 import org.json.JSONObject
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
@@ -14,6 +15,13 @@ import org.mozilla.geckoview.WebExtension
 internal class ReaderView {
     private var extension: WebExtension? = null
     private val sessions = mutableMapOf<GeckoSession, ReaderSession>()
+    private var options = ReaderOptions()
+
+    /** The Mods reading choices; sent to every open reader and to each one that connects later. */
+    fun options(value: ReaderOptions) {
+        options = value
+        sessions.values.forEach { it.setOptions(value) }
+    }
 
     fun start(runtime: GeckoRuntime) {
         val controller = runtime.webExtensionController
@@ -38,6 +46,7 @@ internal class ReaderView {
 
     fun attach(session: GeckoSession, reader: ReaderSession) {
         sessions[session] = reader
+        reader.setOptions(options)
         extension?.let { bind(session, reader, it) }
     }
 
@@ -60,6 +69,23 @@ internal class ReaderSession(
     var state = ReaderState()
         private set
     private var port: WebExtension.Port? = null
+    private var options = ReaderOptions()
+
+    /** Only the fixed pref strings of [ReaderOptions] are sent, never CSS or free text. */
+    fun setOptions(value: ReaderOptions) {
+        options = value
+        postOptions()
+    }
+
+    private fun postOptions() {
+        val connection = port ?: return
+        try {
+            connection.postMessage(JSONObject().put("type", "options").put("font", options.font.pref)
+                .put("spacing", options.spacing.pref).put("width", options.width.pref))
+        } catch (_: Exception) {
+            // A closing port is replaced by the next connect, which sends the options again.
+        }
+    }
 
     private fun update(value: ReaderState) {
         state = value
@@ -83,6 +109,7 @@ internal class ReaderSession(
         pageStarted()
         this.port = port
         port.setDelegate(this)
+        postOptions()
     }
 
     override fun onPortMessage(message: Any, port: WebExtension.Port) {

@@ -226,7 +226,7 @@ internal fun Modifier.slotEdgeFade(fadePx: Float): Modifier = this
 @Composable
 internal fun NeighbourPill(host: String, armed: Boolean, modifier: Modifier = Modifier) {
     val chrome = ZenTheme.chrome
-    val shape = RoundedCornerShape(AddressRadius)
+    val shape = RoundedCornerShape(LocalMods.current.addressShape.radius())
     Surface(
         modifier = modifier.fillMaxWidth().height(ZenSize.addressBar).clearAndSetSemantics { }
             .then(if (armed) Modifier.selectionRing(MaterialTheme.colorScheme.primary, shape, 1.5.dp) else Modifier),

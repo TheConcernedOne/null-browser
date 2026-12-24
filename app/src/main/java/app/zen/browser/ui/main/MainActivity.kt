@@ -7,9 +7,12 @@
 package app.zen.browser.ui.main
 
 import androidx.compose.ui.input.pointer.pointerInput
+import app.zen.browser.prefs.ToolbarMode
+import app.zen.browser.prefs.effectiveToolbarMode
 import app.zen.browser.ui.theme.ZenPrivateColorScheme
 import app.zen.browser.ui.theme.ZenSnackbarHost
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
 import app.zen.browser.ui.theme.LocalZenChrome
@@ -55,6 +58,7 @@ import androidx.core.graphics.drawable.IconCompat
 import app.zen.browser.R
 import app.zen.browser.onboarding.OnboardingViewModel
 import app.zen.browser.ui.onboarding.WelcomeScreen
+import app.zen.browser.model.Bookmark
 import app.zen.browser.ui.bookmarks.BookmarksActivity
 import app.zen.browser.ui.downloads.DownloadsActivity
 import app.zen.browser.gecko.toolbarHiddenOffset
@@ -83,8 +87,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -137,6 +143,7 @@ class MainActivity : ComponentActivity() {
     private var pipTabId: String? = null
     private var pipCandidate: MediaPlaybackState? = null
     private var pipAllowed = false
+    private var reportedLeaving = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -160,9 +167,11 @@ class MainActivity : ComponentActivity() {
             ZenTheme {
                 if (!pictureInPicture) ExtensionPromptUi((application as ZenBrowserApp).extensions)
                 val markAnchor = remember { ZenMarkAnchor() }
-                CompositionLocalProvider(LocalZenMarkAnchor provides markAnchor) {
+                val mods by viewModel.mods.collectAsStateWithLifecycle()
+                CompositionLocalProvider(LocalZenMarkAnchor provides markAnchor, LocalMods provides mods) {
                     Box(Modifier.fillMaxSize()) {
                         BrowserScreen(viewModel, pictureInPicture)
+                        ClearingOverlay(viewModel.clearingOnStart)
                         if (!pictureInPicture) WelcomeScreen(onboardingViewModel)
                     }
                 }
@@ -176,6 +185,25 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openFromIntent(intent)
+    }
+
+    // Android may destroy this screen only after the next one started, so leaving is reported as soon as it is known.
+    override fun onPause() {
+        super.onPause()
+        reportLeaving()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        reportLeaving() // finished while already stopped: no onPause then
+        if (reportedLeaving) (application as ZenBrowserApp).exitClear.clearIfPending()
+    }
+
+    /** Only when the user leaves: not for a rotation or a recreated activity, and not when Android reclaims it. */
+    private fun reportLeaving() {
+        if (!isFinishing || isChangingConfigurations || reportedLeaving) return
+        reportedLeaving = true
+        (application as ZenBrowserApp).exitClear.leave()
     }
 
     override fun onStart() {
@@ -264,6 +292,20 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        shortcutRequest(intent?.action, intent?.flags ?: 0)?.let { request ->
+            lifecycleScope.launch {
+                onboardingViewModel.awaitDecision()
+                when (request) {
+                    ShortcutRequest.NewTab -> viewModel.createNewTab()
+                    ShortcutRequest.NewPrivateTab -> viewModel.requestPrivateTab()
+                    else -> {
+                        viewModel.awaitStartup()
+                        viewModel.screenRequest.value = request
+                    }
+                }
+            }
+            return
+        }
         if (intent?.action == Intent.ACTION_SEND || intent?.action == Intent.ACTION_PROCESS_TEXT) {
             openSharedText(intent)
             return
@@ -318,6 +360,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     val groups by viewModel.groups.collectAsStateWithLifecycle()
     val currentTabId by viewModel.currentTabId.collectAsStateWithLifecycle()
     val session by viewModel.currentSession.collectAsStateWithLifecycle()
+    val glance by viewModel.glance.collectAsStateWithLifecycle()
+    val glanceSession by viewModel.glanceSessionFlow.collectAsStateWithLifecycle()
     val translationsSupported by viewModel.translations.supported.collectAsStateWithLifecycle()
     val offerTranslation by viewModel.offerTranslation.collectAsStateWithLifecycle()
     val pageTranslation by (session?.translations?.state ?: remember {
@@ -331,9 +375,14 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     val customTemplate by viewModel.searchCustomTemplate.collectAsStateWithLifecycle()
     val androidAutofill by viewModel.androidAutofill.collectAsStateWithLifecycle()
     val position by viewModel.toolbarPosition.collectAsStateWithLifecycle()
-    val hideToolbar by viewModel.hideToolbarWhileScrolling.collectAsStateWithLifecycle()
-    val fullscreenBrowsing by viewModel.fullscreenBrowsing.collectAsStateWithLifecycle()
+    val toolbarModePref by viewModel.toolbarMode.collectAsStateWithLifecycle()
+    val compactHintSeen by viewModel.compactHintSeen.collectAsStateWithLifecycle()
+    val touchExploration = rememberTouchExploration()
+    val toolbarMode = effectiveToolbarMode(ToolbarMode.fromPref(toolbarModePref), touchExploration)
+    val hideToolbar = toolbarMode == ToolbarMode.SCROLL
+    val fullscreenBrowsing = toolbarMode == ToolbarMode.COMPACT
     val tabSwipe by viewModel.tabSwipe.collectAsStateWithLifecycle()
+    val mods = LocalMods.current
     val tabSwipeHint by viewModel.tabSwipeHint.collectAsStateWithLifecycle()
     val tabView by viewModel.tabView.collectAsStateWithLifecycle()
     val thumbnailVersions by viewModel.thumbnailVersions.collectAsStateWithLifecycle()
@@ -365,6 +414,11 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     var editingEssentials by remember { mutableStateOf(false) }
     var essentialMenuId by remember { mutableStateOf<String?>(null) }
     var addEssentialOpen by remember { mutableStateOf(false) }
+    // Bookmark folders: the sheet behind "Change" and the long-press menu on the new tab
+    var bookmarkEditing by remember { mutableStateOf<BrowserEvent.BookmarkChanged?>(null) }
+    var bookmarkMenu by remember { mutableStateOf<Bookmark?>(null) }
+    val bookmarkFolders by viewModel.bookmarkFolders.collectAsStateWithLifecycle()
+    val newTabBookmarks by viewModel.newTabBookmarks.collectAsStateWithLifecycle()
     val essentialActions = remember(viewModel, focusManager) {
         EssentialActions(
             onOpen = { id -> viewModel.selectTab(id); if (trayOpen) closeTray() },
@@ -374,7 +428,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         )
     }
     LaunchedEffect(currentTabId, trayOpen, essentials.isEmpty()) { editingEssentials = false }
-    LaunchedEffect(addressFocused) { if (addressFocused) editingEssentials = false }
+    LaunchedEffect(addressFocused) { if (addressFocused) editingEssentials = false else viewModel.privateTabPending = false }
     val downloadOffer by viewModel.downloadOffer.collectAsStateWithLifecycle()
     val pagePrompt by viewModel.pagePrompt.collectAsStateWithLifecycle()
     val launchedPagePrompt by viewModel.launchedPagePrompt.collectAsStateWithLifecycle()
@@ -398,11 +452,12 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     val pinBrowsingChrome = needsToolbar || (runtime.isLoading && !runtime.hasShownPage) ||
         siteInfoOpen || translationOpen || linkContext != null ||
         extensionPopup != null || extensionPrompt != null || extensionError != null ||
-        pagePrompt != null || downloadOffer != null || external != null || essentialMenuId != null
+        pagePrompt != null || downloadOffer != null || external != null || essentialMenuId != null || bookmarkEditing != null
     var lastReveal by remember(currentTabId, immersivePage, pinBrowsingChrome) { mutableStateOf<Long?>(null) }
     val hideBrowsingChrome = immersivePage && !pinBrowsingChrome && lastReveal == null
     LaunchedEffect(lastReveal) {
         if (lastReveal != null) {
+            if (!compactHintSeen) viewModel.markCompactHintSeen()
             delay(BROWSING_CHROME_TIMEOUT_MS)
             lastReveal = null
         }
@@ -427,6 +482,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         if (privateHidden) {
             snackbar.currentSnackbarData?.dismiss()
             activePermissionNotice = null
+            bookmarkEditing = null
+            bookmarkMenu = null
             siteInfoOpen = false
             external = null
         }
@@ -452,6 +509,16 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                 } else viewModel.loadUrl(url)
             }
         }
+    }
+
+    val screenRequest by viewModel.screenRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(screenRequest) {
+        when (screenRequest) {
+            ShortcutRequest.Bookmarks -> historyLauncher.launch(Intent(context, BookmarksActivity::class.java))
+            ShortcutRequest.Downloads -> context.startActivity(Intent(context, DownloadsActivity::class.java))
+            else -> return@LaunchedEffect
+        }
+        viewModel.screenRequest.value = null
     }
 
     fun message(text: String) {
@@ -607,12 +674,14 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.restoreClosedTab()
                 }
-                BrowserEvent.FocusAddress -> runCatching { addressFocus.requestFocus() }
+                BrowserEvent.FocusAddress -> { trayOpen = false; runCatching { addressFocus.requestFocus() } }
                 is BrowserEvent.BookmarkChanged -> scope.launch {
+                    if (event.isPrivate && viewModel.privateHidden.value) return@launch
                     snackbar.currentSnackbarData?.dismiss()
-                    val result = snackbar.showSnackbar(if (event.added) "Bookmarked" else "Bookmark removed",
-                        actionLabel = "Undo", duration = SnackbarDuration.Long)
-                    if (result == SnackbarResult.ActionPerformed) viewModel.undoBookmark(event)
+                    val result = snackbar.showSnackbar(bookmarkMessage(context, event),
+                        actionLabel = context.getString(if (event.added) R.string.bookmark_change else R.string.pin_undo),
+                        duration = SnackbarDuration.Long)
+                    if (result == SnackbarResult.ActionPerformed) { if (event.added) { if (!(event.isPrivate && viewModel.privateHidden.value)) bookmarkEditing = event } else viewModel.undoBookmark(event) }
                 }
             }
         }
@@ -635,7 +704,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         }
     }
 
-    BrowserSystemBars(fullscreen, immersivePage, hideBrowsingChrome) {
+    BrowserSystemBars(fullscreen, immersivePage, hideBrowsingChrome && glance == null) {
         lastReveal = browsingChromeReveal(PageSwipe.UP, lastReveal, SystemClock.uptimeMillis())
     }
 
@@ -666,8 +735,13 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         onNavigate = viewModel::loadUrl,
         onPrivatePasscode = { input ->
             if (viewModel.tryUnlockPrivate(input)) {
-                trayStartPrivate = true
-                trayOpen = true
+                if (viewModel.privateTabPending) {
+                    viewModel.privateTabPending = false
+                    viewModel.createNewTab(isPrivate = true)
+                } else {
+                    trayStartPrivate = true
+                    trayOpen = true
+                }
                 true
             } else false
         },
@@ -689,6 +763,9 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         onShare = { viewModel.currentUrl()?.let { share(it, currentTab?.title) } },
         onCopyLink = { viewModel.currentUrl()?.let(::copyLink) },
         onToggleDesktop = viewModel::toggleDesktopMode,
+        onSavePdf = viewModel::savePdf,
+        // The clear runs in onDestroy, after the sessions are closed, so no page can write new data during it.
+        onQuit = { (context as? Activity)?.finishAndRemoveTask() },
         onSettings = { openSettings() },
         onFind = { focusManager.clearFocus(); viewModel.openFind() },
         onToggleBookmark = viewModel::toggleBookmark,
@@ -711,22 +788,26 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     // The Zen ground covers the whole window, under the status bar too; the page floats on it as a card.
     Surface(color = colors.background, contentColor = colors.onSurface) {
     CompositionLocalProvider(LocalZenChrome provides if (isPrivate) ZenPrivateChrome else LocalZenChrome.current) {
-    Box(Modifier.fillMaxSize().zenGround()) {
+    Box(Modifier.fillMaxSize().zenGround().then(if (glance != null) Modifier.clearAndSetSemantics {} else Modifier)) {
         val back = resolveBackAction(
             fullscreen = fullscreen,
             tabsPanelOpen = trayOpen,
             addressFocused = addressFocused,
             canGoBack = session != null && runtime.canGoBack,
             editingEssentials = editingEssentials,
+            glanceOpen = glance != null,
         )
-        BackHandler(enabled = back != BackAction.EXIT) {
+        val clearOnExit by viewModel.clearOnExit.collectAsStateWithLifecycle()
+        // With Clear on exit on, backing out of the last screen closes Zen (the system would only hide it), so it can clear.
+        BackHandler(enabled = back != BackAction.EXIT || clearOnExit) {
             when (back) {
+                BackAction.GLANCE -> viewModel.glanceBack()
                 BackAction.EXIT_FULLSCREEN -> viewModel.exitFullscreen()
                 BackAction.LEAVE_EDIT -> editingEssentials = false
                 BackAction.CLOSE_TABS_PANEL -> closeTray()
                 BackAction.CLEAR_ADDRESS_FOCUS -> focusManager.clearFocus()
                 BackAction.PAGE_BACK -> viewModel.goBack()
-                BackAction.EXIT -> Unit
+                BackAction.EXIT -> (context as? Activity)?.finishAndRemoveTask()
             }
         }
 
@@ -760,6 +841,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                         privateHidden = privateHidden,
                         ublockAction = browserActions[UBLOCK_EXTENSION_ID],
                         translationsSupported = translationsSupported,
+                        showQuit = clearOnExit,
                         swipeTabs = swipeTabs,
                         swipeActive = { tabSwipe && !tablet && !fullscreen && toolbarAtRest },
                         swipeHint = tabSwipeHint,
@@ -843,7 +925,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                                     .background(colors.surface),
                             ) {
                                 PageViewport(session, toolbarHeightPx = effectiveHeight, hiddenPx = { animatedHidden.value },
-                                    pullEnabled = !runtime.isLoading && !runtime.crashed && !fullscreen && !trayOpen,
+                                    pullEnabled = !runtime.isLoading && !runtime.crashed && !fullscreen && !trayOpen && mods.pullToRefresh,
                                     androidAutofill = androidAutofill,
                                     onScroll = { delta, atTop ->
                                         if (!fullscreenBrowsing) {
@@ -870,9 +952,20 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                                         thumbAtBottom = position == ToolbarPosition.BOTTOM,
                                         onBottomSection = { essentialsHeight = it },
                                         isPrivate = isPrivate,
+                                        bookmarks = if (isPrivate) null else newTabBookmarks,
+                                        onOpenBookmark = viewModel::loadUrl,
+                                        onAllBookmarks = { historyLauncher.launch(Intent(context, BookmarksActivity::class.java)) },
+                                        onBookmarkMenu = { bookmarkMenu = it },
                                     )
                                     runtime.crashed -> CrashedPage(onReload = { viewModel.reload() })
                                 } }
+                                CompactHandle(
+                                    visible = hideBrowsingChrome && glance == null,
+                                    atBottom = position == ToolbarPosition.BOTTOM,
+                                    firstUse = !compactHintSeen,
+                                    isPrivate = isPrivate,
+                                    onReveal = { lastReveal = SystemClock.uptimeMillis() },
+                                )
                                 if (pullProgress > 0f) {
                                     Surface(shape = androidx.compose.foundation.shape.CircleShape,
                                         modifier = Modifier.align(Alignment.TopCenter).padding(ZenSpacing.l)) {
@@ -894,6 +987,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                         },
                     )
         }
+        // A private page may bleed under the status bar, whose icons are light: keep plum behind them, over the page.
+        if (isPrivate) Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(barStrip))
 
         // The tab manager covers the whole screen, as in Firefox. The page stays composed underneath, so
         // returning to it is instant.
@@ -970,15 +1065,18 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         linkContext?.let { item ->
             LinkContextMenu(item, isPrivate, privateHidden = privateHidden,
                 onOpen = { url, private -> viewModel.createNewTab(url, select = false, isPrivate = private, announce = true) },
+                onGlance = viewModel::openGlance,
                 onCopy = ::copyLink, onShare = { share(it, item.title) },
                 onDownload = viewModel::downloadContextUrl, onDismiss = viewModel::dismissLinkContext)
         }
+        glance?.let { GlanceCard(it, glanceSession, viewModel::closeGlance, viewModel::glanceToTab) }
     }
 
     // A private tab can open from outside, such as the media notification: normal tabs must not stay on screen.
     LaunchedEffect(isPrivate) {
         if (isPrivate) {
             essentialMenuId = null
+            bookmarkMenu = null
             addEssentialOpen = false
         }
     }
@@ -999,6 +1097,22 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
             onRemove = { essentialMenuId = null; viewModel.removeEssential(id) },
             onDismiss = { essentialMenuId = null },
         )
+    }
+
+    bookmarkEditing?.let { saved ->
+        BrowserModeTheme(saved.isPrivate) {
+            BookmarkSheet(saved.bookmark, bookmarkFolders, onCreateFolder = viewModel::createBookmarkFolder,
+                onDone = { title, folderId -> bookmarkEditing = null; viewModel.editBookmark(saved.bookmark.url, title, folderId, saved.isPrivate) },
+                onRemove = { bookmarkEditing = null; viewModel.removeBookmark(saved.bookmark.url, saved.isPrivate) })
+        }
+    }
+    bookmarkMenu?.let { bookmark ->
+        BookmarkRowMenu(bookmark, bookmarkFolders, onCreateFolder = viewModel::createBookmarkFolder,
+            onOpenNewTab = { viewModel.createNewTab(bookmark.url, select = false, announce = true) },
+            onCopy = { copyLink(bookmark.url) },
+            onMove = { folderId -> bookmarkMenu = null; viewModel.moveBookmark(bookmark.url, folderId) },
+            onDelete = { viewModel.removeBookmark(bookmark.url, isPrivate = false) },
+            onDismiss = { bookmarkMenu = null })
     }
 
     if (addEssentialOpen) AddEssentialSheet(

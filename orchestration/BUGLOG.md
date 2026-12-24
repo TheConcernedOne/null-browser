@@ -301,3 +301,77 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - cause: v0.2 to v0.6.1 were signed with the debug key of TheConcernedOne's PC (certificate `a36d8565...`); v1.0.0 with this PC's (`6ecf6d3b...`). The update test only used the unpublished v0.6.2, built here.
 - fix: release pages and README corrected. The owner keeps the new key; people on older versions start fresh.
 - test: `scripts/tests/check-release-apk.tests.ps1` (CI) checks `scripts/check-release-apk.ps1`, which is run before tagging (`docs/WORKFLOW.md` section 8). On the real files it passes v1.0.0 and rejects v0.6.1.
+
+## BUG-031: Small v1.0.0 audit leftovers (contrast, glass, saved addresses, licence text)
+- first seen / last seen: 2026-12-22 / 2026-12-24 (audits of PR #48)
+- symptom: the chosen option of a segmented control was hard to see by day; a checked switch's thumb was white on a pale accent track at night; glass content was recorded every frame even where no glass drew; an Essential saved sign-in codes and click trackers in its address; OFL-1.1.txt had a trailing space; the `vertical_tabs` preference key was read by nothing.
+- where: `ui/theme/ZenControls.kt` (`ZenSegmented`, `ZenSwitch`), `ui/theme/ZenSurface.kt` (`glassSource`), `ui/main/Essentials.kt` (`withEssential`), `assets/legal/OFL-1.1.txt`, `prefs/PreferenceKeys.java`, `prefs/ZenPrefs.kt`.
+- root cause: the raised pill is only ~1.2:1 against the well; the thumb colour ignored the track; `glassSource` recorded unconditionally; the home address was stored as the live URL.
+- fix: 2026-12-24 (branch `fix/backlog-bugs`): the chosen segment is a raised tile on a darker light-mode track with a bolder label (no ring, AGENTS.md rule 9); the thumb is `onPrimary` on a lit dark track (`switchThumb`); glass content is recorded only while a `zenGlass` surface uses the source; `withoutOneTimeParams` drops well-known one-time and tracking parameters, keeping the rest; the key and the trailing space are gone. Tests: `ZenSurfaceTest`, `EssentialsTest.savedAddressDropsOneTimeParamsOnly`, `LegalAssetsTest`.
+- tried and failed: none.
+- not fixed here (cannot be confirmed without the phone): select-all racing the keyboard and the address field focusing itself at cold start (`ZenChrome.kt`, the focus event comes from `MainViewModel.kt`), Settings focus behind the glass bar, light status icons over a bright private page, welcome button highlight, private title in short windows.
+- tags: ui, contrast, privacy, cleanup
+
+## BUG-032: First key typed into the address bar is lost after the field gains focus
+- symptom: tapping the address field and typing at once could drop or replace the first character.
+- where: `ui/main/ZenChrome.kt`, `LaunchedEffect(focused)`.
+- root cause: select-all ran after `withFrameNanos`, so a key typed in that frame was selected and replaced by the next key.
+- fix: 2026-12-24 (branch `fix/backlog-bugs-2`): select all and set the pending flag in `onFocusChanged`; `keepSelectAll` keeps it only while the text is unchanged. Test: `AddressSelectAllTest`.
+- tried and failed: none. Not run on a phone.
+- tags: ui, address-bar
+
+## BUG-033: Settings keyboard focus lands behind the frosted bar
+- symptom: tabbing through Settings with a keyboard scrolled the focused row under the glass top bar.
+- where: `ui/settings/SettingsActivity.kt` (the list and the scrolling pages).
+- root cause: the pages scroll under the bar with content padding, and the default bring-into-view measures against the whole viewport, ignoring the bar and the bottom inset.
+- fix: 2026-12-24 (branch `fix/backlog-bugs-2`): `KeepFocusClear` provides a `BringIntoViewSpec` using `bringIntoViewDistance`. Test: `BringIntoViewTest`. Not run on a phone or with a keyboard.
+- tried and failed: none.
+- tags: ui, settings, keyboard
+
+## BUG-034: Light status icons over a bright private page
+- symptom: in a private tab with full-screen browsing, the light status bar icons were unreadable over a white page.
+- where: `ui/main/MainActivity.kt` (page area, `SystemBarIcons(isPrivate)`).
+- root cause: private tabs force light icons, but the page bleeds under the status bar when the toolbar is hidden or the page is immersive, so nothing dark sat behind them.
+- fix: 2026-12-24 (branch `fix/backlog-bugs-2`): a private tab always draws the plum `barStrip` over the status bar inset, above the page; the icon colour is unchanged. Test: `PrivateStatusBackingTest` (source check; not seen on a phone).
+- tried and failed: none.
+- tags: ui, private, status-bar
+
+## BUG-035: Private title cut off in very short windows
+- symptom: in a window about 640x200dp, or with 200% text, the "Private tab" title of the new private tab page was clipped.
+- where: `ui/main/BrowserViewport.kt` (the private branch of the new-tab page). `TabTray.kt:668` (the Tabs/Private labels) already shrinks its text to one line, so it was left alone.
+- root cause: the tile, gap and title sat in a fixed, centred column that could not scroll.
+- fix: 2026-12-24 (branch `fix/backlog-bugs-2`): the column scrolls and is at least as tall as the window, so it stays centred when there is room. Test: `PrivatePageShortWindowTest` (source check; no render test, Gradle was not run).
+- tried and failed: none.
+- tags: ui, private, layout
+
+## BUG-036: Welcome button highlight spills outside the button
+- symptom: during the welcome entrance, the light sweep over the main button showed in its corners and shadow.
+- where: `ui/onboarding/WelcomeContent.kt`, `welcomeLightSweep` on `WelcomePrimaryAction`.
+- root cause: the sweep draws a plain rectangle over the button's full bounds, outside its rounded shape.
+- fix: 2026-12-24 (branch `fix/backlog-bugs-2`): `welcomeLightSweep` takes `clipTo`; the main button passes its shape. Test: `WelcomeSweepTest` (source check; no render test, Gradle was not run).
+- tried and failed: none.
+- tags: ui, onboarding
+
+## BUG-037: Undo of a bookmark folder delete could lose or overwrite bookmarks
+- symptom: a bookmark added to a folder just before it was deleted with its contents did not come back with Undo; Undo replaced a page that was saved again meanwhile.
+- where: `ui/bookmarks/BookmarksViewModel.kt` (`deleteFolder`), `db/BookmarkDao.kt`.
+- root cause: the Undo snapshot and the delete were separate database operations, and the restore used REPLACE keyed by URL.
+- fix: 2026-12-24 (branch `fix/audit-data`): both folder deletes return the rows they took, in one transaction; Undo adds only missing rows and puts back the folder of rows nobody changed. Test: `BookmarkDaoTest.deletingAFolderReturnsTheRowsItTookAndUndoKeepsNewerOnes`.
+- tried and failed: none.
+- tags: bookmarks, database, undo
+
+## BUG-038: Reopening right after Quit raced the clear-on-exit job
+- symptom: with Clear on exit on, reopening Zen right after Quit could restore tabs that the old job then deleted, and the new run lost its pending flag; a failed clear was not retried until the process died.
+- where: `privacy/ClearOnExit.kt` (`startGate`, `clearIfPending`), `ui/main/MainActivity.kt` (`onDestroy`).
+- root cause: `gateRan` only knew "first start in this process", so a second start skipped both the lock and the pending flag. Android can also destroy the old screen after the new one has started.
+- fix: 2026-12-24 (branch `fix/audit-data`): the finishing screen reports `leave()` in onPause; the next start stops a running exit clear, does the whole clear itself and sets its own flag under the same lock; a late exit job does nothing once a new run has started. Test: `ExitClearTest` (not tried on a phone).
+- tried and failed: none.
+- tags: privacy, clear-on-exit, race, data-loss
+
+## BUG-039: Clear on exit reported success with a page thumbnail left on disk
+- symptom: when a thumbnail file could not be deleted, its tab row was deleted anyway and the clear counted as done, so nothing could find the file again.
+- where: `privacy/ClearOnExit.kt` (`clear`).
+- root cause: the false result of `ThumbnailStore.delete` was ignored.
+- fix: 2026-12-24 (branch `fix/audit-data`): the tab row stays and the clear counts as failed, so the pending flag makes the next start retry. Test: `ExitClearTest.aThumbnailThatCannotBeDeletedKeepsItsTabForTheRetry`. The ship audit then found that pictures of tabs closed earlier also stayed; `ThumbnailStore.deleteExcept` removes every picture without a live tab. Test: `ExitClearTest.picturesOfClosedTabsGoAndThoseOfKeptTabsStay`.
+- tried and failed: none.
+- tags: privacy, clear-on-exit, thumbnails

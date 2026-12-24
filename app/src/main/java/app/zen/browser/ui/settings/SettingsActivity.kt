@@ -113,6 +113,8 @@ import app.zen.browser.gecko.CookiePolicy
 import app.zen.browser.gecko.EngineConfig
 import app.zen.browser.gecko.TrackingProtection
 import app.zen.browser.prefs.PrefKeys
+import app.zen.browser.prefs.ToolbarMode
+import app.zen.browser.ui.main.rememberTouchExploration
 import app.zen.browser.prefs.hashPasscode
 import app.zen.browser.prefs.isValidPasscode
 import app.zen.browser.prefs.passcodeMatches
@@ -161,11 +163,8 @@ class SettingsActivity : ComponentActivity() {
         setContent {
             ZenTheme {
                 ExtensionPromptUi(viewModel.extensionManager)
-                val hideToolbar by remember { preferences.observe(PrefKeys.HIDE_TOOLBAR_WHILE_SCROLLING, true).asFlow() }
-                    .collectAsStateWithLifecycle(initialValue = true)
                 SettingsScreen(
                     viewModel = viewModel,
-                    hideToolbarWhileScrolling = hideToolbar,
                     onClose = ::finish,
                     initialSection = intent.getStringExtra(EXTRA_SECTION),
                     onDeleteOpenTabs = {
@@ -192,6 +191,7 @@ private enum class Section(val title: String, val icon: ImageVector) {
     ACCESSIBILITY("Accessibility", Icons.Outlined.Accessibility),
     ABOUT("About", Icons.Outlined.Info),
     // Pages below About: not listed on the Settings home (see [hiddenFromHome]); Back goes to [parent].
+    MODS("Mods", Icons.Outlined.Tune),
     LICENSES("Open-source licenses", Icons.Outlined.Info),
     PRIVACY_NOTICE("Privacy notice", Icons.Outlined.Info),
     LICENSE_APACHE("Apache License 2.0", Icons.Outlined.Info),
@@ -200,7 +200,7 @@ private enum class Section(val title: String, val icon: ImageVector) {
 }
 
 private val hiddenFromHome = setOf(
-    Section.PASSWORDS, Section.PERMISSIONS, Section.TRANSLATIONS,
+    Section.PASSWORDS, Section.PERMISSIONS, Section.TRANSLATIONS, Section.MODS,
     Section.LICENSES, Section.PRIVACY_NOTICE, Section.LICENSE_APACHE, Section.LICENSE_MPL, Section.LICENSE_OFL,
 )
 
@@ -208,6 +208,7 @@ private val hiddenFromHome = setOf(
 private fun Section?.parent(): Section? = when (this) {
     Section.PASSWORDS, Section.PERMISSIONS -> Section.PRIVACY
     Section.TRANSLATIONS -> Section.GENERAL
+    Section.MODS -> Section.APPEARANCE
     Section.LICENSES, Section.PRIVACY_NOTICE -> Section.ABOUT
     Section.LICENSE_APACHE, Section.LICENSE_MPL, Section.LICENSE_OFL -> Section.LICENSES
     else -> null
@@ -219,7 +220,6 @@ fun SettingsScreen(
     onClose: () -> Unit,
     initialSection: String? = null,
     onDeleteOpenTabs: () -> Unit,
-    hideToolbarWhileScrolling: Boolean = true,
 ) {
     // Opened into a section from elsewhere (the tab manager's "Tab settings"): Back leaves Settings directly.
     val deepLinked = remember { Section.entries.firstOrNull { it.name == initialSection } }
@@ -278,6 +278,7 @@ fun SettingsScreen(
             start = ZenSpacing.m, end = ZenSpacing.m,
             top = padding.calculateTopPadding() + ZenSpacing.s, bottom = padding.calculateBottomPadding() + ZenSpacing.xl,
         )
+        KeepFocusClear(padding.calculateTopPadding(), padding.calculateBottomPadding()) {
         Column(Modifier.fillMaxSize().glassSource(glass).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)), horizontalAlignment = Alignment.CenterHorizontally) {
             val content = Modifier.widthIn(max = 640.dp).fillMaxWidth()
             when (val current = section) {
@@ -306,7 +307,8 @@ fun SettingsScreen(
                         Section.GENERAL -> GeneralSettings(viewModel, onLanguages = { section = Section.TRANSLATIONS })
                         Section.TRANSLATIONS -> TranslationSettings(viewModel)
                         Section.TABS -> TabsSettings(viewModel)
-                        Section.APPEARANCE -> AppearanceSettings(viewModel, hideToolbarWhileScrolling)
+                        Section.APPEARANCE -> AppearanceSettings(viewModel, onMods = { section = Section.MODS })
+                        Section.MODS -> ModsSettings(viewModel, snackbar)
                         Section.PRIVACY -> PrivacySettings(viewModel,
                             onPasswords = { section = Section.PASSWORDS },
                             onSiteSettings = { section = Section.PERMISSIONS })
@@ -332,6 +334,7 @@ fun SettingsScreen(
                 }
                 } // key
             }
+        }
         }
     }
 }
@@ -434,11 +437,9 @@ private fun TabsSettings(viewModel: SettingsViewModel) {
 }
 
 @Composable
-private fun AppearanceSettings(viewModel: SettingsViewModel, hideToolbarWhileScrolling: Boolean) {
+private fun AppearanceSettings(viewModel: SettingsViewModel, onMods: () -> Unit) {
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val toolbar by viewModel.toolbarPosition.collectAsStateWithLifecycle()
-    val fullscreenBrowsing by viewModel.fullscreenBrowsing.collectAsStateWithLifecycle()
-    val tabSwipe by viewModel.tabSwipe.collectAsStateWithLifecycle()
     val accent by viewModel.accent.collectAsStateWithLifecycle()
     Group(stringResource(R.string.onboarding_theme_label), info = "Websites get the same light or dark preference.") {
         SegmentedGroup(
@@ -454,6 +455,21 @@ private fun AppearanceSettings(viewModel: SettingsViewModel, hideToolbarWhileScr
             modifier = Modifier.padding(horizontal = ZenSpacing.m, vertical = ZenSpacing.s),
         )
     }
+    val toolbarMode by viewModel.toolbarMode.collectAsStateWithLifecycle()
+    Group(
+        stringResource(R.string.toolbar_setting),
+        info = stringResource(if (rememberTouchExploration()) R.string.toolbar_info_talkback else R.string.toolbar_info),
+    ) {
+        SegmentedGroup(
+            options = listOf(
+                ToolbarMode.ALWAYS.pref to stringResource(R.string.toolbar_always),
+                ToolbarMode.SCROLL.pref to stringResource(R.string.toolbar_scroll),
+                ToolbarMode.COMPACT.pref to stringResource(R.string.toolbar_compact),
+            ),
+            selected = ToolbarMode.fromPref(toolbarMode).pref,
+            onSelect = { viewModel.set(PrefKeys.TOOLBAR_MODE, it) },
+        )
+    }
     Group("Toolbar position") {
         SegmentedGroup(
             options = listOf(ToolbarPosition.BOTTOM.pref to "Bottom", ToolbarPosition.TOP.pref to "Top"),
@@ -461,12 +477,7 @@ private fun AppearanceSettings(viewModel: SettingsViewModel, hideToolbarWhileScr
             onSelect = { viewModel.set(PrefKeys.TOOLBAR_POSITION, it) },
         )
     }
-    Group {
-        SwitchRow("Hide toolbar while scrolling", hideToolbarWhileScrolling, { viewModel.set(PrefKeys.HIDE_TOOLBAR_WHILE_SCROLLING, it) })
-        SwitchRow("Swipe address bar to switch tabs", tabSwipe, { viewModel.set(PrefKeys.TAB_SWIPE, it) })
-        SwitchRow(stringResource(R.string.fullscreen_browsing), fullscreenBrowsing, { viewModel.set(PrefKeys.FULLSCREEN_BROWSING, it) },
-            info = stringResource(R.string.fullscreen_browsing_summary))
-    }
+    Group { NavRow(null, stringResource(R.string.mods), null, onClick = onMods) }
 }
 
 @Composable
@@ -516,6 +527,7 @@ private fun PrivacySettings(viewModel: SettingsViewModel, onPasswords: () -> Uni
             info = "Type the passcode in the address bar to show private tabs.",
         )
     }
+    ClearOnExitGroup(viewModel)
     if (passcodeDialog) PrivatePasscodeDialog(
         stored = privatePasscode,
         onDismiss = { passcodeDialog = false },
@@ -703,6 +715,7 @@ private fun PermissionsSettings(viewModel: SettingsViewModel) {
     val error by viewModel.permissionsError.collectAsStateWithLifecycle()
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     var clearAll by rememberSaveable { mutableStateOf(false) }
+    val desktopSites by viewModel.desktopSites.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.refreshSitePermissions() }
 
     SectionLabel(
@@ -714,7 +727,7 @@ private fun PermissionsSettings(viewModel: SettingsViewModel) {
         Note(it)
         ZenButton(onClick = viewModel::refreshSitePermissions, enabled = !busy, modifier = Modifier.padding(horizontal = ZenSpacing.m)) { Text("Retry") }
     }
-    if (!busy && error == null && sites.isEmpty()) Note("No saved site permissions yet.")
+    if (!busy && error == null && sites.isEmpty() && desktopSites.isEmpty()) Note("No saved site settings yet.")
     sites.forEach { site ->
         Group {
             NavRow(null, site.host, null, modifier = Modifier.semantics { stateDescription = if (expanded == site.host) "Expanded" else "Collapsed" }) {
@@ -743,12 +756,20 @@ private fun PermissionsSettings(viewModel: SettingsViewModel) {
             }
         }
     }
-    ZenButton(onClick = { clearAll = true }, enabled = !busy && sites.isNotEmpty(),
-        modifier = Modifier.padding(ZenSpacing.m)) { Text("Clear all site permissions") }
+    desktopSites.forEach { host ->
+        Group {
+            Text(host, Modifier.padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.s), style = MaterialTheme.typography.bodyLarge)
+            Note(stringResource(R.string.site_desktop_layout))
+            ZenButton(onClick = { viewModel.forgetDesktopSite(host) },
+                modifier = Modifier.padding(ZenSpacing.m)) { Text(stringResource(R.string.site_forget)) }
+        }
+    }
+    ZenButton(onClick = { clearAll = true }, enabled = !busy && (sites.isNotEmpty() || desktopSites.isNotEmpty()),
+        modifier = Modifier.padding(ZenSpacing.m)) { Text("Clear all site settings") }
     if (clearAll) AlertDialog(
         onDismissRequest = { clearAll = false },
-        title = { Text("Clear all site permissions?") },
-        text = { Text("All saved site permissions will be reset. Sites can request permission again.") },
+        title = { Text("Clear all site settings?") },
+        text = { Text("Saved site permissions and desktop layouts will be reset. Sites can request permission again.") },
         confirmButton = { TextButton(onClick = { clearAll = false; viewModel.resetSitePermissions() }) { Text("Clear all") } },
         dismissButton = { TextButton(onClick = { clearAll = false }) { Text("Cancel") } },
     )
@@ -926,7 +947,7 @@ internal fun Group(label: String? = null, info: String? = null, content: @Compos
 
 /** The row title, with an (i) right after it when the name alone is not enough. */
 @Composable
-private fun RowScope.RowTitle(title: String, info: String?) {
+internal fun RowScope.RowTitle(title: String, info: String?) {
     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge)
         if (info != null) InfoButton(info, title)
@@ -934,7 +955,7 @@ private fun RowScope.RowTitle(title: String, info: String?) {
 }
 
 @Composable
-private fun NavRow(icon: ImageVector?, title: String, value: String?, modifier: Modifier = Modifier, info: String? = null, onClick: () -> Unit) {
+internal fun NavRow(icon: ImageVector?, title: String, value: String?, modifier: Modifier = Modifier, info: String? = null, onClick: () -> Unit) {
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -954,7 +975,7 @@ private fun NavRow(icon: ImageVector?, title: String, value: String?, modifier: 
 }
 
 @Composable
-private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true, info: String? = null) {
+internal fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true, info: String? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -993,7 +1014,7 @@ private fun RadioGroup(
 
 /** Two to four short choices as a pressed-in track with the chosen one raised. */
 @Composable
-private fun SegmentedGroup(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+internal fun SegmentedGroup(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
     ZenSegmented(
         options.map { it.first }, selected, onSelect,
         Modifier.fillMaxWidth().padding(horizontal = ZenSpacing.m, vertical = ZenSpacing.s),

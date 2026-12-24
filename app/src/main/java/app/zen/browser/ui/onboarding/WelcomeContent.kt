@@ -36,7 +36,13 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
+import app.zen.browser.ui.theme.ZenRadius
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -125,7 +131,7 @@ internal fun WelcomePrimaryAction(
         enabled = enabled,
         modifier = Modifier.fillMaxWidth()
             .welcomeReveal(motion, start, 600, 40.dp, 2, WelcomeOutQuint)
-            .welcomeLightSweep(motion, start + 750, 900, 0.12f),
+            .welcomeLightSweep(motion, start + 750, 900, 0.12f, clipTo = RoundedCornerShape(ZenRadius.l)),
     ) {
         Text(label, textAlign = TextAlign.Center)
     }
@@ -168,7 +174,10 @@ private fun Modifier.welcomeLightSweep(
     duration: Int,
     alpha: Float,
     blendMode: BlendMode = BlendMode.SrcOver,
+    /** The shape of what the light crosses: the sweep is a rectangle and would light the corners and shadow outside it. */
+    clipTo: Shape? = null,
 ): Modifier = drawWithCache {
+    val clip = clipTo?.let { Path().apply { addOutline(it.createOutline(size, layoutDirection, this@drawWithCache)) } }
     val band = size.width * 0.7f
     val brush = Brush.horizontalGradient(
         listOf(Color.Transparent, Color.White.copy(alpha = alpha), Color.Transparent), endX = band,
@@ -178,9 +187,12 @@ private fun Modifier.welcomeLightSweep(
         drawContent()
         if (!motion.reduced && motion.entrance.value > start && motion.entrance.value < start + duration) {
             val progress = motion.enter(start, duration, ZenMotionSpec.Emphasized)
-            translate(left = -band + (size.width + band) * progress) {
-                drawRect(brush, topLeft = Offset.Zero, size = bandSize, blendMode = blendMode)
+            val sweep: DrawScope.() -> Unit = {
+                translate(left = -band + (size.width + band) * progress) {
+                    drawRect(brush, topLeft = Offset.Zero, size = bandSize, blendMode = blendMode)
+                }
             }
+            if (clip != null) clipPath(clip, block = sweep) else sweep(this)
         }
     }
 }

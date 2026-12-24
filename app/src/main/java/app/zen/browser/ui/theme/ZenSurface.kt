@@ -8,8 +8,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -107,6 +109,8 @@ fun Modifier.zenAccentSurface(shape: Shape, accent: Color, dark: Boolean): Modif
 /** Content that glass can lie over. Only for the app's own content: a live web page cannot be captured this way. */
 class GlassSource internal constructor(internal val layer: GraphicsLayer) {
     internal var origin by mutableStateOf(Offset.Zero)
+    /** Glass surfaces drawing from this source; the content is only recorded while there is one. */
+    internal var users by mutableIntStateOf(0)
 }
 
 @Composable
@@ -118,6 +122,7 @@ fun rememberGlassSource(): GlassSource {
 /** Put this on the scrolling content, which must reach under the glass. */
 fun Modifier.glassSource(source: GlassSource): Modifier = onGloballyPositioned { source.origin = it.positionInRoot() }
     .drawWithContent {
+        if (source.users == 0) return@drawWithContent drawContent()
         source.layer.record { this@drawWithContent.drawContent() }
         drawLayer(source.layer)
     }
@@ -128,6 +133,7 @@ fun Modifier.zenGlass(source: GlassSource, shape: Shape): Modifier {
     val surfaces = ZenTheme.chrome.surfaces
     val shadowed = pointerInput(Unit) {}.softShadow(shape, surfaces.shadow)
     if (Build.VERSION.SDK_INT < 31) return shadowed.background(surfaces.sheetTop, shape)
+    DisposableEffect(source) { source.users++; onDispose { source.users-- } }
     val blurred = rememberGraphicsLayer()
     var origin by remember { mutableStateOf(Offset.Zero) }
     return shadowed.onGloballyPositioned { origin = it.positionInRoot() }.drawBehind {

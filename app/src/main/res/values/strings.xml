@@ -18,16 +18,21 @@
     <string name="delete_workspace">Delete Workspace</string>
     <string name="rename_workspace">Rename Workspace</string>
     <string name="compact_mode">Compact Mode</string>
-    <string name="vertical_tabs">Vertical Tabs</string>
     <string name="split_view">Split View</string>
-    <string name="glance_mode">Glance Mode</string>
     <string name="mods">Mods</string>
     <string name="boosts">Boosts</string>
     <string name="extensions">Extensions</string>
     <string name="privacy">Privacy</string>
     <string name="appearance">Appearance</string>
-    <string name="fullscreen_browsing">Full-screen browsing</string>
-    <string name="fullscreen_browsing_summary">Hide the address bar and system bars on web pages. Swipe up to show them.</string>
+    <!-- Compact mode -->
+    <string name="toolbar_setting">Toolbar</string>
+    <string name="toolbar_always">Always</string>
+    <string name="toolbar_scroll">Hide on scroll</string>
+    <string name="toolbar_compact">Compact</string>
+    <string name="toolbar_info">Compact hides the bars on web pages. Tap the handle or swipe up to bring them back.</string>
+    <string name="toolbar_info_talkback">TalkBack keeps the toolbar visible.</string>
+    <string name="compact_handle_label">Show toolbar</string>
+    <string name="compact_hint">Tap to bring the toolbar back</string>
     <string name="sync">Sync</string>
     <string name="about">About</string>
     <string name="homepage">Homepage</string>
@@ -156,4 +161,77 @@
     <!-- Heading over the tab cards when Essentials are shown above them -->
     <string name="tabs_heading">Tabs</string>
     <string name="delete_open_tabs_note">This closes all tabs, including pinned tabs, and removes your Essentials.</string>
+    <!-- Mods (Settings > Appearance > Mods) -->
+    <string name="mods_group_layout">Layout</string>
+    <string name="mods_group_reading">Reading</string>
+    <string name="mods_group_gestures">Gestures</string>
+    <string name="mods_toolbar_height">Toolbar height</string>
+    <string name="mods_toolbar_height_info">Snug trims the bar. Buttons stay 48 dp to tap.</string>
+    <string name="mods_address_bar">Address bar</string>
+    <string name="mods_reader_font">Reader font</string>
+    <string name="mods_reader_font_info">Used in Reader view. Reader keeps its own size and theme buttons.</string>
+    <string name="mods_line_spacing">Line spacing</string>
+    <string name="mods_text_width">Text width</string>
+    <string name="mods_tab_swipe">Swipe address bar for tabs</string>
+    <string name="mods_tab_swipe_info">The tab ring button still opens your tabs.</string>
+    <string name="mods_pull_to_refresh">Pull to refresh</string>
+    <string name="mods_haptics">Haptic feedback</string>
+    <string name="mods_haptics_info">Short ticks while you swipe tabs.</string>
+    <string name="mods_reset">Reset Mods</string>
+    <string name="mods_reset_done">Mods reset</string>
+    <string name="mods_undo">Undo</string>
+    <string name="mods_preview_description">Preview of your choices</string>
+    <string name="mods_preview_title">The quiet web</string>
+    <string name="mods_preview_body">Pages load, you read, and nothing asks for your attention. A browser can stay out of the way.</string>
+    <string name="mods_preview_address">zen.example/read</string>
+    <!-- Bookmark folders: star, new tab, bookmark sheet -->
+    <string name="bookmark_show_on_new_tab">Show on new tab</string>
+    <string name="bookmark_top_level">Bookmarks</string>
+    <string name="bookmark_saved_to">Saved to %1$s</string>
+    <string name="bookmark_moved_to">Moved to %1$s</string>
+    <string name="bookmark_removed">Bookmark removed</string>
+    <string name="bookmark_change">Change</string>
+    <string name="bookmark_title_label">Title</string>
+    <string name="bookmark_folder_heading">Folder</string>
+    <string name="bookmark_new_folder">New folder</string>
+    <string name="bookmark_folder_name">Folder name</string>
+    <string name="bookmark_folder_name_refused">That name is taken or too long.</string>
+    <string name="bookmark_create">Create</string>
+    <string name="bookmark_cancel">Cancel</string>
+    <string name="bookmark_done">Done</string>
+    <string name="bookmark_remove">Remove</string>
+    <string name="bookmark_all">All bookmarks</string>
+    <string name="bookmark_open_new_tab">Open in new tab</string>
+    <string name="bookmark_copy_link">Copy link</string>
+    <string name="bookmark_move_to_folder">Move to folder</string>
+    <string name="bookmark_delete">Delete</string>
+    <string name="bookmark_selected">selected</string>
+    <string name="bookmark_row_action">Open bookmark</string>
+    <!-- Small wins: launcher shortcuts -->
+    <string name="shortcut_new_tab">New tab</string>
+    <string name="shortcut_new_tab_long">Open a new tab</string>
+    <string name="shortcut_new_private_tab">New private tab</string>
+    <string name="shortcut_new_private_tab_long">Open a new private tab</string>
+    <string name="shortcut_bookmarks">Bookmarks</string>
+    <string name="shortcut_downloads">Downloads</string>
+    <!-- Small wins: save page as PDF -->
+    <string name="menu_save_pdf">Save as PDF</string>
+    <!-- Small wins: desktop mode per site -->
+    <string name="site_desktop_layout">Desktop layout</string>
+    <string name="site_forget">Forget</string>
+    <string name="desktop_site_info">Pocket Zen remembers the desktop layout for this site.</string>
+    <!-- Small wins: Clear on exit -->
+    <string name="menu_quit">Quit</string>
+    <string name="clear_on_exit_title">Clear on exit</string>
+    <string name="clear_on_exit_info">Deletes the data you pick each time Pocket Zen closes. Passwords and bookmarks are never deleted.</string>
+    <string name="clear_on_exit_group">Close and clear</string>
+    <string name="clear_on_exit_what">What to clear</string>
+    <string name="clear_on_exit_confirm_title">Clear data when Pocket Zen closes?</string>
+    <string name="clear_on_exit_confirm_body">Pocket Zen will delete this each time it closes. Sites will sign you out.</string>
+    <string name="clear_on_exit_confirm_on">Turn on</string>
+    <string name="clear_item_history">Browsing history</string>
+    <string name="clear_item_site_data">Cookies and site data</string>
+    <string name="clear_item_cache">Cached images and files</string>
+    <string name="clear_item_open_tabs">Open tabs (not pinned or Essentials)</string>
+    <string name="clearing_data">Clearing browsing data…</string>
 </resources>
