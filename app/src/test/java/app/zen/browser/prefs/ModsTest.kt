@@ -57,4 +57,11 @@ class ModsTest {
         assertEquals(false, prefs.values[PrefKeys.TAB_SWIPE])
         assertEquals(others, prefs.values.filterKeys { it !in ModsOptions.defaults })
     }
+
+    @Test fun resetDoesNotSwallowCancellation() = runTest {
+        val cancelled = object : PreferencesRepository by FakePrefs() {
+            override suspend fun <T> get(key: String, defaultValue: T): T = throw kotlinx.coroutines.CancellationException("left")
+        }
+        try { cancelled.resetMods(); org.junit.Assert.fail("cancellation was swallowed") } catch (_: kotlinx.coroutines.CancellationException) { }
+    }
 }

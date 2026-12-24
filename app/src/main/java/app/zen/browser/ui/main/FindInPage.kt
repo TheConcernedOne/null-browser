@@ -33,6 +33,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import app.zen.browser.gecko.FindResult
+import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTextField
 
@@ -45,7 +46,7 @@ fun FindInPage(result: FindResult, onQuery: (String) -> Unit, onNext: (Boolean) 
     BackHandler(onBack = close)
     LaunchedEffect(Unit) { focus.requestFocus(); keyboard?.show() }
     DisposableEffect(Unit) { onDispose { keyboard?.hide() } }
-    Row(Modifier.fillMaxWidth().height(LocalMods.current.toolbarHeight.height()), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(ZenSize.toolbar), verticalAlignment = Alignment.CenterVertically) {
         ZenTextField(query, { query = it; onQuery(it) },
             Modifier.weight(1f).padding(horizontal = ZenSpacing.s).focusRequester(focus),
             placeholder = "Find in page", keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

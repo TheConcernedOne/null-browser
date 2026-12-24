@@ -5,6 +5,7 @@
 package app.zen.browser.prefs
 
 import androidx.lifecycle.asFlow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -96,7 +97,7 @@ fun modsOptionsFlow(prefs: PreferencesRepository): Flow<ModsOptions> {
 
 /** Writes the 8 defaults and returns what was stored just before, so Undo can put it back. Touches no other key. */
 suspend fun PreferencesRepository.resetMods(): Map<String, Any> {
-    val before = ModsOptions.defaults.mapValues { (key, default) -> runCatching { get(key, default) }.getOrDefault(default) }
+    val before = ModsOptions.defaults.mapValues { (key, default) -> try { get(key, default) } catch (e: CancellationException) { throw e } catch (_: Exception) { default } }
     ModsOptions.defaults.forEach { (key, default) -> update(key, default) }
     return before
 }
