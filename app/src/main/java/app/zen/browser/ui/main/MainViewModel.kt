@@ -223,6 +223,7 @@ class MainViewModel @Inject constructor(
         _privateUnlocked.value = unlocked
         _privateHidden.value = _privateLockEnabled.value && !unlocked
         if (_privateHidden.value && _glance.value?.isPrivate == true) closeGlance()
+        if (_privateHidden.value) _downloadOffer.getAndUpdate { if (it?.isPrivate == true) null else it }?.takeIf { it.isPrivate }?.discard()
     }
 
     private val passcodes = PasscodeChecker()
@@ -1545,7 +1546,7 @@ class MainViewModel @Inject constructor(
         fun header(name: String) = headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
         val name = resolveDownloadName(response.uri, header("Content-Disposition"), header("Content-Type"), Downloads.mimeLookup)
         val size = header("Content-Length")?.trim()?.toLongOrNull()?.takeIf { it >= 0 }
-        val offer = DownloadOffer(Downloads.newId(), name.fileName, name.mimeType, size, body)
+        val offer = DownloadOffer(Downloads.newId(), name.fileName, name.mimeType, size, body, tab.isIncognito)
         // A newer download replaces an unanswered prompt; the old response is dropped.
         _downloadOffer.getAndUpdate { offer }?.discard()
         if (sessions[tabId] === session && shouldCloseDownloadTab(
@@ -1563,6 +1564,7 @@ class MainViewModel @Inject constructor(
     /** The user tapped Download: stream the response to the Downloads folder. */
     fun confirmDownload() {
         val offer = _downloadOffer.getAndUpdate { null } ?: return
+        if (offer.isPrivate && _privateHidden.value) { offer.discard(); return }
         Downloads.start(getApplication(), offer)
         _events.tryEmit(BrowserEvent.Message("Downloading ${offer.fileName}…"))
     }
