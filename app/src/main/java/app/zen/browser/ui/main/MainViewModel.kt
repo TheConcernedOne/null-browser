@@ -634,6 +634,7 @@ class MainViewModel @Inject constructor(
         prefs.observe(key, default).asFlow().stateIn(viewModelScope, SharingStarted.Eagerly, default)
 
     private suspend fun selectMostRecentTab() {
+        desktopSites.value = prefs.get(PrefKeys.DESKTOP_SITES, "") // restored tabs apply it before they load
         // Never an Essential: a tile loads only when it is tapped.
         val list = splitEssentials(tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID).first()).normal
         showTab(list.maxByOrNull { it.lastAccessed })
@@ -825,7 +826,6 @@ class MainViewModel @Inject constructor(
                     downloadTabCandidates.remove(id)
                     previousTabs.remove(id)
                     sitePermissions.remove(id)
-                    privateDesktop.remove(id)
                     sessions.remove(id)?.destroy()
                     savedStates.remove(id)
                 }
@@ -869,6 +869,7 @@ class MainViewModel @Inject constructor(
         val list = normal + privateList
         val closing = list.filter { it.id in ids }
         if (closing.isEmpty()) return null
+        closing.forEach { privateDesktop.remove(it.id) }
         val currentId = _currentTabId.value
         val previous = if (returnToPrevious) openTab(currentId?.let { previousTabs[it] })?.takeUnless { it.id in ids } else null
         val next = previous ?: tabAfterClosing(normal, privateList, currentId, ids,
@@ -1285,7 +1286,11 @@ class MainViewModel @Inject constructor(
     }
 
     /** Hosts that keep the desktop layout. Private tabs read it and never write. */
-    private val desktopSites = prefState(PrefKeys.DESKTOP_SITES, "")
+    private val desktopSites = MutableStateFlow("")
+    init {
+        // Kept current by hand too (toggle, startup), so a reload or restore never reads the value from before the write.
+        viewModelScope.launch { prefs.observe(PrefKeys.DESKTOP_SITES, "").asFlow().collect { desktopSites.value = it } }
+    }
     /** A desktop choice made in a private tab: tab id to host and mode. Lives in memory, for that tab only. */
     private val privateDesktop = HashMap<String, Pair<String, Boolean>>()
 
@@ -1295,9 +1300,9 @@ class MainViewModel @Inject constructor(
         val enabled = !session.isDesktopMode()
         val host = siteKey(currentUrl())
         if (shouldSaveDesktopChoice(tab.isIncognito, host)) {
-            viewModelScope.launch {
-                prefs.update(PrefKeys.DESKTOP_SITES, desktopSitesWith(parseDesktopSites(prefs.get(PrefKeys.DESKTOP_SITES, "")), host!!, enabled).joinToString("\n"))
-            }
+            val saved = desktopSitesWith(parseDesktopSites(desktopSites.value), host!!, enabled).joinToString("\n")
+            desktopSites.value = saved
+            viewModelScope.launch { prefs.update(PrefKeys.DESKTOP_SITES, saved) }
         } else if (tab.isIncognito && host != null) privateDesktop[tab.id] = host to enabled
         session.setDesktopMode(enabled)
         updateRuntime(tab.id) { it.copy(desktopMode = enabled) }
