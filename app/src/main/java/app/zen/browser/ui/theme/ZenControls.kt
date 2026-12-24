@@ -157,6 +157,9 @@ fun ZenSwitch(checked: Boolean, modifier: Modifier = Modifier, enabled: Boolean 
 /** The one permitted outline: what is selected or current, or the edge of a control that needs 3:1. */
 fun Modifier.selectionRing(color: Color, shape: Shape, width: Dp = 2.dp): Modifier = border(width, color, shape)
 
+/** The chosen segment is told apart by a raised tile on a darker track and by a heavier label, never by a line. */
+internal fun segmentWeight(chosen: Boolean) = if (chosen) FontWeight.Bold else FontWeight.Medium
+
 /** Two to four choices in a pressed-in track, the chosen one raised. [columns] wraps longer names onto more rows. */
 @Composable
 fun <T> ZenSegmented(
@@ -177,7 +180,7 @@ fun <T> ZenSegmented(
         row.forEach { option ->
             val on = option == selected
             Row(
-                Modifier.weight(1f).then(if (on) Modifier.zenRaised(shape).selectionRing(colors.primary, shape, 1.5.dp) else Modifier).clip(shape)
+                Modifier.weight(1f).then(if (on) Modifier.zenRaised(shape) else Modifier).clip(shape)
                     .selectable(on, enabled, Role.RadioButton) { onSelect(option) }
                     .heightIn(min = ZenSize.touchTarget).padding(horizontal = ZenSpacing.s),
                 Arrangement.spacedBy(ZenSpacing.s, Alignment.CenterHorizontally),
@@ -185,7 +188,7 @@ fun <T> ZenSegmented(
             ) {
                 CompositionLocalProvider(
                     LocalContentColor provides if (on) colors.onSurface else colors.onSurfaceVariant,
-                    LocalTextStyle provides MaterialTheme.typography.labelLarge,
+                    LocalTextStyle provides MaterialTheme.typography.labelLarge.copy(fontWeight = segmentWeight(on)),
                 ) { label(option) }
             }
         }
