@@ -50,7 +50,7 @@ internal fun essentialCandidates(normalTabs: List<Tab>): List<Tab> =
 internal fun withEssential(open: OpenTabs, tabId: String, liveUrl: String? = null): OpenTabs? {
     if (open.essentials.size >= MAX_ESSENTIALS) return null
     val tab = open.normal.firstOrNull { it.id == tabId } ?: return null
-    val home = pastGoogleSignIn(listOfNotNull(liveUrl, tab.url).firstOrNull(::isWebPage) ?: return null)
+    val home = withoutOneTimeParams(pastGoogleSignIn(listOfNotNull(liveUrl, tab.url).firstOrNull(::isWebPage) ?: return null))
     return OpenTabs(
         normal = open.normal.filter { it.id != tabId },
         essentials = open.essentials + tab.copy(isEssential = true, homeUrl = home, isPinned = false, parentId = null),
@@ -71,6 +71,28 @@ internal fun pastGoogleSignIn(url: String): String {
     val host = uri.host?.lowercase() ?: return url
     val google = (GOOGLE_SITES + "youtube.com").any { host == it || host.endsWith(".$it") }
     return if (google && uri.scheme == "https" && uri.rawAuthority.equals(host, ignoreCase = true) && host != "accounts.google.com") target else url
+}
+
+private val ONE_TIME_PARAMS = setOf(
+    "fbclid", "gclid", "dclid", "msclkid", "yclid", "igshid", "mc_eid", "_ga", "_gl",
+    "code", "state", "session_state", "nonce", "token", "access_token", "id_token", "refresh_token",
+    "oauth_token", "oauth_verifier", "ticket", "otp",
+)
+
+/**
+ * An Essential's saved address must not carry one-time sign-in codes, tokens or click trackers: they would be replayed
+ * on every open. Only those well-known parameters (and a fragment holding a token) go; the rest stay so the page opens.
+ */
+internal fun withoutOneTimeParams(url: String): String {
+    val noFragment = url.substringBefore('#')
+    val fragment = url.substringAfter('#', "")
+    // shortcut: the fragment is dropped whole when it holds a token (implicit OAuth), otherwise kept.
+    val keepFragment = fragment.isNotEmpty() && fragment.split('&').none { it.substringBefore('=').lowercase() in ONE_TIME_PARAMS }
+    val base = noFragment.substringBefore('?')
+    val kept = noFragment.substringAfter('?', "").split('&').filter {
+        it.isNotEmpty() && it.substringBefore('=').lowercase().let { k -> k !in ONE_TIME_PARAMS && !k.startsWith("utm_") }
+    }
+    return base + (if (kept.isEmpty()) "" else "?" + kept.joinToString("&")) + (if (keepFragment) "#$fragment" else "")
 }
 
 /** [tabId] becomes the first unpinned tab. */

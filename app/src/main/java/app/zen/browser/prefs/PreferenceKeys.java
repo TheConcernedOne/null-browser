@@ -22,7 +22,6 @@ public final class PreferenceKeys {
     public static final Preferences.Key<String> SEARCH_ENGINE = PreferencesKeys.stringKey("zen.general.search_engine");
     public static final Preferences.Key<String> THEME = PreferencesKeys.stringKey("zen.general.theme");
     public static final Preferences.Key<Boolean> COMPACT_MODE = PreferencesKeys.booleanKey("zen.general.compact_mode");
-    public static final Preferences.Key<Boolean> VERTICAL_TABS = PreferencesKeys.booleanKey("zen.general.vertical_tabs");
     public static final Preferences.Key<Boolean> SHOW_TAB_COUNT = PreferencesKeys.booleanKey("zen.general.show_tab_count");
 
     // Workspaces (Spaces)

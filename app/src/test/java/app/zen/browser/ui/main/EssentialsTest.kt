@@ -300,4 +300,14 @@ class EssentialsTest {
         assertNull(tab.homeUrl)
         assertTrue(tab.isPinned)
     }
+
+    @Test fun savedAddressDropsOneTimeParamsOnly() {
+        assertEquals("https://a.example/p?id=7&lang=en", withoutOneTimeParams("https://a.example/p?utm_source=x&id=7&fbclid=Z&code=abc&state=q&lang=en"))
+        assertEquals("https://a.example/p", withoutOneTimeParams("https://a.example/p?access_token=t&gclid=1"))
+        assertEquals("https://a.example/#top", withoutOneTimeParams("https://a.example/?ticket=1#top"))
+        assertEquals("https://a.example/cb", withoutOneTimeParams("https://a.example/cb#access_token=t&token_type=bearer"))
+        for (keep in listOf("https://a.example/", "https://a.example/watch?v=abc&t=10", "https://a.example/s?q=code+state")) assertEquals(keep, withoutOneTimeParams(keep))
+        val added = withEssential(OpenTabs(listOf(page("a").copy(url = "https://a.example/x?token=s3&k=1"))), "a")!!.essentials.single()
+        assertEquals("https://a.example/x?k=1", added.homeUrl)
+    }
 }

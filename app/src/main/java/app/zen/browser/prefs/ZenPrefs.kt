@@ -29,8 +29,6 @@ object ZenPrefs {
         @Suppress("UNCHECKED_CAST")
         val COMPACT_MODE: Any = PreferenceKeys.COMPACT_MODE
         @Suppress("UNCHECKED_CAST")
-        val VERTICAL_TABS: Any = PreferenceKeys.VERTICAL_TABS
-        @Suppress("UNCHECKED_CAST")
         val SHOW_TAB_COUNT: Any = PreferenceKeys.SHOW_TAB_COUNT
     }
 

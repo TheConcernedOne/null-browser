@@ -43,6 +43,34 @@ class ZenSurfaceTest {
         }
     }
 
+    private fun ratio(a: Color, b: Color): Float {
+        val (hi, lo) = listOf(a.luminance(), b.luminance()).sortedDescending()
+        return (hi + 0.05f) / (lo + 0.05f)
+    }
+
+    /** A checked switch's thumb must stand out from its lit track (3:1) in every accent, day and night. */
+    @Test fun checkedSwitchThumbStandsOutFromItsTrack() {
+        for (accent in ZenAccent.entries) for (dark in listOf(true, false)) {
+            val c = if (dark) accent.dark else accent.light
+            for (track in accentFill(c.primary, dark)) for (thumb in switchThumb(true, dark, c.onPrimary))
+                assertTrue("$accent dark=$dark ${ratio(thumb, track)}", ratio(thumb, track) >= 3f)
+        }
+    }
+
+    /** The chosen segment is told apart by its ring, since the raised pill is barely lighter than the track by day. */
+    @Test fun chosenSegmentRingContrastsWithItsPill() {
+        for ((chrome, scheme) in listOf(ZenDarkChrome to ZenDarkColors, ZenLightChrome to ZenLightColors))
+            assertTrue(ratio(scheme.primary, chrome.surfaces.raisedTop) >= 3f)
+        assertTrue(File("src/main/java/app/zen/browser/ui/theme/ZenControls.kt").readText().contains("zenRaised(shape).selectionRing("))
+    }
+
+    /** Glass content is only recorded while a glass surface draws from it. */
+    @Test fun glassSourceRecordsOnlyWhileUsed() {
+        val source = File("src/main/java/app/zen/browser/ui/theme/ZenSurface.kt").readText()
+        assertTrue(source.substringAfter("fun Modifier.glassSource").substringBefore("fun Modifier.zenGlass").contains("source.users == 0"))
+        assertTrue(source.substringAfter("fun Modifier.zenGlass").contains("source.users++"))
+    }
+
     private fun screens(vararg except: String) = File("src/main/java/app/zen/browser/ui").walk()
         .filter { it.extension == "kt" && it.name !in except }
 

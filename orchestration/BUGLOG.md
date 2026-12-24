@@ -301,3 +301,14 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - cause: v0.2 to v0.6.1 were signed with the debug key of TheConcernedOne's PC (certificate `a36d8565...`); v1.0.0 with this PC's (`6ecf6d3b...`). The update test only used the unpublished v0.6.2, built here.
 - fix: release pages and README corrected. The owner keeps the new key; people on older versions start fresh.
 - test: `scripts/tests/check-release-apk.tests.ps1` (CI) checks `scripts/check-release-apk.ps1`, which is run before tagging (`docs/WORKFLOW.md` section 8). On the real files it passes v1.0.0 and rejects v0.6.1.
+
+## BUG-031: Small v1.0.0 audit leftovers (contrast, glass, saved addresses, licence text)
+- first seen / last seen: 2026-12-22 / 2026-12-24 (audits of PR #48)
+- symptom: the chosen option of a segmented control was hard to see by day; a checked switch's thumb was white on a pale accent track at night; glass content was recorded every frame even where no glass drew; an Essential saved sign-in codes and click trackers in its address; OFL-1.1.txt had a trailing space; the `vertical_tabs` preference key was read by nothing.
+- where: `ui/theme/ZenControls.kt` (`ZenSegmented`, `ZenSwitch`), `ui/theme/ZenSurface.kt` (`glassSource`), `ui/main/Essentials.kt` (`withEssential`), `assets/legal/OFL-1.1.txt`, `prefs/PreferenceKeys.java`, `prefs/ZenPrefs.kt`.
+- root cause: the raised pill is only ~1.2:1 against the well; the thumb colour ignored the track; `glassSource` recorded unconditionally; the home address was stored as the live URL.
+- fix: 2026-12-24 (branch `fix/backlog-bugs`): the chosen segment gets a `selectionRing`; the thumb is `onPrimary` on a lit dark track (`switchThumb`); glass content is recorded only while a `zenGlass` surface uses the source; `withoutOneTimeParams` drops well-known one-time and tracking parameters, keeping the rest; the key and the trailing space are gone. Tests: `ZenSurfaceTest`, `EssentialsTest.savedAddressDropsOneTimeParamsOnly`, `LegalAssetsTest`.
+- tried and failed: none.
+- not fixed here (cannot be confirmed without the phone): select-all racing the keyboard and the address field focusing itself at cold start (`ZenChrome.kt`, the focus event comes from `MainViewModel.kt`), Settings focus behind the glass bar, light status icons over a bright private page, welcome button highlight, private title in short windows.
+- tags: ui, contrast, privacy, cleanup
+

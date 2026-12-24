@@ -131,6 +131,10 @@ fun ZenButton(
     }
 }
 
+/** Thumb gradient: white, except on a lit dark-mode track, where white would vanish into the pale accent. */
+internal fun switchThumb(checked: Boolean, dark: Boolean, onPrimary: Color): List<Color> =
+    if (checked && dark) listOf(onPrimary, onPrimary) else listOf(Color.White, Color(0xFFD9D2D6))
+
 /** A tactile switch, 52x32dp. The row around it owns the click and the semantics, so it takes no callback. */
 @Composable
 fun ZenSwitch(checked: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true) {
@@ -145,7 +149,7 @@ fun ZenSwitch(checked: Boolean, modifier: Modifier = Modifier, enabled: Boolean 
     Box(modifier.alpha(if (enabled) 1f else 0.45f).size(52.dp, 32.dp).then(track)) {
         Box(
             Modifier.offset(x, 4.dp).size(24.dp).zenRaised(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFD9D2D6))), CircleShape),
+                .background(Brush.verticalGradient(switchThumb(checked, colors.surface.luminance() < 0.5f, colors.onPrimary)), CircleShape),
         )
     }
 }
@@ -173,7 +177,7 @@ fun <T> ZenSegmented(
         row.forEach { option ->
             val on = option == selected
             Row(
-                Modifier.weight(1f).then(if (on) Modifier.zenRaised(shape) else Modifier).clip(shape)
+                Modifier.weight(1f).then(if (on) Modifier.zenRaised(shape).selectionRing(colors.primary, shape, 1.5.dp) else Modifier).clip(shape)
                     .selectable(on, enabled, Role.RadioButton) { onSelect(option) }
                     .heightIn(min = ZenSize.touchTarget).padding(horizontal = ZenSpacing.s),
                 Arrangement.spacedBy(ZenSpacing.s, Alignment.CenterHorizontally),
