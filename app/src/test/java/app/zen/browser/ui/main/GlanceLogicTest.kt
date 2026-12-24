@@ -44,4 +44,22 @@ class GlanceLogicTest {
         assertFalse(glanceFailedAfterPageStart(true, "https://example.org"))
         assertFalse(glanceFailedAfterPageStart(false, app.zen.browser.gecko.ERROR_PAGE_PREFIX + "x"))
     }
+
+    @Test fun roomOnlyCountsSessionsThatCannotBeSuspended() {
+        assertTrue(glanceHasRoom(liveSessions = 2, suspendable = 1, max = 2))
+        assertFalse(glanceHasRoom(liveSessions = 2, suspendable = 0, max = 2))
+        assertTrue(glanceHasRoom(liveSessions = 5, suspendable = 4, max = 5))
+    }
+
+    @Test fun downloadClosesTheCardOnlyBeforeAPageShowed() {
+        assertTrue(glanceClosesAfterDownload(hasShownPage = false))
+        assertFalse(glanceClosesAfterDownload(hasShownPage = true))
+    }
+
+    @Test fun promptsWaitWhileTheCardIsOpenAndAreKept() {
+        val queue = listOf("a", "b")
+        assertEquals(null, promptToShow(true, queue))
+        assertEquals("a", promptToShow(false, queue))
+        assertEquals(null, promptToShow(false, emptyList<String>()))
+    }
 }
