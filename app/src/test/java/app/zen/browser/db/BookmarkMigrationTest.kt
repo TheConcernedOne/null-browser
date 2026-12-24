@@ -28,10 +28,11 @@ class BookmarkMigrationTest {
     @Before fun removeOldDatabase() { context.deleteDatabase(DATABASE_NAME) }
     @After fun deleteDatabase() { context.deleteDatabase(DATABASE_NAME) }
 
-    @Test fun upgrade2To5PreservesTabsAndHistoryAndCreatesEmptyBookmarks() = checkUpgrade(2)
-    @Test fun upgrade1To5UsesAllRegisteredMigrations() = checkUpgrade(1)
-    @Test fun upgrade3To5PreservesTabsHistoryAndBookmarksAndCreatesPasswordTables() = checkUpgrade(3)
-    @Test fun upgrade4To5KeepsTabsAsNormalTabs() = checkUpgrade(4)
+    @Test fun upgrade2To6PreservesTabsAndHistoryAndCreatesEmptyBookmarks() = checkUpgrade(2)
+    @Test fun upgrade1To6UsesAllRegisteredMigrations() = checkUpgrade(1)
+    @Test fun upgrade3To6PreservesTabsHistoryAndBookmarksAndCreatesPasswordTables() = checkUpgrade(3)
+    @Test fun upgrade4To6KeepsTabsAsNormalTabs() = checkUpgrade(4)
+    @Test fun upgrade5To6KeepsEverythingAndAddsBookmarkFolders() = checkUpgrade(5)
 
     private fun checkUpgrade(version: Int) {
         createOldDatabase(version).use { helper ->
@@ -53,16 +54,28 @@ class BookmarkMigrationTest {
             if (version >= 3) database.execSQL(
                 "INSERT INTO bookmarks (url, title, createdAt) VALUES ('https://before.example/', 'Before upgrade', 350)"
             )
+            if (version >= 4) database.execSQL("""
+                INSERT INTO logins (guid, origin, formActionOrigin, httpRealm, username, encryptedPassword, timesUsed,
+                    timeCreated, timeLastUsed, timePasswordChanged)
+                VALUES ('login-1', 'https://example.com', NULL, NULL, 'me', 'sealed', 2, 1, 2, 3)
+            """.trimIndent())
+            if (version >= 5) database.execSQL("""
+                INSERT INTO tabs (id, workspaceId, parentId, title, url, faviconUrl, isPinned, isIncognito,
+                    isLoading, canGoBack, canGoForward, scrollX, scrollY, zoomLevel, lastAccessed, createdAt,
+                    sortOrder, isDiscarded, userAgent, customStyles, isEssential, homeUrl)
+                VALUES ('essential-tab', 'default', NULL, 'Mail', 'https://mail.example/', NULL,
+                    0, 0, 0, 0, 0, 0, 0, 1.0, 200, 100, 4, 0, NULL, NULL, 1, 'https://mail.example/')
+            """.trimIndent())
         }
         // No destructive fallback: Room must find the path and validate it against the current schema.
         val room = Room.databaseBuilder(context, ZenDatabase::class.java, DATABASE_NAME)
             .addMigrations(ZenDatabase.MIGRATION_1_2, ZenDatabase.MIGRATION_2_3, ZenDatabase.MIGRATION_3_4,
-                ZenDatabase.MIGRATION_4_5)
+                ZenDatabase.MIGRATION_4_5, ZenDatabase.MIGRATION_5_6)
             .allowMainThreadQueries().build()
         try {
             val database = room.openHelper.writableDatabase
-            assertEquals(5, database.version)
-            database.query("SELECT id, parentId, title, url, isPinned, scrollX, zoomLevel FROM tabs").use { cursor ->
+            assertEquals(6, database.version)
+            database.query("SELECT id, parentId, title, url, isPinned, scrollX, zoomLevel FROM tabs WHERE id = 'saved-tab'").use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals("saved-tab", cursor.getString(0))
                 assertEquals("saved-group", cursor.getString(1))
@@ -73,7 +86,11 @@ class BookmarkMigrationTest {
                 assertEquals(1.25, cursor.getDouble(6), 0.0)
                 assertFalse(cursor.moveToNext())
             }
-            database.query("SELECT isEssential, homeUrl FROM tabs").use { cursor ->
+            if (version >= 5) database.query("SELECT homeUrl FROM tabs WHERE isEssential = 1").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("https://mail.example/", it.getString(0))
+            }
+            database.query("SELECT isEssential, homeUrl FROM tabs WHERE id = 'saved-tab'").use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals(0, cursor.getInt(0))
                 assertTrue(cursor.isNull(1))
@@ -92,15 +109,23 @@ class BookmarkMigrationTest {
                 }
                 assertFalse(cursor.moveToNext())
             }
-            database.query("SELECT title, createdAt FROM bookmarks").use {
+            database.query("SELECT title, createdAt, folderId FROM bookmarks").use {
                 assertEquals(if (version >= 3) 1 else 0, it.count)
                 if (version >= 3) {
                     assertTrue(it.moveToFirst())
                     assertEquals("Before upgrade", it.getString(0))
                     assertEquals(350L, it.getLong(1))
+                    assertTrue(it.isNull(2)) // existing bookmarks stay at the top level
                 }
             }
-            database.query("SELECT * FROM logins").use { assertEquals(0, it.count) }
+            database.query("SELECT * FROM bookmark_folders").use { assertEquals(0, it.count) }
+            database.query("SELECT guid, origin, username, encryptedPassword, timesUsed FROM logins").use {
+                assertEquals(if (version >= 4) 1 else 0, it.count)
+                if (version >= 4) {
+                    assertTrue(it.moveToFirst())
+                    assertEquals(listOf("login-1", "https://example.com", "me", "sealed", "2"), (0..4).map { i -> it.getString(i) })
+                }
+            }
             database.query("SELECT * FROM login_exceptions").use { assertEquals(0, it.count) }
             database.execSQL("INSERT INTO bookmarks (url, title, createdAt) VALUES ('https://saved.example/', 'Saved', 400)")
             database.query("SELECT title FROM bookmarks WHERE url = 'https://saved.example/'").use { cursor ->

@@ -7,6 +7,10 @@ package app.zen.browser.importer
 object NetscapeBookmarksHtml {
     private val options = setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
     private val anchors = Regex("""<A\b((?:[^>"']++|"[^"]*"|'[^']*')*+)>(.*?)</A\s*>""", options)
+    // One pass over lists, folder titles and links, so a link knows which folder it sits in.
+    private val tokens = Regex("""</?DL\b[^>]*>|<H3\b((?:[^>"']++|"[^"]*"|'[^']*')*+)>([^<]*)</H3\s*>|${anchors.pattern}""", options)
+    private val rootFlag = Regex("""\b(?:PERSONAL_TOOLBAR_FOLDER|UNFILED_BOOKMARKS_FOLDER)\s*=\s*["']?true""", RegexOption.IGNORE_CASE)
+    private val rootTitles = setOf("Bookmarks Menu", "Bookmarks Toolbar", "Other Bookmarks", "Unsorted Bookmarks", "Mobile Bookmarks")
     private val attributes = Regex("""([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""")
 
     fun parse(text: String, now: Long = System.currentTimeMillis()): ParsedImport<ImportBookmark> {
@@ -18,15 +22,30 @@ object NetscapeBookmarksHtml {
         var invalid = 0
         // Ignore comments so an example anchor in a comment cannot become a bookmark.
         val content = text.replace(Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL), "")
-        for (anchor in anchors.findAll(content)) {
-            val attrs = attributes.findAll(anchor.groupValues[1]).associate {
+        // One entry per open list: the title of the folder it belongs to and whether that folder is one of Firefox's own roots.
+        // The file's own list is entry 0 (the Bookmarks Menu, whose <H1> is not a folder). A user folder is the first list after
+        // it that is not a root, so Toolbar / Reading / Long and Menu-level Reading / Long both become "Reading".
+        class Level(val title: String?, val root: Boolean)
+        val levels = ArrayList<Level>()
+        var heading: Level? = null
+        for (token in tokens.findAll(content)) {
+            if (token.value.startsWith("<DL", ignoreCase = true)) { levels.add(heading ?: Level(null, false)); heading = null; continue }
+            if (token.value.startsWith("</DL", ignoreCase = true)) { if (levels.isNotEmpty()) levels.removeAt(levels.size - 1); heading = null; continue }
+            if (token.value.startsWith("<H3", ignoreCase = true)) {
+                val title = decodeEntities(token.groupValues[2]).trim()
+                heading = Level(title, rootFlag.containsMatchIn(token.groupValues[1]) || title in rootTitles)
+                continue
+            }
+            heading = null
+            val folder = levels.drop(1).firstOrNull { !it.root }?.let { importFolderName(it.title) }
+            val attrs = attributes.findAll(token.groupValues[3]).associate {
                 it.groupValues[1].lowercase(java.util.Locale.ROOT) to decodeEntities(it.groups[2]?.value ?: it.groups[3]?.value ?: it.groupValues[4])
             }
             val url = attrs["href"].orEmpty()
             val seconds = attrs["add_date"]?.toLongOrNull()
             if (!isImportableUrl(url) || (attrs.containsKey("add_date") && (seconds == null || seconds < 0 || seconds > Long.MAX_VALUE / 1000))) { invalid++; continue }
-            val title = decodeEntities(anchor.groupValues[2].replace(Regex("<[^>]*>"), "")).trim().ifEmpty { url }
-            rows += ImportBookmark(url, title, seconds?.times(1000) ?: now)
+            val title = decodeEntities(token.groupValues[4].replace(Regex("<[^>]*>"), "")).trim().ifEmpty { url }
+            rows += ImportBookmark(url, title, seconds?.times(1000) ?: now, folder)
         }
         return ParsedImport(rows, invalid)
     }
