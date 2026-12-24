@@ -16,6 +16,12 @@ class DesktopSitesTest {
         assertEquals("example.com", siteKey("http://example.com"))
     }
 
+    @Test fun ipv6HostLosesItsPortAndNeedsItsBracket() {
+        assertEquals("[::1]", siteKey("https://[::1]/"))
+        assertEquals("[::1]", siteKey("https://[::1]:8443/x"))
+        assertNull(siteKey("http://[bad/"))
+    }
+
     @Test fun keyIsPunycodeForIdn() {
         assertEquals("xn--bcher-kva.example", siteKey("https://bücher.example/"))
     }

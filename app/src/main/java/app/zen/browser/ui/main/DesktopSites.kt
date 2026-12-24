@@ -15,8 +15,8 @@ fun siteKey(url: String?): String? {
     // java.net.URI rejects non-ASCII hosts, so the authority is cut out by hand.
     val match = SCHEME_AND_AUTHORITY.find(url?.trim() ?: return null) ?: return null
     val authority = match.groupValues[2].substringAfterLast('@')
-    val host = (if (authority.startsWith("[")) authority else authority.substringBefore(':'))
-        .lowercase(Locale.ROOT).removePrefix("www.").trimEnd('.')
+    val host = (if (authority.startsWith("[")) authority.substringBefore(']', "").let { if (it.isEmpty()) "" else "$it]" }
+        else authority.substringBefore(':')).lowercase(Locale.ROOT).removePrefix("www.").trimEnd('.')
     if (host.isEmpty() || host.any { it.isWhitespace() }) return null
     return try { IDN.toASCII(host) } catch (_: Exception) { null }
 }

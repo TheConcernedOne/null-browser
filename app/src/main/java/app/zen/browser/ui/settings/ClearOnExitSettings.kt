@@ -70,7 +70,11 @@ fun ClearOnExitGroup(viewModel: SettingsViewModel) {
                     Row(
                         Modifier.fillMaxWidth().toggleable(
                             value = item in items, role = Role.Checkbox,
-                            onValueChange = { checked -> viewModel.setClearOnExitItems(if (checked) items + item else items - item) },
+                            onValueChange = { checked ->
+                                val next = if (checked) items + item else items - item
+                                viewModel.setClearOnExitItems(next)
+                                if (next.isEmpty()) choosing = false
+                            },
                         ).padding(vertical = ZenSpacing.s),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(ZenSpacing.m),

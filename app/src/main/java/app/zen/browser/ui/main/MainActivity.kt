@@ -282,7 +282,10 @@ class MainActivity : ComponentActivity() {
                 when (request) {
                     ShortcutRequest.NewTab -> viewModel.createNewTab()
                     ShortcutRequest.NewPrivateTab -> viewModel.createNewTab(isPrivate = true)
-                    else -> viewModel.screenRequest.value = request
+                    else -> {
+                        viewModel.awaitStartup()
+                        viewModel.screenRequest.value = request
+                    }
                 }
             }
             return
@@ -739,11 +742,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         onCopyLink = { viewModel.currentUrl()?.let(::copyLink) },
         onToggleDesktop = viewModel::toggleDesktopMode,
         onSavePdf = viewModel::savePdf,
-        onQuit = {
-            val app = context.applicationContext as ZenBrowserApp
-            // Clear first, then close; the finish clears nothing more because the flag is gone.
-            app.exitClear.clearIfPending { (context as? Activity)?.finishAndRemoveTask() }
-        },
+        // The clear runs in onDestroy, after the sessions are closed, so no page can write new data during it.
+        onQuit = { (context as? Activity)?.finishAndRemoveTask() },
         onSettings = { openSettings() },
         onFind = { focusManager.clearFocus(); viewModel.openFind() },
         onToggleBookmark = viewModel::toggleBookmark,
