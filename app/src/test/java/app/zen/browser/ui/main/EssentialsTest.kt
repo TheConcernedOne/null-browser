@@ -52,7 +52,12 @@ class EssentialsTest {
 
     @Test fun addingLeavesPinAndGroup() {
         for (tab in listOf(page("a", pinned = true), page("a", group = "g"))) {
-            val added = withEssential(OpenTabs(listOf(tab)), "a")!!.essentials.single()
+            assertEquals("https://a.example/p?id=7", withoutOneTimeParams("https://a.example/p?%63ode=abc&state=q&%75tm_source=x&id=7"))
+        assertEquals("https://a.example/locations?state=CA", withoutOneTimeParams("https://a.example/locations?state=CA"))
+        assertEquals("https://a.example/f?code=A1", withoutOneTimeParams("https://a.example/f?code=A1"))
+        assertEquals("https://a.example/", withoutOneTimeParams("https://a.example/?state=CA&id_token=x"))
+        assertEquals("https://old.example/x?k=1", splitEssentials(listOf(essential("o").copy(homeUrl = "https://old.example/x?code=1&state=2&k=1"))).essentials.single().homeUrl)
+        val added = withEssential(OpenTabs(listOf(tab)), "a")!!.essentials.single()
             assertFalse(added.isPinned)
             assertNull(added.parentId)
         }

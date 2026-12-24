@@ -29,7 +29,8 @@ data class OpenTabs(
 /** [tabs] in stored order. Normal tabs come out in tab manager order (pinned first). */
 internal fun splitEssentials(tabs: List<Tab>): OpenTabs {
     val (essentials, normal) = tabs.partition { it.isEssential }
-    return OpenTabs(pinnedFirst(normal), essentials)
+    // Addresses saved before the sanitiser existed may still hold one-time codes.
+    return OpenTabs(pinnedFirst(normal), essentials.map { t -> t.homeUrl?.let { t.copy(homeUrl = withoutOneTimeParams(it)) } ?: t })
 }
 
 /** Only http and https pages can be Essentials. Prefix check, because real page addresses often fail URI parsing. */
@@ -73,24 +74,36 @@ internal fun pastGoogleSignIn(url: String): String {
     return if (google && uri.scheme == "https" && uri.rawAuthority.equals(host, ignoreCase = true) && host != "accounts.google.com") target else url
 }
 
+/** Always one-time or tracking. */
 private val ONE_TIME_PARAMS = setOf(
     "fbclid", "gclid", "dclid", "msclkid", "yclid", "igshid", "mc_eid", "_ga", "_gl",
-    "code", "state", "session_state", "nonce", "token", "access_token", "id_token", "refresh_token",
-    "oauth_token", "oauth_verifier", "ticket", "otp",
+    "session_state", "token", "access_token", "id_token", "refresh_token", "oauth_token", "oauth_verifier", "ticket", "otp",
 )
+/** Ordinary page filters too (`?state=CA`): dropped only next to a sign-in callback marker. */
+private val AMBIGUOUS_PARAMS = setOf("code", "state", "nonce")
+private val CALLBACK_MARKERS = setOf("session_state", "id_token", "access_token", "oauth_verifier") + "code"
+
+private fun paramName(field: String): String =
+    runCatching { URLDecoder.decode(field.substringBefore('='), "UTF-8") }.getOrDefault(field.substringBefore('=')).lowercase()
 
 /**
  * An Essential's saved address must not carry one-time sign-in codes, tokens or click trackers: they would be replayed
  * on every open. Only those well-known parameters (and a fragment holding a token) go; the rest stay so the page opens.
+ * Names are matched percent-decoded; kept fields stay as written.
  */
 internal fun withoutOneTimeParams(url: String): String {
     val noFragment = url.substringBefore('#')
     val fragment = url.substringAfter('#', "")
     // shortcut: the fragment is dropped whole when it holds a token (implicit OAuth), otherwise kept.
-    val keepFragment = fragment.isNotEmpty() && fragment.split('&').none { it.substringBefore('=').lowercase() in ONE_TIME_PARAMS }
+    val keepFragment = fragment.isNotEmpty() && fragment.split('&').none { paramName(it) in ONE_TIME_PARAMS }
     val base = noFragment.substringBefore('?')
-    val kept = noFragment.substringAfter('?', "").split('&').filter {
-        it.isNotEmpty() && it.substringBefore('=').lowercase().let { k -> k !in ONE_TIME_PARAMS && !k.startsWith("utm_") }
+    val fields = noFragment.substringAfter('?', "").split('&').filter { it.isNotEmpty() }
+    val names = fields.map(::paramName)
+    // "code" and "state" together are an OAuth callback; either alone is a page's own filter.
+    val callback = names.any { it in CALLBACK_MARKERS && it != "code" } || ("code" in names && "state" in names)
+    val kept = fields.filterIndexed { i, _ ->
+        val k = names[i]
+        k !in ONE_TIME_PARAMS && !k.startsWith("utm_") && !(callback && k in AMBIGUOUS_PARAMS)
     }
     return base + (if (kept.isEmpty()) "" else "?" + kept.joinToString("&")) + (if (keepFragment) "#$fragment" else "")
 }
