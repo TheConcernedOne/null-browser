@@ -130,6 +130,30 @@ class BookmarkDaoTest {
         assertEquals(reading.id, dao.get(b.url)?.folderId)
     }
 
+    @Test fun deletingAFolderReturnsTheRowsItTookAndUndoKeepsNewerOnes() = runTest {
+        val reading = dao.createFolder("Reading", 1)!!
+        val a = Bookmark("https://a.example/", "A", 10, reading.id)
+        val b = Bookmark("https://b.example/", "B", 20, reading.id)
+        dao.addAll(listOf(a, b))
+        val deleted = dao.deleteFolderWithBookmarks(reading.id)
+        assertEquals(setOf(a, b), deleted.toSet())
+        val starredAgain = Bookmark(a.url, "Starred again", 99)
+        dao.add(starredAgain)
+        assertTrue(dao.restoreFolder(reading, deleted))
+        assertEquals(starredAgain, dao.get(a.url))
+        assertEquals(b, dao.get(b.url))
+
+        // Keeping the bookmarks: one moved elsewhere meanwhile stays there, the untouched one goes back.
+        dao.add(a)
+        val other = dao.createFolder("Other", 2)!!
+        val kept = dao.deleteFolderKeepBookmarks(reading.id)
+        assertEquals(setOf(a, b), kept.toSet())
+        dao.moveToFolder(a.url, other.id)
+        assertTrue(dao.restoreFolder(reading, kept))
+        assertEquals(other.id, dao.get(a.url)?.folderId)
+        assertEquals(b, dao.get(b.url))
+    }
+
     @Test fun addIfAbsentNeverOverwritesAnExistingRowOrItsFolder() = runTest {
         val reading = dao.createFolder("Reading", 1)!!
         dao.add(Bookmark("https://a.example/", "Mine", 10, reading.id))

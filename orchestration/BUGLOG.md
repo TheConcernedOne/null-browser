@@ -351,3 +351,11 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-24 (branch `fix/backlog-bugs-2`): `welcomeLightSweep` takes `clipTo`; the main button passes its shape. Test: `WelcomeSweepTest` (source check; no render test, Gradle was not run).
 - tried and failed: none.
 - tags: ui, onboarding
+
+## BUG-037: Undo of a bookmark folder delete could lose or overwrite bookmarks
+- symptom: a bookmark added to a folder just before it was deleted with its contents did not come back with Undo; Undo replaced a page that was saved again meanwhile.
+- where: `ui/bookmarks/BookmarksViewModel.kt` (`deleteFolder`), `db/BookmarkDao.kt`.
+- root cause: the Undo snapshot and the delete were separate database operations, and the restore used REPLACE keyed by URL.
+- fix: 2026-12-24 (branch `fix/audit-data`): both folder deletes return the rows they took, in one transaction; Undo adds only missing rows and puts back the folder of rows nobody changed. Test: `BookmarkDaoTest.deletingAFolderReturnsTheRowsItTookAndUndoKeepsNewerOnes` (not run by the author).
+- tried and failed: none.
+- tags: bookmarks, database, undo
