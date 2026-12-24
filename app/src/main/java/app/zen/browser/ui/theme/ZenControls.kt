@@ -181,7 +181,7 @@ fun <T> ZenSegmented(
         val shape = RoundedCornerShape(ZenRadius.m)
         val on = option == selected
         Row(
-            cellModifier.then(if (on) Modifier.zenRaised(shape).selectionRing(colors.primary, shape, 1.5.dp) else Modifier).clip(shape)
+            cellModifier.then(if (on) Modifier.zenRaised(shape) else Modifier).clip(shape)
                 .selectable(on, enabled, Role.RadioButton) { onSelect(option) }
                 .heightIn(min = ZenSize.touchTarget).padding(horizontal = pad),
             Arrangement.spacedBy(ZenSpacing.s, Alignment.CenterHorizontally),
