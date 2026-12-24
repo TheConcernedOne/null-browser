@@ -159,7 +159,7 @@ private fun GlancePage(session: ZenGeckoSession) {
     val surface = MaterialTheme.colorScheme.surface.toArgb()
     val context = LocalContext.current
     val view = remember(context) { ZenGeckoView(context) }
-    AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
+    AndroidView(factory = { view.apply { pullEnabled = false } }, modifier = Modifier.fillMaxSize())
     DisposableEffect(view, surface) { view.coverUntilFirstPaint(surface); onDispose { } }
     DisposableEffect(view, session) {
         session.attachView(view)
