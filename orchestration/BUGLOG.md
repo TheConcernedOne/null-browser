@@ -327,3 +327,11 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-24 (branch `fix/backlog-bugs-2`): `KeepFocusClear` provides a `BringIntoViewSpec` using `bringIntoViewDistance`. Test: `BringIntoViewTest`. Not run on a phone or with a keyboard.
 - tried and failed: none.
 - tags: ui, settings, keyboard
+
+## BUG-034: Light status icons over a bright private page
+- symptom: in a private tab with full-screen browsing, the light status bar icons were unreadable over a white page.
+- where: `ui/main/MainActivity.kt` (page area, `SystemBarIcons(isPrivate)`).
+- root cause: private tabs force light icons, but the page bleeds under the status bar when the toolbar is hidden or the page is immersive, so nothing dark sat behind them.
+- fix: 2026-12-24 (branch `fix/backlog-bugs-2`): a private tab always draws the plum `barStrip` over the status bar inset, above the page; the icon colour is unchanged. Test: `PrivateStatusBackingTest` (source check; not seen on a phone).
+- tried and failed: none.
+- tags: ui, private, status-bar
