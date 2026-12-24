@@ -7,6 +7,8 @@ package app.zen.browser.importer
 object NetscapeBookmarksHtml {
     private val options = setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
     private val anchors = Regex("""<A\b((?:[^>"']++|"[^"]*"|'[^']*')*+)>(.*?)</A\s*>""", options)
+    // One pass over lists, folder titles and links, so a link knows which folder it sits in.
+    private val tokens = Regex("""</?DL\b[^>]*>|<H3\b(?:[^>"']++|"[^"]*"|'[^']*')*+>([^<]*)</H3\s*>|${anchors.pattern}""", options)
     private val attributes = Regex("""([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""")
 
     fun parse(text: String, now: Long = System.currentTimeMillis()): ParsedImport<ImportBookmark> {
@@ -18,15 +20,22 @@ object NetscapeBookmarksHtml {
         var invalid = 0
         // Ignore comments so an example anchor in a comment cannot become a bookmark.
         val content = text.replace(Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL), "")
-        for (anchor in anchors.findAll(content)) {
-            val attrs = attributes.findAll(anchor.groupValues[1]).associate {
+        // titles[n] is the folder title of the list at depth n+1; depth 1 is the file, depth 2 a Firefox root, depth 3 a named folder.
+        val titles = ArrayList<String?>()
+        var heading: String? = null
+        for (token in tokens.findAll(content)) {
+            if (token.value.startsWith("<DL", ignoreCase = true)) { titles.add(heading); heading = null; continue }
+            if (token.value.startsWith("</DL", ignoreCase = true)) { if (titles.isNotEmpty()) titles.removeAt(titles.size - 1); continue }
+            if (token.value.startsWith("<H3", ignoreCase = true)) { heading = decodeEntities(token.groupValues[1]); continue }
+            val folder = if (titles.size >= 3) importFolderName(titles[2]) else null
+            val attrs = attributes.findAll(token.groupValues[2]).associate {
                 it.groupValues[1].lowercase(java.util.Locale.ROOT) to decodeEntities(it.groups[2]?.value ?: it.groups[3]?.value ?: it.groupValues[4])
             }
             val url = attrs["href"].orEmpty()
             val seconds = attrs["add_date"]?.toLongOrNull()
             if (!isImportableUrl(url) || (attrs.containsKey("add_date") && (seconds == null || seconds < 0 || seconds > Long.MAX_VALUE / 1000))) { invalid++; continue }
-            val title = decodeEntities(anchor.groupValues[2].replace(Regex("<[^>]*>"), "")).trim().ifEmpty { url }
-            rows += ImportBookmark(url, title, seconds?.times(1000) ?: now)
+            val title = decodeEntities(token.groupValues[3].replace(Regex("<[^>]*>"), "")).trim().ifEmpty { url }
+            rows += ImportBookmark(url, title, seconds?.times(1000) ?: now, folder)
         }
         return ParsedImport(rows, invalid)
     }

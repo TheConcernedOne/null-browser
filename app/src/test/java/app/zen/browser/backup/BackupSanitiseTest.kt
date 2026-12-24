@@ -159,4 +159,33 @@ class BackupSanitiseTest {
         val legacyDb = File(databaseDir, DbBackup.DB_NAME)
         assertEquals(legacyDb, DbBackup.restoreDestination(legacyDb, databaseDir, filesDir))
     }
+
+    @Test fun databaseWithBookmarkFoldersSurvivesStagingExportAndRestore() {
+        val live = liveDatabase()
+        SQLiteDatabase.openDatabase(live.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            db.execSQL("CREATE TABLE bookmark_folders (id TEXT PRIMARY KEY, name TEXT, sortOrder INTEGER, createdAt INTEGER)")
+            db.execSQL("INSERT INTO bookmark_folders VALUES ('f1', 'Reading', 0, 1)")
+            db.execSQL("ALTER TABLE bookmarks ADD COLUMN folderId TEXT")
+            db.execSQL("UPDATE bookmarks SET folderId = 'f1'")
+            db.version = 6
+        }
+        val filesDir = tmp.newFolder("files")
+        DbBackup.stageSanitised(live, filesDir)
+        val staged = File(filesDir, "${DbBackup.STAGING_DIR}/${DbBackup.DB_NAME}")
+        assertEquals(1, count(staged, "bookmark_folders"))
+
+        // Export (Auto Backup and manual) copies the file whole; restoring it brings the folders and each bookmark's folder back.
+        val out = tmp.newFolder("backup")
+        DbBackup.export(live.parentFile!!, out)
+        val target = tmp.newFolder("restored")
+        assertTrue(DbBackup.restorePending(target, out))
+        val restored = File(target, DbBackup.DB_NAME)
+        SQLiteDatabase.openDatabase(restored.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            db.rawQuery("SELECT f.name FROM bookmarks b JOIN bookmark_folders f ON f.id = b.folderId", null).use {
+                assertTrue(it.moveToFirst())
+                assertEquals("Reading", it.getString(0))
+            }
+            assertEquals(6, db.version)
+        }
+    }
 }

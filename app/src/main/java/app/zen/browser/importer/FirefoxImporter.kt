@@ -82,11 +82,17 @@ class FirefoxImporter @Inject constructor(
     private suspend fun storeBookmarks(parsed: ParsedImport<ImportBookmark>): ImportResult {
         var imported = 0
         var duplicates = 0
+        val dao = database.bookmarkDao()
+        val folders = dao.folders().toMutableList()
         for (row in parsed.rows) {
-            if (database.bookmarkDao().get(row.url) != null) duplicates++ else {
-                database.bookmarkDao().add(Bookmark(row.url, row.title, row.createdAt))
-                imported++
+            if (dao.get(row.url) != null) { duplicates++; continue }
+            // Case-insensitive match to an existing folder, else a new one at the end; past 50 folders the rest go to the top level.
+            val folder = row.folder?.let { name ->
+                folders.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                    ?: dao.createFolder(name, System.currentTimeMillis())?.also { folders += it }
             }
+            dao.add(Bookmark(row.url, row.title, row.createdAt, folder?.id))
+            imported++
         }
         return ImportResult(imported, duplicates, parsed.invalid)
     }
