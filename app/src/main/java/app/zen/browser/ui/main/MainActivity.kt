@@ -318,6 +318,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     val groups by viewModel.groups.collectAsStateWithLifecycle()
     val currentTabId by viewModel.currentTabId.collectAsStateWithLifecycle()
     val session by viewModel.currentSession.collectAsStateWithLifecycle()
+    val glance by viewModel.glance.collectAsStateWithLifecycle()
+    val glanceSession by viewModel.glanceSessionFlow.collectAsStateWithLifecycle()
     val translationsSupported by viewModel.translations.supported.collectAsStateWithLifecycle()
     val offerTranslation by viewModel.offerTranslation.collectAsStateWithLifecycle()
     val pageTranslation by (session?.translations?.state ?: remember {
@@ -718,9 +720,11 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
             addressFocused = addressFocused,
             canGoBack = session != null && runtime.canGoBack,
             editingEssentials = editingEssentials,
+            glanceOpen = glance != null,
         )
         BackHandler(enabled = back != BackAction.EXIT) {
             when (back) {
+                BackAction.GLANCE -> viewModel.glanceBack()
                 BackAction.EXIT_FULLSCREEN -> viewModel.exitFullscreen()
                 BackAction.LEAVE_EDIT -> editingEssentials = false
                 BackAction.CLOSE_TABS_PANEL -> closeTray()
@@ -970,9 +974,11 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         linkContext?.let { item ->
             LinkContextMenu(item, isPrivate, privateHidden = privateHidden,
                 onOpen = { url, private -> viewModel.createNewTab(url, select = false, isPrivate = private, announce = true) },
+                onGlance = viewModel::openGlance,
                 onCopy = ::copyLink, onShare = { share(it, item.title) },
                 onDownload = viewModel::downloadContextUrl, onDismiss = viewModel::dismissLinkContext)
         }
+        glance?.let { GlanceCard(it, glanceSession, viewModel::closeGlance, viewModel::glanceToTab) }
     }
 
     // A private tab can open from outside, such as the media notification: normal tabs must not stay on screen.

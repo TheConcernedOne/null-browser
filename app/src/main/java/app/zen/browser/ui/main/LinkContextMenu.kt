@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -43,7 +44,7 @@ import app.zen.browser.ui.theme.ZenSpacing
 @Composable
 fun LinkContextMenu(context: LinkContext, isPrivate: Boolean, onOpen: (String, Boolean) -> Unit,
     onCopy: (String) -> Unit, onShare: (String) -> Unit, onDownload: (String) -> Unit, onDismiss: () -> Unit,
-    privateHidden: Boolean = false) {
+    privateHidden: Boolean = false, onGlance: (String) -> Unit = {}) {
     fun act(url: String, action: (String) -> Unit) { onDismiss(); action(url) }
     ZenBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = ZenSpacing.s)) {
@@ -58,6 +59,7 @@ fun LinkContextMenu(context: LinkContext, isPrivate: Boolean, onOpen: (String, B
             }
             Spacer(Modifier.height(ZenSpacing.s))
             context.linkUri?.takeIf { it.isNotBlank() }?.let { url ->
+                if (glanceCanOpen(url)) ContextMenuItem(rememberVectorPainter(Icons.Outlined.Visibility), "Glance") { act(url, onGlance) }
                 if (!isPrivate) ContextMenuItem(rememberVectorPainter(Icons.Outlined.OpenInNew), "Open in new tab") { act(url) { onOpen(it, false) } }
                 if (!privateHidden) ContextMenuItem(painterResource(R.drawable.ic_private), if (isPrivate) "Open in new private tab" else "Open in private tab") {
                     act(url) { onOpen(it, true) }

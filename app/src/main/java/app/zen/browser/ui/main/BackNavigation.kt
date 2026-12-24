@@ -5,7 +5,7 @@
 package app.zen.browser.ui.main
 
 /** What a system Back press does on the browser screen, from the innermost UI layer outwards. */
-enum class BackAction { EXIT_FULLSCREEN, LEAVE_EDIT, CLOSE_TABS_PANEL, CLEAR_ADDRESS_FOCUS, PAGE_BACK, EXIT }
+enum class BackAction { GLANCE, EXIT_FULLSCREEN, LEAVE_EDIT, CLOSE_TABS_PANEL, CLEAR_ADDRESS_FOCUS, PAGE_BACK, EXIT }
 
 fun resolveBackAction(
     fullscreen: Boolean,
@@ -13,7 +13,9 @@ fun resolveBackAction(
     addressFocused: Boolean,
     canGoBack: Boolean,
     editingEssentials: Boolean = false,
+    glanceOpen: Boolean = false,
 ): BackAction = when {
+    glanceOpen -> BackAction.GLANCE
     fullscreen -> BackAction.EXIT_FULLSCREEN
     editingEssentials -> BackAction.LEAVE_EDIT
     tabsPanelOpen -> BackAction.CLOSE_TABS_PANEL
