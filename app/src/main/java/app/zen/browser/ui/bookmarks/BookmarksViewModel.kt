@@ -7,10 +7,14 @@ package app.zen.browser.ui.bookmarks
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.asFlow
 import androidx.lifecycle.viewModelScope
 import app.zen.browser.db.ZenDatabase
 import app.zen.browser.model.Bookmark
 import app.zen.browser.model.BookmarkFolder
+import app.zen.browser.prefs.PreferencesRepository
+import app.zen.browser.prefs.observeNewTabFolder
+import app.zen.browser.prefs.setNewTabFolder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,6 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -26,6 +31,7 @@ import javax.inject.Inject
 class BookmarksViewModel @Inject constructor(
     application: Application,
     private val savedStateHandle: SavedStateHandle,
+    private val prefs: PreferencesRepository,
 ) : AndroidViewModel(application) {
     private val dao = ZenDatabase.getInstance(application).bookmarkDao()
     val query = savedStateHandle.getStateFlow("query", "")
@@ -47,6 +53,10 @@ class BookmarksViewModel @Inject constructor(
             else -> dao.observeTopLevel().map { list -> list.map { BookmarkEntry(it) } }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The folder whose bookmarks show on the new tab; "" is none. */
+    val newTabFolder = prefs.observeNewTabFolder().asFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+    fun showOnNewTab(folderId: String, show: Boolean) { viewModelScope.launch { prefs.setNewTabFolder(folderId.takeIf { show }) } }
 
     fun search(text: String) { savedStateHandle["query"] = text }
     fun openFolder(id: String?) { savedStateHandle["folder"] = id }

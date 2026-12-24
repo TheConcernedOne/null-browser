@@ -71,6 +71,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import app.zen.browser.R
+import app.zen.browser.ui.theme.ZenSwitch
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -130,6 +135,7 @@ private fun BookmarksScreen(viewModel: BookmarksViewModel, onClose: () -> Unit, 
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     val folders by viewModel.folders.collectAsStateWithLifecycle()
     val openRow by viewModel.openFolder.collectAsStateWithLifecycle()
+    val newTabFolder by viewModel.newTabFolder.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -179,6 +185,13 @@ private fun BookmarksScreen(viewModel: BookmarksViewModel, onClose: () -> Unit, 
                         ZenMenu(expanded = folderMenu, onDismissRequest = { folderMenu = false }) {
                             val index = folders.indexOfFirst { it.folder.id == inFolder.folder.id }
                             DropdownMenuItem(text = { Text("Rename") }, onClick = { folderMenu = false; nameTarget = NameTarget.Rename(inFolder.folder) })
+                            val onNewTab = newTabFolder == inFolder.folder.id
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.bookmark_show_on_new_tab)) },
+                                trailingIcon = { ZenSwitch(checked = onNewTab) },
+                                modifier = Modifier.semantics { toggleableState = ToggleableState(onNewTab) },
+                                onClick = { viewModel.showOnNewTab(inFolder.folder.id, !onNewTab) },
+                            )
                             DropdownMenuItem(text = { Text("Move earlier") }, enabled = index > 0, onClick = {
                                 folderMenu = false
                                 scope.launch { viewModel.moveFolder(inFolder.folder.id, -1)?.let { view.announceForAccessibility("Moved to $it of ${folders.size}") } }
