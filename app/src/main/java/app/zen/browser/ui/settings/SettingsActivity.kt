@@ -113,6 +113,8 @@ import app.zen.browser.gecko.CookiePolicy
 import app.zen.browser.gecko.EngineConfig
 import app.zen.browser.gecko.TrackingProtection
 import app.zen.browser.prefs.PrefKeys
+import app.zen.browser.prefs.ToolbarMode
+import app.zen.browser.ui.main.rememberTouchExploration
 import app.zen.browser.prefs.hashPasscode
 import app.zen.browser.prefs.isValidPasscode
 import app.zen.browser.prefs.passcodeMatches
@@ -161,11 +163,8 @@ class SettingsActivity : ComponentActivity() {
         setContent {
             ZenTheme {
                 ExtensionPromptUi(viewModel.extensionManager)
-                val hideToolbar by remember { preferences.observe(PrefKeys.HIDE_TOOLBAR_WHILE_SCROLLING, true).asFlow() }
-                    .collectAsStateWithLifecycle(initialValue = true)
                 SettingsScreen(
                     viewModel = viewModel,
-                    hideToolbarWhileScrolling = hideToolbar,
                     onClose = ::finish,
                     initialSection = intent.getStringExtra(EXTRA_SECTION),
                     onDeleteOpenTabs = {
@@ -219,7 +218,6 @@ fun SettingsScreen(
     onClose: () -> Unit,
     initialSection: String? = null,
     onDeleteOpenTabs: () -> Unit,
-    hideToolbarWhileScrolling: Boolean = true,
 ) {
     // Opened into a section from elsewhere (the tab manager's "Tab settings"): Back leaves Settings directly.
     val deepLinked = remember { Section.entries.firstOrNull { it.name == initialSection } }
@@ -306,7 +304,7 @@ fun SettingsScreen(
                         Section.GENERAL -> GeneralSettings(viewModel, onLanguages = { section = Section.TRANSLATIONS })
                         Section.TRANSLATIONS -> TranslationSettings(viewModel)
                         Section.TABS -> TabsSettings(viewModel)
-                        Section.APPEARANCE -> AppearanceSettings(viewModel, hideToolbarWhileScrolling)
+                        Section.APPEARANCE -> AppearanceSettings(viewModel)
                         Section.PRIVACY -> PrivacySettings(viewModel,
                             onPasswords = { section = Section.PASSWORDS },
                             onSiteSettings = { section = Section.PERMISSIONS })
@@ -434,10 +432,9 @@ private fun TabsSettings(viewModel: SettingsViewModel) {
 }
 
 @Composable
-private fun AppearanceSettings(viewModel: SettingsViewModel, hideToolbarWhileScrolling: Boolean) {
+private fun AppearanceSettings(viewModel: SettingsViewModel) {
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val toolbar by viewModel.toolbarPosition.collectAsStateWithLifecycle()
-    val fullscreenBrowsing by viewModel.fullscreenBrowsing.collectAsStateWithLifecycle()
     val tabSwipe by viewModel.tabSwipe.collectAsStateWithLifecycle()
     val accent by viewModel.accent.collectAsStateWithLifecycle()
     Group(stringResource(R.string.onboarding_theme_label), info = "Websites get the same light or dark preference.") {
@@ -454,6 +451,21 @@ private fun AppearanceSettings(viewModel: SettingsViewModel, hideToolbarWhileScr
             modifier = Modifier.padding(horizontal = ZenSpacing.m, vertical = ZenSpacing.s),
         )
     }
+    val toolbarMode by viewModel.toolbarMode.collectAsStateWithLifecycle()
+    Group(
+        stringResource(R.string.toolbar_setting),
+        info = stringResource(if (rememberTouchExploration()) R.string.toolbar_info_talkback else R.string.toolbar_info),
+    ) {
+        SegmentedGroup(
+            options = listOf(
+                ToolbarMode.ALWAYS.pref to stringResource(R.string.toolbar_always),
+                ToolbarMode.SCROLL.pref to stringResource(R.string.toolbar_scroll),
+                ToolbarMode.COMPACT.pref to stringResource(R.string.toolbar_compact),
+            ),
+            selected = ToolbarMode.fromPref(toolbarMode).pref,
+            onSelect = { viewModel.set(PrefKeys.TOOLBAR_MODE, it) },
+        )
+    }
     Group("Toolbar position") {
         SegmentedGroup(
             options = listOf(ToolbarPosition.BOTTOM.pref to "Bottom", ToolbarPosition.TOP.pref to "Top"),
@@ -462,10 +474,7 @@ private fun AppearanceSettings(viewModel: SettingsViewModel, hideToolbarWhileScr
         )
     }
     Group {
-        SwitchRow("Hide toolbar while scrolling", hideToolbarWhileScrolling, { viewModel.set(PrefKeys.HIDE_TOOLBAR_WHILE_SCROLLING, it) })
         SwitchRow("Swipe address bar to switch tabs", tabSwipe, { viewModel.set(PrefKeys.TAB_SWIPE, it) })
-        SwitchRow(stringResource(R.string.fullscreen_browsing), fullscreenBrowsing, { viewModel.set(PrefKeys.FULLSCREEN_BROWSING, it) },
-            info = stringResource(R.string.fullscreen_browsing_summary))
     }
 }
 

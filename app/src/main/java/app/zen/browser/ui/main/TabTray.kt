@@ -663,6 +663,7 @@ private fun TrayBottomBar(
             selected = isPrivate,
             onSelect = onModeChange,
             modifier = Modifier.weight(1f).padding(horizontal = ZenSpacing.s),
+            adaptive = false,
         ) { priv ->
             // Narrow screens and large text need the room for the word.
             if (priv && roomForIcon) Icon(painterResource(R.drawable.ic_private), contentDescription = null, modifier = Modifier.size(20.dp))

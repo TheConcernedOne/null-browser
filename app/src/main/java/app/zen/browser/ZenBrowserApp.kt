@@ -64,6 +64,8 @@ class ZenBrowserApp : Application(), Configuration.Provider {
         if (isMainProcess()) DbBackup.restorePendingOnStart(this)
         super.onCreate()
         INSTANCE = this
+        // Once, so the first frame already shows the right toolbar mode (a small local DataStore read).
+        if (isMainProcess()) runBlocking { app.zen.browser.prefs.migrateToolbarMode(preferencesRepository) }
         registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             private var started = 0
 

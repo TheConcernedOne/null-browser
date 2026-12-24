@@ -31,6 +31,13 @@ object PrefKeys {
     const val TAB_SWIPE = "zen.appearance.tab_swipe"
     /** The one-time "Swipe the address bar to switch tabs." card has been shown (or dismissed). */
     const val TAB_SWIPE_HINT_SEEN = "zen.appearance.tab_swipe_hint_seen"
+    // Compact mode: replaces the two switches above (HIDE_TOOLBAR_WHILE_SCROLLING, FULLSCREEN_BROWSING), which nothing reads now.
+    /** "always" | "scroll" (default) | "compact". */
+    const val TOOLBAR_MODE = "zen.appearance.toolbar_mode"
+    /** The compact handle's first-use bubble has been shown. */
+    const val COMPACT_HINT_SEEN = "zen.appearance.compact_hint_seen"
+    /** The old switches were folded into TOOLBAR_MODE (once). */
+    const val TOOLBAR_MODE_MIGRATED = "zen.migration.toolbar_mode"
 
     // Tabs and workspaces
     /** "select_previous" | "select_next" */

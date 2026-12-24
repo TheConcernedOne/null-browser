@@ -19,6 +19,7 @@ import app.zen.browser.model.Tab
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission
 import app.zen.browser.prefs.PrefKeys
+import app.zen.browser.prefs.ToolbarMode
 import app.zen.browser.prefs.CloseInactiveTabs
 import app.zen.browser.prefs.OpenLinksInApps
 import app.zen.browser.prefs.PASSCODE_UNREADABLE
@@ -156,7 +157,7 @@ class SettingsViewModel @Inject constructor(
     val theme = state(PrefKeys.THEME, ThemeMode.DEFAULT.pref)
     val accent = state(PrefKeys.PALETTE, ZenAccent.DEFAULT.pref)
     val toolbarPosition = state(PrefKeys.TOOLBAR_POSITION, ToolbarPosition.BOTTOM.pref)
-    val fullscreenBrowsing = state(PrefKeys.FULLSCREEN_BROWSING, true)
+    val toolbarMode = state(PrefKeys.TOOLBAR_MODE, ToolbarMode.SCROLL.pref)
     val tabSwipe = state(PrefKeys.TAB_SWIPE, true)
 
     // Privacy and security
