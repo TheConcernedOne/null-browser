@@ -36,6 +36,7 @@ import app.zen.browser.ui.theme.ZenAccent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -164,7 +165,8 @@ class SettingsViewModel @Inject constructor(
     // Mods: the 8 Mods keys as one value (PrefKeys.TAB_SWIPE is one of them).
     val mods = modsOptionsFlow(prefs).stateIn(viewModelScope, SharingStarted.Eagerly, ModsOptions())
     /** Writes the 8 defaults; returns what was stored before, for [restoreMods]. */
-    suspend fun resetMods() = prefs.resetMods()
+    /** The writes run in viewModelScope, so leaving the page or rotating cannot stop a reset halfway. */
+    suspend fun resetMods() = viewModelScope.async { prefs.resetMods() }.await()
     fun restoreMods(snapshot: Map<String, Any>) { viewModelScope.launch { prefs.restoreMods(snapshot) } }
 
     // Privacy and security

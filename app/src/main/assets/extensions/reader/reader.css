@@ -78,8 +78,11 @@ html[data-zen-reader][data-reader-font="sans"] { --reader-family: system-ui, "No
 html[data-zen-reader][data-reader-font="mono"] { --reader-family: ui-monospace, "Noto Sans Mono", monospace; }
 html[data-zen-reader][data-reader-spacing="tight"] { --reader-line: 1.4; }
 html[data-zen-reader][data-reader-spacing="loose"] { --reader-line: 1.95; }
-html[data-zen-reader][data-reader-width="narrow"] { --reader-width: 30em; }
+/* Narrow also leaves more side space on a phone; Wide trims the side padding (the toolbar keeps its place). */
+html[data-zen-reader][data-reader-width="narrow"] { --reader-width: min(30em, 84%); }
 html[data-zen-reader][data-reader-width="wide"] { --reader-width: 48em; }
+html[data-zen-reader][data-reader-width="wide"] body { padding-inline: .5rem; }
+html[data-zen-reader][data-reader-width="wide"] .zen-reader-toolbar { padding-inline: .6rem; }
 html[data-zen-reader] main { max-width: var(--reader-width, 38em); margin: auto; }
 html[data-zen-reader] h1 { font-size: 1.8em; line-height: 1.2; margin: .5em 0; }
 html[data-zen-reader] h2, html[data-zen-reader] h3 { line-height: 1.3; }

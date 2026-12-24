@@ -165,3 +165,13 @@ test("reader options set data attributes only: the extension gains no permission
   assert.deepEqual(manifest.permissions, ["nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons", "storage"]);
   assert.equal(manifest.web_accessible_resources, undefined);
 });
+
+test("text width changes the side space on a phone: Medium is unchanged, Narrow shrinks the column, Wide trims the side padding", () => {
+  const css = fs.readFileSync(path.join(assets, "reader.css"), "utf8");
+  assert.ok(css.includes("main { max-width: var(--reader-width, 38em); margin: auto; }"));
+  assert.ok(css.includes("padding: 0 1.1rem 3rem;"));
+  assert.ok(css.includes('[data-reader-width="narrow"] { --reader-width: min(30em, 84%); }'));
+  assert.ok(css.includes('[data-reader-width="wide"] { --reader-width: 48em; }'));
+  assert.ok(css.includes('[data-reader-width="wide"] body { padding-inline: .5rem; }'));
+  assert.ok(css.includes('[data-reader-width="wide"] .zen-reader-toolbar { padding-inline: .6rem; }'));
+});
