@@ -179,3 +179,10 @@ Owner: "build the release APK (0.6.2)". `releaseTag` goes from `v1.0.0` to `v0.6
 - Older releases share one title style (`vX.Y: what it is`) and open with a link to the latest version. Files and tags are unchanged.
 - Found after publishing v1.0.0: v0.2 to v0.6.1 are signed with another key (certificate `a36d8565…`) than this PC uses now (`6ecf6d3b…`), so v1.0.0 does not install over them. The old key belongs to TheConcernedOne. Owner: go on with a new key, so this PC's key is the release key from v1.0.0 on. Before a release, `scripts/check-release-apk.ps1` compares the new APK's certificate with the one pinned from the published v1.0.0, not with a local build.
 - Owner: no audit for every PR any more, only when a change touches sensitive data or security. Replaces "audit before every PR" (PR #42). The CI check stays required on `master` and passes ordinary PRs by itself.
+
+## 2026-12-24: Glance and the rest of the backlog approved
+- Owner approved the Glance mock (`docs/design/glance-mock/`) and all four mocks in `docs/design/backlog-mocks/`: compact mode, small wins, bookmark folders and new-tab view, Mods. The "My calls" lists on that page are accepted with them.
+- One change, no new mock: segmented controls need more side padding ("Hide on scroll" was too tight). Rule: at least 12dp on each side of a label; adapt widths or stack instead of squeezing. Written into `SPEC-compact-mode.md`.
+- Clear on exit runs on Quit, on backing out of the last screen and at the next start, never when switching apps. Passwords and bookmarks are never cleared by it.
+- Desktop mode is remembered per site; an "all sites" option was cut as not requested. Bookmark folders are one level deep.
+- Build order: Glance, compact mode, small wins, bookmark folders and new tab, Mods. Parts that share no files with the one in progress may start early.
