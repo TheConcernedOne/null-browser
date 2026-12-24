@@ -199,6 +199,12 @@ class MainViewModel @Inject constructor(
     private val _privateHidden = MutableStateFlow(_privateLockEnabled.value)
     val privateHidden: StateFlow<Boolean> = _privateHidden.asStateFlow()
 
+    private val _clearingOnStart = MutableStateFlow(false)
+    /** True while Clear on exit deletes data at the start; the screen shows a ring and no page loads. */
+    val clearingOnStart: StateFlow<Boolean> = _clearingOnStart.asStateFlow()
+    /** Shows the Quit row in the menu. */
+    val clearOnExit = prefState(PrefKeys.CLEAR_ON_EXIT, false)
+
     /** Small wins: a launcher shortcut that opens Bookmarks or Downloads; the screen takes it and clears it. */
     val screenRequest = MutableStateFlow<ShortcutRequest?>(null)
 
@@ -521,6 +527,10 @@ class MainViewModel @Inject constructor(
             getApplication<ZenBrowserApp>().backgroundEvents.drop(1).collect { lockPrivate() }
         }
         startup = viewModelScope.launch {
+            // Clear on exit: what the last run left is deleted before any tab is restored, so no page meets old data.
+            if (!getApplication<ZenBrowserApp>().exitClear.startGate { _clearingOnStart.value = it }) {
+                _events.tryEmit(BrowserEvent.Message("Couldn't clear everything. Will retry"))
+            }
             // Old requests had no unique name/custom tag. WorkRequest.Builder automatically tagged
             // them with the worker's fully qualified class name; retain the string for upgrade cleanup.
             WorkManager.getInstance(application)
@@ -1194,7 +1204,7 @@ class MainViewModel @Inject constructor(
                 null
             }
             if (stream == null) Downloads.report(DownloadResult.Failed(name))
-            else Downloads.start(getApplication(), DownloadOffer(Downloads.newId(), name, "application/pdf", null, stream))
+            else Downloads.start(getApplication<ZenBrowserApp>(), DownloadOffer(Downloads.newId(), name, "application/pdf", null, stream))
         }
     }
 

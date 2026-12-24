@@ -163,6 +163,7 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalZenMarkAnchor provides markAnchor) {
                     Box(Modifier.fillMaxSize()) {
                         BrowserScreen(viewModel, pictureInPicture)
+                        ClearingOverlay(viewModel.clearingOnStart)
                         if (!pictureInPicture) WelcomeScreen(onboardingViewModel)
                     }
                 }
@@ -176,6 +177,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openFromIntent(intent)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        // Only when the user leaves: not for a rotation or a recreated activity, and not when Android reclaims it.
+        if (isFinishing && !isChangingConfigurations) (application as ZenBrowserApp).exitClear.clearIfPending()
     }
 
     override fun onStart() {
@@ -713,6 +720,11 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         onCopyLink = { viewModel.currentUrl()?.let(::copyLink) },
         onToggleDesktop = viewModel::toggleDesktopMode,
         onSavePdf = viewModel::savePdf,
+        onQuit = {
+            val app = context.applicationContext as ZenBrowserApp
+            // Clear first, then close; the finish clears nothing more because the flag is gone.
+            app.exitClear.clearIfPending { (context as? Activity)?.finishAndRemoveTask() }
+        },
         onSettings = { openSettings() },
         onFind = { focusManager.clearFocus(); viewModel.openFind() },
         onToggleBookmark = viewModel::toggleBookmark,
@@ -744,7 +756,9 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
             editingEssentials = editingEssentials,
             glanceOpen = glance != null,
         )
-        BackHandler(enabled = back != BackAction.EXIT) {
+        val clearOnExit by viewModel.clearOnExit.collectAsStateWithLifecycle()
+        // With Clear on exit on, backing out of the last screen closes Zen (the system would only hide it), so it can clear.
+        BackHandler(enabled = back != BackAction.EXIT || clearOnExit) {
             when (back) {
                 BackAction.GLANCE -> viewModel.glanceBack()
                 BackAction.EXIT_FULLSCREEN -> viewModel.exitFullscreen()
@@ -752,7 +766,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                 BackAction.CLOSE_TABS_PANEL -> closeTray()
                 BackAction.CLEAR_ADDRESS_FOCUS -> focusManager.clearFocus()
                 BackAction.PAGE_BACK -> viewModel.goBack()
-                BackAction.EXIT -> Unit
+                BackAction.EXIT -> (context as? Activity)?.finishAndRemoveTask()
             }
         }
 
@@ -786,6 +800,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                         privateHidden = privateHidden,
                         ublockAction = browserActions[UBLOCK_EXTENSION_ID],
                         translationsSupported = translationsSupported,
+                        showQuit = clearOnExit,
                         swipeTabs = swipeTabs,
                         swipeActive = { tabSwipe && !tablet && !fullscreen && toolbarAtRest },
                         swipeHint = tabSwipeHint,

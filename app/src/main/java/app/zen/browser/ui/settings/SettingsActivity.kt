@@ -516,6 +516,7 @@ private fun PrivacySettings(viewModel: SettingsViewModel, onPasswords: () -> Uni
             info = "Type the passcode in the address bar to show private tabs.",
         )
     }
+    ClearOnExitGroup(viewModel)
     if (passcodeDialog) PrivatePasscodeDialog(
         stored = privatePasscode,
         onDismiss = { passcodeDialog = false },
@@ -943,7 +944,7 @@ private fun RowScope.RowTitle(title: String, info: String?) {
 }
 
 @Composable
-private fun NavRow(icon: ImageVector?, title: String, value: String?, modifier: Modifier = Modifier, info: String? = null, onClick: () -> Unit) {
+internal fun NavRow(icon: ImageVector?, title: String, value: String?, modifier: Modifier = Modifier, info: String? = null, onClick: () -> Unit) {
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -963,7 +964,7 @@ private fun NavRow(icon: ImageVector?, title: String, value: String?, modifier: 
 }
 
 @Composable
-private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true, info: String? = null) {
+internal fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true, info: String? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()

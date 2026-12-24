@@ -1,0 +1,190 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package app.zen.browser.privacy
+
+import android.util.Log
+import app.zen.browser.ZenBrowserApp
+import app.zen.browser.db.ZenDatabase
+import app.zen.browser.prefs.PrefKeys
+import app.zen.browser.ui.settings.SettingsViewModel.ClearTarget
+import app.zen.browser.ui.settings.browsingDataFlags
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.mozilla.geckoview.GeckoRuntime
+import java.io.File
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/**
+ * What "Clear on exit" can delete. Passwords and bookmarks are not in this list on purpose: [clearTargetsFor] drops
+ * them (and anything unknown) even if a hand-edited or restored setting names them.
+ */
+enum class ExitClearItem(val pref: String, val target: ClearTarget?) {
+    HISTORY("history", ClearTarget.HISTORY),
+    SITE_DATA("site_data", ClearTarget.SITE_DATA),
+    CACHE("cache", ClearTarget.CACHE),
+    /** Normal tabs only; Essentials and pinned tabs stay. Handled by [ExitClear], not by [clearBrowsingData]. */
+    OPEN_TABS("open_tabs", null),
+}
+
+val DEFAULT_EXIT_CLEAR: Set<ExitClearItem> = setOf(ExitClearItem.HISTORY, ExitClearItem.SITE_DATA, ExitClearItem.CACHE)
+
+/** The items a stored setting names. Null or empty (never chosen) means the default; unknown, "passwords" and "bookmarks" entries are dropped. */
+fun clearTargetsFor(stored: Set<String>?): Set<ExitClearItem> =
+    if (stored.isNullOrEmpty()) DEFAULT_EXIT_CLEAR else ExitClearItem.entries.filter { it.pref in stored }.toSet()
+
+/** The shared deletion targets of the chosen items; never passwords. */
+fun exitClearTargets(items: Set<ExitClearItem>): Set<ClearTarget> = items.mapNotNull { it.target }.toSet()
+
+/** On with nothing chosen is the same as off. */
+fun exitClearActive(enabled: Boolean, items: Set<ExitClearItem>): Boolean = enabled && items.isNotEmpty()
+
+/** A cold start clears what the last run left, when the feature is on and that run did not finish its clear. */
+fun shouldClearOnStart(enabled: Boolean, pending: Boolean, isMainProcess: Boolean): Boolean = enabled && pending && isMainProcess
+
+/**
+ * Deletes the chosen browsing data and returns the targets that failed. The one body behind the manual
+ * "Delete browsing data" button and Clear on exit. Open tabs are not handled here.
+ */
+suspend fun clearBrowsingData(runtime: GeckoRuntime, database: ZenDatabase, selected: Set<ClearTarget>): List<ClearTarget> {
+    val failed = mutableListOf<ClearTarget>()
+    val flags = browsingDataFlags(selected)
+    if (flags != 0L) {
+        try {
+            clearEngineData(runtime, flags)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failed += selected.filter { it.flags != 0L }
+        }
+    }
+    if (ClearTarget.HISTORY in selected) {
+        try {
+            withContext(Dispatchers.IO) { database.historyDao().deleteAll() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failed += ClearTarget.HISTORY
+        }
+    }
+    if (ClearTarget.PASSWORDS in selected) {
+        try {
+            database.loginDao().deleteAll()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failed += ClearTarget.PASSWORDS
+        }
+    }
+    return failed
+}
+
+private suspend fun clearEngineData(runtime: GeckoRuntime, flags: Long) = suspendCancellableCoroutine<Unit> { continuation ->
+    // Exactly one global engine call, with the union of the selected GeckoView flags.
+    runtime.storageController.clearData(flags).accept(
+        { if (continuation.isActive) continuation.resume(Unit) },
+        { error ->
+            if (continuation.isActive) {
+                continuation.resumeWithException(error ?: IllegalStateException("Gecko data deletion failed"))
+            }
+        },
+    )
+}
+
+/**
+ * Clear on exit. "Exit" is: Quit, backing out of the last screen (both end in [clearIfPending] from
+ * MainActivity.onDestroy), or the next cold start ([startGate]) after a swipe from Recents, a kill or a crash.
+ * Going to another app, rotating or recreating the activity never clears.
+ *
+ * The pending flag is a file in noBackupFilesDir (a restore must not bring it back). It exists while this run has data
+ * that is not yet cleared and the feature is on; a finished clear removes it.
+ */
+class ExitClear(private val app: ZenBrowserApp, private val database: ZenDatabase) {
+    private val pendingFile get() = File(app.noBackupFilesDir, "clear_pending")
+    private val mutex = Mutex()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val prefs get() = app.preferencesRepository
+
+    private suspend fun items(): Set<ExitClearItem>? {
+        if (!prefs.get(PrefKeys.CLEAR_ON_EXIT, false)) return null
+        return clearTargetsFor(prefs.get(PrefKeys.CLEAR_ON_EXIT_DATA, emptySet<String>())).takeIf { it.isNotEmpty() }
+    }
+
+    /** Settings turned the switch on or off. */
+    fun setEnabled(enabled: Boolean) {
+        if (enabled) mark() else pendingFile.delete()
+    }
+
+    private fun mark() {
+        try { pendingFile.createNewFile() } catch (error: Exception) { Log.w(TAG, "Could not set the clear flag", error) }
+    }
+
+    /** Runs the clear. True when everything chosen was deleted. Removes the flag only on success. */
+    private suspend fun clear(items: Set<ExitClearItem>): Boolean = mutex.withLock {
+        val targets = exitClearTargets(items)
+        check(ClearTarget.PASSWORDS !in targets) { "Clear on exit must never delete passwords" }
+        var ok = clearBrowsingData(app.geckoRuntime, database, targets).isEmpty()
+        if (ExitClearItem.OPEN_TABS in items) {
+            ok = try {
+                withContext(Dispatchers.IO) {
+                    val dao = database.tabDao()
+                    dao.allTabs().filter { !it.isIncognito && !it.isEssential && !it.isPinned }.forEach { dao.deleteTab(it.id) }
+                }
+                ok
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+        }
+        if (ok) pendingFile.delete()
+        ok
+    }
+
+    /** The app is finishing: clear now, in the application's scope so closing the screen cannot cancel it. */
+    fun clearIfPending(then: () -> Unit = {}): Job = scope.launch {
+        try {
+            val items = items()
+            if (items != null && pendingFile.exists()) clear(items)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "Clear on exit failed; it runs again at the next start", error)
+        } finally {
+            then()
+        }
+    }
+
+    /**
+     * Before the first tab is restored: clear what the last run left, then flag this run. A run that cannot finish in
+     * [START_CAP_MS] continues without clearing; the flag stays, so the next start tries again. Returns false when it failed.
+     */
+    suspend fun startGate(setClearing: (Boolean) -> Unit): Boolean {
+        val items = try { items() } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
+        if (items == null) { pendingFile.delete(); return true }
+        var ok = true
+        if (shouldClearOnStart(true, pendingFile.exists(), true)) {
+            setClearing(true)
+            ok = try { withTimeoutOrNull(START_CAP_MS) { clear(items) } == true } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { false }
+            setClearing(false)
+        }
+        mark()
+        return ok
+    }
+
+    private companion object {
+        const val TAG = "ClearOnExit"
+        const val START_CAP_MS = 20_000L
+    }
+}

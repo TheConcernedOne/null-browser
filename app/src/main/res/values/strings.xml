@@ -168,4 +168,18 @@
     <string name="site_desktop_layout">Desktop layout</string>
     <string name="site_forget">Forget</string>
     <string name="desktop_site_info">Zen remembers the desktop layout for this site.</string>
+    <!-- Small wins: Clear on exit -->
+    <string name="menu_quit">Quit</string>
+    <string name="clear_on_exit_title">Clear on exit</string>
+    <string name="clear_on_exit_info">Deletes the data you pick each time Zen closes. Passwords and bookmarks are never deleted.</string>
+    <string name="clear_on_exit_group">Close and clear</string>
+    <string name="clear_on_exit_what">What to clear</string>
+    <string name="clear_on_exit_confirm_title">Clear data when Zen closes?</string>
+    <string name="clear_on_exit_confirm_body">Zen will delete this each time it closes. Sites will sign you out.</string>
+    <string name="clear_on_exit_confirm_on">Turn on</string>
+    <string name="clear_item_history">Browsing history</string>
+    <string name="clear_item_site_data">Cookies and site data</string>
+    <string name="clear_item_cache">Cached images and files</string>
+    <string name="clear_item_open_tabs">Open tabs (not pinned or Essentials)</string>
+    <string name="clearing_data">Clearing browsing data…</string>
 </resources>
