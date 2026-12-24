@@ -38,4 +38,10 @@ class GlanceLogicTest {
         assertFalse(glanceCanOpen("file:///sdcard/a.html"))
         assertFalse(glanceCanOpen("javascript:alert(1)"))
     }
+
+    @Test fun errorDocumentStartKeepsTheFailedState() {
+        assertTrue(glanceFailedAfterPageStart(true, app.zen.browser.gecko.ERROR_PAGE_PREFIX + "x"))
+        assertFalse(glanceFailedAfterPageStart(true, "https://example.org"))
+        assertFalse(glanceFailedAfterPageStart(false, app.zen.browser.gecko.ERROR_PAGE_PREFIX + "x"))
+    }
 }

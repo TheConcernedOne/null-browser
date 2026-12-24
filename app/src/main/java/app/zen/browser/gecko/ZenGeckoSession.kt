@@ -66,6 +66,8 @@ class ZenGeckoSession(
     userAgent: String? = null,
     historyRecorder: HistoryRecorder? = null,
     private val sitePermissions: SitePermissionState = SitePermissionState(),
+    /** False for a Glance preview: a page there must not start the browser-wide add-on install. */
+    private val allowExtensionInstall: Boolean = true,
 ) {
 
     private val tag = "ZenGeckoSession[${tabId.take(8)}]"
@@ -270,7 +272,7 @@ class ZenGeckoSession(
             }
 
             override fun onLoadRequest(session: GeckoSession, request: LoadRequest): GeckoResult<AllowOrDeny>? {
-                if (isExtensionDownload(request.uri)) {
+                if (allowExtensionInstall && isExtensionDownload(request.uri)) {
                     extensions.install(request.uri)
                     return GeckoResult.deny()
                 }
@@ -549,6 +551,7 @@ class ZenGeckoSession(
     }
 
     private fun installExtensionResponse(response: WebResponse): Boolean {
+        if (!allowExtensionInstall) return false
         val mime = response.headers.entries.firstOrNull { it.key.equals("Content-Type", true) }?.value
         if (!isExtensionDownload(response.uri, mime)) return false
         try { response.body?.close() } catch (_: IOException) { }

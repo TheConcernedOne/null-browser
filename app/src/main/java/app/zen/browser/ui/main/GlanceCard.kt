@@ -115,7 +115,7 @@ fun GlanceCard(state: GlanceState, session: ZenGeckoSession?, onClose: () -> Uni
                     Box(Modifier.padding(top = ZenSpacing.m, bottom = ZenSpacing.s).size(32.dp, 4.dp)
                         .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), CircleShape))
                     Row(Modifier.height(32.dp).padding(horizontal = ZenSpacing.l), Arrangement.spacedBy(ZenSpacing.s), Alignment.CenterVertically) {
-                        if (state.url.startsWith("https://")) {
+                        if (state.secure && !state.failed) {
                             Icon(rememberVectorPainter(Icons.Outlined.Lock), contentDescription = "Secure", Modifier.size(16.dp), MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Text(displayHost(state.url), maxLines = 1, overflow = TextOverflow.Ellipsis,
