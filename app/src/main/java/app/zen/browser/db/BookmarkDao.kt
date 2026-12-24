@@ -100,6 +100,9 @@ abstract class BookmarkDao {
     @Query("UPDATE bookmarks SET folderId = :folderId WHERE url = :url")
     abstract suspend fun moveToFolder(url: String, folderId: String?)
 
+    @Query("SELECT * FROM bookmarks WHERE folderId = :id")
+    protected abstract suspend fun bookmarksIn(id: String): List<Bookmark>
+
     @Query("UPDATE bookmarks SET folderId = NULL WHERE folderId = :id")
     protected abstract suspend fun clearFolder(id: String)
 
@@ -142,29 +145,41 @@ abstract class BookmarkDao {
         return to + 1
     }
 
+    /** Returns the bookmarks it moved to the top level, as they were, for [restoreFolder]. */
     @Transaction
-    open suspend fun deleteFolderKeepBookmarks(id: String) {
+    open suspend fun deleteFolderKeepBookmarks(id: String): List<Bookmark> {
+        val inside = bookmarksIn(id)
         clearFolder(id)
         deleteFolderRow(id)
+        return inside
     }
 
+    /** Returns exactly the bookmarks it deleted, for [restoreFolder]: read in the same transaction, so none is missed. */
     @Transaction
-    open suspend fun deleteFolderWithBookmarks(id: String) {
+    open suspend fun deleteFolderWithBookmarks(id: String): List<Bookmark> {
+        val inside = bookmarksIn(id)
         deleteBookmarksIn(id)
         deleteFolderRow(id)
+        return inside
     }
 
     /**
      * Undo of a folder delete: the folder and every bookmark row with its folder, in one step. If the name was taken or
      * the 50-folder cap was reached meanwhile, the folder stays gone and the bookmarks come back at the top level (false).
+     * A page saved again, moved or changed since the delete keeps its newer row.
      */
     @Transaction
     open suspend fun restoreFolder(folder: BookmarkFolder, bookmarks: List<Bookmark>): Boolean {
         val all = folders()
         val fits = all.any { it.id == folder.id } ||
             (all.size < BookmarkFolder.MAX_FOLDERS && BookmarkFolder.cleanName(folder.name, all) != null)
-        if (fits) insertFolder(folder)
-        addAll(if (fits) bookmarks else bookmarks.map { it.copy(folderId = null) })
+        if (fits && all.none { it.id == folder.id }) insertFolder(folder)
+        val target = folder.id.takeIf { fits }
+        bookmarks.forEach { old ->
+            val added = addIfAbsent(old.copy(folderId = target)) != -1L
+            // Still there and exactly as deleting the folder left it: only its folder comes back.
+            if (!added && get(old.url) == old.copy(folderId = null)) moveToFolder(old.url, target)
+        }
         return fits
     }
 }

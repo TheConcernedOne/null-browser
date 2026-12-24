@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -407,7 +409,7 @@ private fun MoveSheet(
     // A folder that no longer exists (after a restore) means the bookmark shows at the top level.
     val current = folders.firstOrNull { it.id == bookmark.folderId }
     ZenBottomSheet(onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(bottom = ZenSpacing.xl)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = ZenSpacing.xl)) {
             Text("Move to folder", Modifier.padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.s), style = MaterialTheme.typography.titleMedium)
             MoveRow(Icons.Default.Star, "Bookmarks", current == null) { onPick(null) }
             folders.forEach { MoveRow(Icons.Outlined.Folder, it.name, it.id == current?.id) { onPick(it) } }

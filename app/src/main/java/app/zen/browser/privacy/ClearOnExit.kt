@@ -4,10 +4,11 @@
 
 package app.zen.browser.privacy
 
+import android.content.Context
 import android.util.Log
-import app.zen.browser.ZenBrowserApp
 import app.zen.browser.db.ZenDatabase
 import app.zen.browser.prefs.PrefKeys
+import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.ui.main.RecentlyClosedStore
 import app.zen.browser.ui.main.ThumbnailStore
 import app.zen.browser.ui.settings.SettingsViewModel.ClearTarget
@@ -17,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -50,10 +52,10 @@ fun clearTargetsFor(stored: Set<String>?): Set<ExitClearItem> =
 fun exitClearTargets(items: Set<ExitClearItem>): Set<ClearTarget> = items.mapNotNull { it.target }.toSet()
 
 /**
- * Only the first browser of a process clears what the last run left. A browser recreated in the same process (Android
- * destroyed the stopped activity and the user came back) must not read its own run's flag as "the user left".
+ * A browser clears at the start only what a run the user left behind did not clear. A browser recreated in the same
+ * process (Android destroyed the stopped activity and the user came back) must not read its own run's flag as "the user left".
  */
-fun shouldClearOnStart(enabled: Boolean, pending: Boolean, firstInProcess: Boolean): Boolean = enabled && pending && firstInProcess
+fun shouldClearOnStart(enabled: Boolean, pending: Boolean, lastRunLeft: Boolean): Boolean = enabled && pending && lastRunLeft
 
 /** The items to store when the user turns the feature on: the saved ones, or the default if none usable are left. */
 fun itemsToEnable(current: Set<ExitClearItem>): Set<ExitClearItem> = current.ifEmpty { DEFAULT_EXIT_CLEAR }
@@ -109,18 +111,26 @@ private suspend fun clearEngineData(runtime: GeckoRuntime, flags: Long) = suspen
 
 /**
  * Clear on exit. "Exit" is: Quit, backing out of the last screen (both end in [clearIfPending] from
- * MainActivity.onDestroy), or the next cold start ([startGate]) after a swipe from Recents, a kill or a crash.
+ * MainActivity.onDestroy), or the next start ([startGate]) after a swipe from Recents, a kill or a crash, or when the
+ * user is back before the clear finished.
  * Going to another app, rotating or recreating the activity never clears.
  *
  * The pending flag is a file in noBackupFilesDir (a restore must not bring it back). It exists while this run has data
  * that is not yet cleared and the feature is on; a finished clear removes it.
  */
-class ExitClear(private val app: ZenBrowserApp, private val database: ZenDatabase) {
-    private val pendingFile get() = File(app.noBackupFilesDir, "clear_pending")
+class ExitClear(
+    private val context: Context,
+    private val database: ZenDatabase,
+    private val prefs: PreferencesRepository,
+    /** Deletes the shared targets and returns the ones that failed ([clearBrowsingData]). */
+    private val clearData: suspend (Set<ClearTarget>) -> List<ClearTarget>,
+) {
+    private val pendingFile get() = File(context.noBackupFilesDir, "clear_pending")
     private val mutex = Mutex()
-    @Volatile private var gateRan = false
+    /** The user left the last run and no new one has started. True in a new process: whatever ran before is gone. */
+    @Volatile private var left = true
+    private var exitJob: Job? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val prefs get() = app.preferencesRepository
 
     private suspend fun items(): Set<ExitClearItem>? {
         if (!prefs.get(PrefKeys.CLEAR_ON_EXIT, false)) return null
@@ -129,27 +139,33 @@ class ExitClear(private val app: ZenBrowserApp, private val database: ZenDatabas
 
     /** Settings turned the switch on or off. */
     fun setEnabled(enabled: Boolean) {
-        if (enabled) mark() else pendingFile.delete()
+        if (enabled) mark() else {
+            exitJob?.cancel()
+            pendingFile.delete()
+        }
     }
+
+    /** The browser screen is finishing. The next start then clears what [clearIfPending] has not. */
+    fun leave() { left = true }
 
     private fun mark() {
         try { pendingFile.createNewFile() } catch (error: Exception) { Log.w(TAG, "Could not set the clear flag", error) }
     }
 
-    /** Runs the clear if the flag is still set. True when everything chosen was deleted. Removes the flag only on success. */
-    private suspend fun clear(items: Set<ExitClearItem>): Boolean = mutex.withLock {
-        if (!pendingFile.exists()) return@withLock true
+    /** Call with [mutex] held. True when everything chosen was deleted. Removes the flag only on success. */
+    private suspend fun clear(items: Set<ExitClearItem>): Boolean {
+        if (!pendingFile.exists()) return true
         val targets = exitClearTargets(items)
         check(ClearTarget.PASSWORDS !in targets) { "Clear on exit must never delete passwords" }
-        var ok = clearBrowsingData(app.geckoRuntime, database, targets).isEmpty()
+        var ok = clearData(targets).isEmpty()
         if (ExitClearItem.OPEN_TABS in items) {
             ok = try {
                 withContext(Dispatchers.IO) {
                     val dao = database.tabDao()
-                    val thumbnails = ThumbnailStore(app)
+                    val thumbnails = ThumbnailStore(context)
                     dao.allTabs().filter { !it.isIncognito && !it.isEssential && !it.isPinned }.forEach {
-                        thumbnails.delete(it.id) // the page picture goes first, so a failed row delete never leaves one behind
-                        dao.deleteTab(it.id)
+                        // The page picture goes first; if it cannot be deleted its tab row stays, so the retry still finds it.
+                        if (thumbnails.delete(it.id)) dao.deleteTab(it.id) else ok = false
                     }
                 }
                 ok
@@ -162,39 +178,51 @@ class ExitClear(private val app: ZenBrowserApp, private val database: ZenDatabas
         // Closed tabs keep URLs, titles and page state in memory.
         if (ExitClearItem.OPEN_TABS in items || ExitClearItem.HISTORY in items) RecentlyClosedStore.clear()
         if (ok) pendingFile.delete()
-        ok
+        return ok
     }
 
-    /** The app is finishing: clear now, in the application's scope so closing the screen cannot cancel it. */
+    /**
+     * The app is finishing: clear now, in the application's scope so closing the screen cannot cancel it. Does nothing
+     * once a new run has started: that run's start did the clearing, and the data is now its own.
+     */
     fun clearIfPending(): Job = scope.launch {
         try {
-            items()?.let { clear(it) }
+            mutex.withLock { if (left) items()?.let { clear(it) } }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             Log.w(TAG, "Clear on exit failed; it runs again at the next start", error)
         }
-    }
+    }.also { exitJob = it }
 
     /**
      * Before the first tab is restored: clear what the last run left, then flag this run. A run that cannot finish in
      * [START_CAP_MS] continues without clearing; the flag stays, so the next start tries again. Returns false when it failed.
      */
     suspend fun startGate(setClearing: (Boolean) -> Unit): Boolean {
-        val first = !gateRan
-        gateRan = true
-        // An unreadable setting must keep the flag, not read as "off".
-        val enabled = prefs.getOrNull(PrefKeys.CLEAR_ON_EXIT, false) ?: return false
-        val items = if (enabled) items() else null
-        if (items == null) { pendingFile.delete(); return true }
-        var ok = true
-        if (shouldClearOnStart(true, pendingFile.exists(), first)) {
-            setClearing(true)
-            ok = try { withTimeoutOrNull(START_CAP_MS) { clear(items) } == true } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { false }
-            setClearing(false)
+        // An exit clear still running would delete what this run is about to restore. Its flag stays, so it is redone here.
+        exitJob?.cancelAndJoin()
+        return mutex.withLock {
+            val lastRunLeft = left
+            left = false
+            try {
+                // An unreadable setting must keep the flag, not read as "off".
+                val enabled = prefs.getOrNull(PrefKeys.CLEAR_ON_EXIT, false) ?: return@withLock false
+                val items = if (enabled) items() else null
+                if (items == null) { pendingFile.delete(); return@withLock true }
+                var ok = true
+                if (shouldClearOnStart(true, pendingFile.exists(), lastRunLeft)) {
+                    setClearing(true)
+                    ok = try { withTimeoutOrNull(START_CAP_MS) { clear(items) } == true } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { false }
+                    setClearing(false)
+                }
+                mark()
+                ok
+            } catch (cancelled: CancellationException) {
+                if (lastRunLeft) left = true // closed before it restored anything: the next start still has to clear
+                throw cancelled
+            }
         }
-        mark()
-        return ok
     }
 
     private companion object {

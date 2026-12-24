@@ -19,7 +19,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -87,8 +86,7 @@ class BookmarksViewModel @Inject constructor(
 
     /** Deletes the folder; returns what Undo needs to bring back the folder and each bookmark's folder. */
     suspend fun deleteFolder(folder: BookmarkFolder, withBookmarks: Boolean): suspend () -> Unit {
-        val inside = dao.observeInFolder(folder.id).first()
-        if (withBookmarks) dao.deleteFolderWithBookmarks(folder.id) else dao.deleteFolderKeepBookmarks(folder.id)
+        val inside = if (withBookmarks) dao.deleteFolderWithBookmarks(folder.id) else dao.deleteFolderKeepBookmarks(folder.id)
         openFolder(null)
         return { dao.restoreFolder(folder, inside) }
     }

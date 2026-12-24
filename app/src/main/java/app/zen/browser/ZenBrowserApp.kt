@@ -43,7 +43,9 @@ class ZenBrowserApp : Application(), Configuration.Provider {
     @Inject lateinit var database: app.zen.browser.db.ZenDatabase
 
     /** Clear on exit (small wins). */
-    val exitClear by lazy { app.zen.browser.privacy.ExitClear(this, database) }
+    val exitClear by lazy { app.zen.browser.privacy.ExitClear(this, database, preferencesRepository) {
+        app.zen.browser.privacy.clearBrowsingData(geckoRuntime, database, it)
+    } }
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
