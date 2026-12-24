@@ -164,4 +164,8 @@
     <string name="shortcut_downloads">Downloads</string>
     <!-- Small wins: save page as PDF -->
     <string name="menu_save_pdf">Save as PDF</string>
+    <!-- Small wins: desktop mode per site -->
+    <string name="site_desktop_layout">Desktop layout</string>
+    <string name="site_forget">Forget</string>
+    <string name="desktop_site_info">Zen remembers the desktop layout for this site.</string>
 </resources>

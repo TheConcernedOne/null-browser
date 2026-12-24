@@ -25,6 +25,8 @@ import app.zen.browser.prefs.PASSCODE_UNREADABLE
 import app.zen.browser.prefs.readPasscodeFailClosed
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.ui.main.DEFAULT_WORKSPACE_ID
+import app.zen.browser.ui.main.desktopSitesWith
+import app.zen.browser.ui.main.parseDesktopSites
 import app.zen.browser.ui.main.SearchEngine
 import app.zen.browser.ui.main.ToolbarPosition
 import app.zen.browser.ui.theme.ThemeMode
@@ -108,6 +110,16 @@ class SettingsViewModel @Inject constructor(
     val permissionsError = _permissionsError.asStateFlow()
     private val storage get() = getApplication<ZenBrowserApp>().geckoRuntime.storageController
 
+    /** Sites that keep the desktop layout (small wins). Listed next to the Gecko permissions. */
+    val desktopSites: StateFlow<List<String>> = state(PrefKeys.DESKTOP_SITES, "")
+        .map(::parseDesktopSites).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun forgetDesktopSite(host: String) {
+        viewModelScope.launch {
+            prefs.update(PrefKeys.DESKTOP_SITES, desktopSitesWith(parseDesktopSites(prefs.get(PrefKeys.DESKTOP_SITES, "")), host, false).joinToString("\n"))
+        }
+    }
+
     fun refreshSitePermissions() = permissionOperation { }
 
     fun setSitePermission(permission: ContentPermission, value: Int) = permissionOperation {
@@ -116,8 +128,10 @@ class SettingsViewModel @Inject constructor(
 
     /** Gecko's clear APIs remove records entirely, including tracking exceptions that reject VALUE_PROMPT. */
     fun resetSitePermissions(host: String? = null) = permissionOperation {
-        if (host == null) storage.clearData(StorageController.ClearFlags.PERMISSIONS).awaitPermissions()
-        else storage.clearDataFromHost(host, StorageController.ClearFlags.PERMISSIONS).awaitPermissions()
+        if (host == null) {
+            storage.clearData(StorageController.ClearFlags.PERMISSIONS).awaitPermissions()
+            prefs.update(PrefKeys.DESKTOP_SITES, "")
+        } else storage.clearDataFromHost(host, StorageController.ClearFlags.PERMISSIONS).awaitPermissions()
     }
 
     private fun permissionOperation(action: suspend () -> Unit) {
@@ -215,6 +229,7 @@ class SettingsViewModel @Inject constructor(
                         failed += selected.filter { it.flags != 0L }
                     }
                 }
+                if (ClearTarget.PERMISSIONS in selected && ClearTarget.PERMISSIONS !in failed) prefs.update(PrefKeys.DESKTOP_SITES, "")
                 if (ClearTarget.HISTORY in selected) {
                     try {
                         withContext(Dispatchers.IO) { database.historyDao().deleteAll() }

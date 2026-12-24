@@ -1198,12 +1198,34 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    /** Hosts that keep the desktop layout. Private tabs read it and never write. */
+    private val desktopSites = prefState(PrefKeys.DESKTOP_SITES, "")
+    /** A desktop choice made in a private tab: tab id to host and mode. Lives in memory, for that tab only. */
+    private val privateDesktop = HashMap<String, Pair<String, Boolean>>()
+
     fun toggleDesktopMode() {
         val tab = currentTab() ?: return
         val session = sessions[tab.id] ?: return
         val enabled = !session.isDesktopMode()
+        val host = siteKey(currentUrl())
+        if (shouldSaveDesktopChoice(tab.isIncognito, host)) {
+            viewModelScope.launch {
+                prefs.update(PrefKeys.DESKTOP_SITES, desktopSitesWith(parseDesktopSites(prefs.get(PrefKeys.DESKTOP_SITES, "")), host!!, enabled).joinToString("\n"))
+            }
+        } else if (tab.isIncognito && host != null) privateDesktop[tab.id] = host to enabled
         session.setDesktopMode(enabled)
         updateRuntime(tab.id) { it.copy(desktopMode = enabled) }
+    }
+
+    /** Before a top-level load: the site's remembered layout, so the first request already uses it. */
+    private fun applyDesktopFor(tabId: String, url: String) {
+        val session = sessions[tabId] ?: return
+        val host = siteKey(url) ?: return
+        val override = privateDesktop[tabId]?.takeIf { it.first == host }?.second
+        val desired = desiredDesktop(parseDesktopSites(desktopSites.value), host, override)
+        if (desired == session.isDesktopMode()) return
+        session.setDesktopMode(desired, reload = false)
+        updateRuntime(tabId) { it.copy(desktopMode = desired) }
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -1315,7 +1337,7 @@ class MainViewModel @Inject constructor(
 
         override fun onLoadRequest(request: GeckoSession.NavigationDelegate.LoadRequest): Boolean {
             return when (classifyLink(request.uri)) {
-                LinkTarget.WEB -> false
+                LinkTarget.WEB -> { applyDesktopFor(tabId, request.uri); false }
                 LinkTarget.BLOCKED -> true
                 LinkTarget.EXTERNAL_APP -> {
                     // Only a tap by the user may leave the browser; pages can't launch apps on their own.

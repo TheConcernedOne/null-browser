@@ -20,6 +20,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ripple
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import app.zen.browser.ui.theme.InfoButton
 import app.zen.browser.ui.theme.ZenBottomSheet
 import app.zen.browser.ui.theme.ZenSwitch
 import app.zen.browser.ui.theme.zenPress
@@ -740,7 +741,12 @@ private fun ToolbarMenu(
                 DropdownMenuItem(
                     text = { Text("Desktop site") },
                     leadingIcon = { Icon(Icons.Outlined.DesktopWindows, contentDescription = null) },
-                    trailingIcon = { ZenSwitch(runtime.desktopMode, enabled = hasPage && hasSession) },
+                    trailingIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            InfoButton(stringResource(R.string.desktop_site_info), "Desktop site")
+                            ZenSwitch(runtime.desktopMode, enabled = hasPage && hasSession)
+                        }
+                    },
                     enabled = hasPage && hasSession,
                     onClick = { run(actions.onToggleDesktop) },
                 )
