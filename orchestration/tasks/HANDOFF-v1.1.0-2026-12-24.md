@@ -4,7 +4,7 @@ Budget: lead + about 12 agents | plan: every approved backlog item shipped by 21
 ## Done
 - Glance, compact mode, bookmark folders (database v6, Firefox import, screen, star, new tab), Mods, small wins (launcher shortcuts, save as PDF, remembered desktop site, clear on exit) and the open bugs (BUG-031 to BUG-036), merged into `release/v1.1.0`.
 - Specs and mocks: `docs/design/backlog-mocks/`, `docs/design/glance-mock/`.
-- PRs #51 (Glance) and #52 are contained in the release PR. #53 (audit gaps) is separate.
+- PRs #51 (v1.0.0 audit leftovers) and #52 (bookmark folders, part A) are contained in the release PR. #53 (audit gaps) is separate.
 
 ## Verified
 - See the release PR: full unit suite, combined audit, release APK signature. Nothing here is claimed twice.
