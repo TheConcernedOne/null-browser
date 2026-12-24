@@ -42,7 +42,7 @@
 
 ## Install
 
-1. Download `pocket-zen-v1.0.0.apk` (101 MB) from [Releases](https://github.com/oauracle/pocket-zen/releases/latest).
+1. Download `pocket-zen-v1.1.0.apk` (101 MB) from [Releases](https://github.com/oauracle/pocket-zen/releases/latest).
 2. Open it and allow installs from that source.
 
 Coming from v0.6.1 or older? This version is signed with a different key, so Android will not install it over those. Uninstalling the old app deletes its tabs, bookmarks, passwords and settings.
