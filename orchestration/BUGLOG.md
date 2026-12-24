@@ -343,3 +343,11 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-24 (branch `fix/backlog-bugs-2`): the column scrolls and is at least as tall as the window, so it stays centred when there is room. Test: `PrivatePageShortWindowTest` (source check; no render test, Gradle was not run).
 - tried and failed: none.
 - tags: ui, private, layout
+
+## BUG-036: Welcome button highlight spills outside the button
+- symptom: during the welcome entrance, the light sweep over the main button showed in its corners and shadow.
+- where: `ui/onboarding/WelcomeContent.kt`, `welcomeLightSweep` on `WelcomePrimaryAction`.
+- root cause: the sweep draws a plain rectangle over the button's full bounds, outside its rounded shape.
+- fix: 2026-12-24 (branch `fix/backlog-bugs-2`): `welcomeLightSweep` takes `clipTo`; the main button passes its shape. Test: `WelcomeSweepTest` (source check; no render test, Gradle was not run).
+- tried and failed: none.
+- tags: ui, onboarding
