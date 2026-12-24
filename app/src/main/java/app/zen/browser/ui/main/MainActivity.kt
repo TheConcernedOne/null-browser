@@ -264,6 +264,17 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        shortcutRequest(intent?.action, intent?.flags ?: 0)?.let { request ->
+            lifecycleScope.launch {
+                onboardingViewModel.awaitDecision()
+                when (request) {
+                    ShortcutRequest.NewTab -> viewModel.createNewTab()
+                    ShortcutRequest.NewPrivateTab -> viewModel.createNewTab(isPrivate = true)
+                    else -> viewModel.screenRequest.value = request
+                }
+            }
+            return
+        }
         if (intent?.action == Intent.ACTION_SEND || intent?.action == Intent.ACTION_PROCESS_TEXT) {
             openSharedText(intent)
             return
@@ -454,6 +465,16 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                 } else viewModel.loadUrl(url)
             }
         }
+    }
+
+    val screenRequest by viewModel.screenRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(screenRequest) {
+        when (screenRequest) {
+            ShortcutRequest.Bookmarks -> historyLauncher.launch(Intent(context, BookmarksActivity::class.java))
+            ShortcutRequest.Downloads -> context.startActivity(Intent(context, DownloadsActivity::class.java))
+            else -> return@LaunchedEffect
+        }
+        viewModel.screenRequest.value = null
     }
 
     fun message(text: String) {

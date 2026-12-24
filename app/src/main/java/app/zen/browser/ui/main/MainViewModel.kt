@@ -198,6 +198,9 @@ class MainViewModel @Inject constructor(
     private val _privateHidden = MutableStateFlow(_privateLockEnabled.value)
     val privateHidden: StateFlow<Boolean> = _privateHidden.asStateFlow()
 
+    /** Small wins: a launcher shortcut that opens Bookmarks or Downloads; the screen takes it and clears it. */
+    val screenRequest = MutableStateFlow<ShortcutRequest?>(null)
+
     private fun setPrivateUnlocked(unlocked: Boolean) {
         _privateUnlocked.value = unlocked
         _privateHidden.value = _privateLockEnabled.value && !unlocked

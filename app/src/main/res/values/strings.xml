@@ -155,4 +155,11 @@
     <!-- Heading over the tab cards when Essentials are shown above them -->
     <string name="tabs_heading">Tabs</string>
     <string name="delete_open_tabs_note">This closes all tabs, including pinned tabs, and removes your Essentials.</string>
+    <!-- Small wins: launcher shortcuts -->
+    <string name="shortcut_new_tab">New tab</string>
+    <string name="shortcut_new_tab_long">Open a new tab</string>
+    <string name="shortcut_new_private_tab">New private tab</string>
+    <string name="shortcut_new_private_tab_long">Open a new private tab</string>
+    <string name="shortcut_bookmarks">Bookmarks</string>
+    <string name="shortcut_downloads">Downloads</string>
 </resources>

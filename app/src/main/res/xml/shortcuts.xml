@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Static launcher shortcuts. Every intent targets MainActivity by component, so no new exported entry point. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="new_tab" android:enabled="true" android:icon="@drawable/ic_shortcut_new"
+        android:shortcutShortLabel="@string/shortcut_new_tab" android:shortcutLongLabel="@string/shortcut_new_tab_long">
+        <intent android:action="app.zen.browser.action.NEW_TAB" android:targetPackage="app.zen.browser" android:targetClass="app.zen.browser.ui.main.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="new_private_tab" android:enabled="true" android:icon="@drawable/ic_shortcut_private"
+        android:shortcutShortLabel="@string/shortcut_new_private_tab" android:shortcutLongLabel="@string/shortcut_new_private_tab_long">
+        <intent android:action="app.zen.browser.action.NEW_PRIVATE_TAB" android:targetPackage="app.zen.browser" android:targetClass="app.zen.browser.ui.main.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="bookmarks" android:enabled="true" android:icon="@drawable/ic_shortcut_bookmarks"
+        android:shortcutShortLabel="@string/shortcut_bookmarks" android:shortcutLongLabel="@string/shortcut_bookmarks">
+        <intent android:action="app.zen.browser.action.OPEN_BOOKMARKS" android:targetPackage="app.zen.browser" android:targetClass="app.zen.browser.ui.main.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="downloads" android:enabled="true" android:icon="@drawable/ic_shortcut_downloads"
+        android:shortcutShortLabel="@string/shortcut_downloads" android:shortcutLongLabel="@string/shortcut_downloads">
+        <intent android:action="app.zen.browser.action.OPEN_DOWNLOADS" android:targetPackage="app.zen.browser" android:targetClass="app.zen.browser.ui.main.MainActivity" />
+    </shortcut>
+</shortcuts>
