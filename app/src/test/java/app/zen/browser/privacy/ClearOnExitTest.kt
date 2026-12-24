@@ -39,16 +39,16 @@ class ClearOnExitTest {
         assertFalse(ClearTarget.OPEN_TABS in exitClearTargets(ExitClearItem.entries.toSet()))
     }
 
-    @Test fun emptySelectionIsOff() {
-        assertFalse(exitClearActive(true, emptySet()))
-        assertFalse(exitClearActive(false, DEFAULT_EXIT_CLEAR))
-        assertTrue(exitClearActive(true, DEFAULT_EXIT_CLEAR))
+    @Test fun enablingWithNothingUsableFallsBackToTheDefault() {
+        assertEquals(DEFAULT_EXIT_CLEAR, itemsToEnable(clearTargetsFor(setOf("passwords", "bookmarks"))))
+        assertEquals(setOf(ExitClearItem.CACHE), itemsToEnable(setOf(ExitClearItem.CACHE)))
     }
 
-    @Test fun startClearNeedsTheFeaturePendingAndTheMainProcess() {
-        assertTrue(shouldClearOnStart(enabled = true, pending = true, isMainProcess = true))
+    @Test fun startClearNeedsTheFeaturePendingAndTheFirstBrowserOfTheProcess() {
+        assertTrue(shouldClearOnStart(enabled = true, pending = true, firstInProcess = true))
         assertFalse(shouldClearOnStart(false, true, true))
         assertFalse(shouldClearOnStart(true, false, true))
+        // Android recreated the browser in the same process: the flag is this run's own, so nothing is cleared.
         assertFalse(shouldClearOnStart(true, true, false))
     }
 

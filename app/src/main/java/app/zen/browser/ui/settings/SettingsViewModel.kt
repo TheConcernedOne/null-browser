@@ -26,6 +26,7 @@ import app.zen.browser.prefs.readPasscodeFailClosed
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.privacy.clearBrowsingData
 import app.zen.browser.privacy.clearTargetsFor
+import app.zen.browser.privacy.itemsToEnable
 import app.zen.browser.ui.main.DEFAULT_WORKSPACE_ID
 import app.zen.browser.ui.main.desktopSitesWith
 import app.zen.browser.ui.main.parseDesktopSites
@@ -130,15 +131,23 @@ class SettingsViewModel @Inject constructor(
 
     fun setClearOnExit(enabled: Boolean) {
         viewModelScope.launch {
-            prefs.update(PrefKeys.CLEAR_ON_EXIT, enabled && clearOnExitItems.value.isNotEmpty())
-            getApplication<ZenBrowserApp>().exitClear.setEnabled(enabled && clearOnExitItems.value.isNotEmpty())
+            if (enabled) {
+                // Nothing usable stored (a restored or edited setting): start from the default, so the switch can turn on.
+                prefs.update(PrefKeys.CLEAR_ON_EXIT_DATA, itemsToEnable(clearOnExitItems.value).map { it.pref }.toSet())
+            }
+            prefs.update(PrefKeys.CLEAR_ON_EXIT, enabled)
+            getApplication<ZenBrowserApp>().exitClear.setEnabled(enabled)
         }
     }
 
+    /** An empty choice turns the feature off and goes back to the default list, so no later exit uses a stale list. */
     fun setClearOnExitItems(items: Set<app.zen.browser.privacy.ExitClearItem>) {
         viewModelScope.launch {
-            prefs.update(PrefKeys.CLEAR_ON_EXIT_DATA, items.map { it.pref }.toSet())
-            if (items.isEmpty()) setClearOnExit(false)
+            if (items.isEmpty()) {
+                prefs.update(PrefKeys.CLEAR_ON_EXIT, false)
+                getApplication<ZenBrowserApp>().exitClear.setEnabled(false)
+            }
+            prefs.update(PrefKeys.CLEAR_ON_EXIT_DATA, (items.ifEmpty { app.zen.browser.privacy.DEFAULT_EXIT_CLEAR }).map { it.pref }.toSet())
         }
     }
 

@@ -90,6 +90,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Launcher shortcuts land here and are forwarded to MainActivity (see ShortcutActivity). Not exported. -->
+        <activity
+            android:name=".ui.main.ShortcutActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <activity
             android:name=".ui.bookmarks.BookmarksActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode|density"

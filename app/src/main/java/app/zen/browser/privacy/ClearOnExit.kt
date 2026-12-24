@@ -8,6 +8,8 @@ import android.util.Log
 import app.zen.browser.ZenBrowserApp
 import app.zen.browser.db.ZenDatabase
 import app.zen.browser.prefs.PrefKeys
+import app.zen.browser.ui.main.RecentlyClosedStore
+import app.zen.browser.ui.main.ThumbnailStore
 import app.zen.browser.ui.settings.SettingsViewModel.ClearTarget
 import app.zen.browser.ui.settings.browsingDataFlags
 import kotlinx.coroutines.CancellationException
@@ -47,11 +49,14 @@ fun clearTargetsFor(stored: Set<String>?): Set<ExitClearItem> =
 /** The shared deletion targets of the chosen items; never passwords. */
 fun exitClearTargets(items: Set<ExitClearItem>): Set<ClearTarget> = items.mapNotNull { it.target }.toSet()
 
-/** On with nothing chosen is the same as off. */
-fun exitClearActive(enabled: Boolean, items: Set<ExitClearItem>): Boolean = enabled && items.isNotEmpty()
+/**
+ * Only the first browser of a process clears what the last run left. A browser recreated in the same process (Android
+ * destroyed the stopped activity and the user came back) must not read its own run's flag as "the user left".
+ */
+fun shouldClearOnStart(enabled: Boolean, pending: Boolean, firstInProcess: Boolean): Boolean = enabled && pending && firstInProcess
 
-/** A cold start clears what the last run left, when the feature is on and that run did not finish its clear. */
-fun shouldClearOnStart(enabled: Boolean, pending: Boolean, isMainProcess: Boolean): Boolean = enabled && pending && isMainProcess
+/** The items to store when the user turns the feature on: the saved ones, or the default if none usable are left. */
+fun itemsToEnable(current: Set<ExitClearItem>): Set<ExitClearItem> = current.ifEmpty { DEFAULT_EXIT_CLEAR }
 
 /**
  * Deletes the chosen browsing data and returns the targets that failed. The one body behind the manual
@@ -113,6 +118,7 @@ private suspend fun clearEngineData(runtime: GeckoRuntime, flags: Long) = suspen
 class ExitClear(private val app: ZenBrowserApp, private val database: ZenDatabase) {
     private val pendingFile get() = File(app.noBackupFilesDir, "clear_pending")
     private val mutex = Mutex()
+    @Volatile private var gateRan = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs get() = app.preferencesRepository
 
@@ -130,8 +136,9 @@ class ExitClear(private val app: ZenBrowserApp, private val database: ZenDatabas
         try { pendingFile.createNewFile() } catch (error: Exception) { Log.w(TAG, "Could not set the clear flag", error) }
     }
 
-    /** Runs the clear. True when everything chosen was deleted. Removes the flag only on success. */
+    /** Runs the clear if the flag is still set. True when everything chosen was deleted. Removes the flag only on success. */
     private suspend fun clear(items: Set<ExitClearItem>): Boolean = mutex.withLock {
+        if (!pendingFile.exists()) return@withLock true
         val targets = exitClearTargets(items)
         check(ClearTarget.PASSWORDS !in targets) { "Clear on exit must never delete passwords" }
         var ok = clearBrowsingData(app.geckoRuntime, database, targets).isEmpty()
@@ -139,7 +146,11 @@ class ExitClear(private val app: ZenBrowserApp, private val database: ZenDatabas
             ok = try {
                 withContext(Dispatchers.IO) {
                     val dao = database.tabDao()
-                    dao.allTabs().filter { !it.isIncognito && !it.isEssential && !it.isPinned }.forEach { dao.deleteTab(it.id) }
+                    val thumbnails = ThumbnailStore(app)
+                    dao.allTabs().filter { !it.isIncognito && !it.isEssential && !it.isPinned }.forEach {
+                        thumbnails.delete(it.id) // the page picture goes first, so a failed row delete never leaves one behind
+                        dao.deleteTab(it.id)
+                    }
                 }
                 ok
             } catch (cancelled: CancellationException) {
@@ -148,21 +159,20 @@ class ExitClear(private val app: ZenBrowserApp, private val database: ZenDatabas
                 false
             }
         }
+        // Closed tabs keep URLs, titles and page state in memory.
+        if (ExitClearItem.OPEN_TABS in items || ExitClearItem.HISTORY in items) RecentlyClosedStore.clear()
         if (ok) pendingFile.delete()
         ok
     }
 
     /** The app is finishing: clear now, in the application's scope so closing the screen cannot cancel it. */
-    fun clearIfPending(then: () -> Unit = {}): Job = scope.launch {
+    fun clearIfPending(): Job = scope.launch {
         try {
-            val items = items()
-            if (items != null && pendingFile.exists()) clear(items)
+            items()?.let { clear(it) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             Log.w(TAG, "Clear on exit failed; it runs again at the next start", error)
-        } finally {
-            then()
         }
     }
 
@@ -171,10 +181,14 @@ class ExitClear(private val app: ZenBrowserApp, private val database: ZenDatabas
      * [START_CAP_MS] continues without clearing; the flag stays, so the next start tries again. Returns false when it failed.
      */
     suspend fun startGate(setClearing: (Boolean) -> Unit): Boolean {
-        val items = try { items() } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
+        val first = !gateRan
+        gateRan = true
+        // An unreadable setting must keep the flag, not read as "off".
+        val enabled = prefs.getOrNull(PrefKeys.CLEAR_ON_EXIT, false) ?: return false
+        val items = if (enabled) items() else null
         if (items == null) { pendingFile.delete(); return true }
         var ok = true
-        if (shouldClearOnStart(true, pendingFile.exists(), true)) {
+        if (shouldClearOnStart(true, pendingFile.exists(), first)) {
             setClearing(true)
             ok = try { withTimeoutOrNull(START_CAP_MS) { clear(items) } == true } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { false }
             setClearing(false)

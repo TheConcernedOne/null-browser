@@ -4,7 +4,11 @@
 
 package app.zen.browser.ui.main
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
@@ -32,7 +36,13 @@ import kotlinx.coroutines.flow.StateFlow
 fun ClearingOverlay(clearing: StateFlow<Boolean>) {
     val active by clearing.collectAsStateWithLifecycle()
     if (!active) return
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+    // Nothing underneath may be tapped, and Back must not leave a page loading during the clear.
+    BackHandler {}
+    Box(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+        contentAlignment = Alignment.Center,
+    ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             CircularProgressIndicator(Modifier.size(32.dp))
             Text(

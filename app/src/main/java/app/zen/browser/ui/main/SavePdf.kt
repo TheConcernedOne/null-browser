@@ -33,7 +33,10 @@ fun pdfFileName(title: String?, host: String?): String {
 /** Waits for a Gecko result; cancelling the coroutine cancels the Gecko work. */
 suspend fun <T> GeckoResult<T>.await(): T? = suspendCancellableCoroutine { continuation ->
     accept(
-        { value -> if (continuation.isActive) continuation.resume(value) },
+        { value ->
+            if (continuation.isActive) continuation.resume(value)
+            else (value as? java.io.Closeable)?.close() // a stream that arrives after a cancel or timeout is not leaked
+        },
         { error -> if (continuation.isActive) continuation.resumeWithException(error ?: IllegalStateException("Gecko failed")) },
     )
     continuation.invokeOnCancellation { cancel() }

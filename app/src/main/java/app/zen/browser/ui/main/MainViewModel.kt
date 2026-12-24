@@ -199,6 +199,8 @@ class MainViewModel @Inject constructor(
     private val _privateHidden = MutableStateFlow(_privateLockEnabled.value)
     val privateHidden: StateFlow<Boolean> = _privateHidden.asStateFlow()
 
+    suspend fun awaitStartup() = startup.join()
+
     private val _clearingOnStart = MutableStateFlow(false)
     /** True while Clear on exit deletes data at the start; the screen shows a ring and no page loads. */
     val clearingOnStart: StateFlow<Boolean> = _clearingOnStart.asStateFlow()
@@ -529,7 +531,11 @@ class MainViewModel @Inject constructor(
         startup = viewModelScope.launch {
             // Clear on exit: what the last run left is deleted before any tab is restored, so no page meets old data.
             if (!getApplication<ZenBrowserApp>().exitClear.startGate { _clearingOnStart.value = it }) {
-                _events.tryEmit(BrowserEvent.Message("Couldn't clear everything. Will retry"))
+                // The screen may not be listening yet at the start. Not a child of startup, which must not wait for it.
+                viewModelScope.launch {
+                    _events.subscriptionCount.first { it > 0 }
+                    _events.tryEmit(BrowserEvent.Message("Couldn't clear everything. Will retry"))
+                }
             }
             // Old requests had no unique name/custom tag. WorkRequest.Builder automatically tagged
             // them with the worker's fully qualified class name; retain the string for upgrade cleanup.
@@ -765,6 +771,7 @@ class MainViewModel @Inject constructor(
                     downloadTabCandidates.remove(id)
                     previousTabs.remove(id)
                     sitePermissions.remove(id)
+                    privateDesktop.remove(id)
                     sessions.remove(id)?.destroy()
                     savedStates.remove(id)
                 }
@@ -1228,8 +1235,8 @@ class MainViewModel @Inject constructor(
     }
 
     /** Before a top-level load: the site's remembered layout, so the first request already uses it. */
-    private fun applyDesktopFor(tabId: String, url: String) {
-        val session = sessions[tabId] ?: return
+    private fun applyDesktopFor(tabId: String, url: String, session: ZenGeckoSession? = sessions[tabId]) {
+        if (session == null) return
         val host = siteKey(url) ?: return
         val override = privateDesktop[tabId]?.takeIf { it.first == host }?.second
         val desired = desiredDesktop(parseDesktopSites(desktopSites.value), host, override)
@@ -1319,6 +1326,8 @@ class MainViewModel @Inject constructor(
         }
         sessions[tab.id] = session
         val saved = savedStates.remove(tab.id)
+        // A restored or recovered session starts mobile; give the site its remembered layout before it loads.
+        if (tab.url != NEW_TAB_URL) applyDesktopFor(tab.id, tab.url, session)
         when {
             saved != null -> session.restoreState(saved)
             tab.url != NEW_TAB_URL -> session.loadUrl(tab.url)
@@ -1347,7 +1356,11 @@ class MainViewModel @Inject constructor(
 
         override fun onLoadRequest(request: GeckoSession.NavigationDelegate.LoadRequest): Boolean {
             return when (classifyLink(request.uri)) {
-                LinkTarget.WEB -> { applyDesktopFor(tabId, request.uri); false }
+                LinkTarget.WEB -> {
+                    // A link for a new window loads in another session; this tab keeps its layout.
+                    if (request.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) applyDesktopFor(tabId, request.uri)
+                    false
+                }
                 LinkTarget.BLOCKED -> true
                 LinkTarget.EXTERNAL_APP -> {
                     // Only a tap by the user may leave the browser; pages can't launch apps on their own.
@@ -1512,6 +1525,7 @@ class MainViewModel @Inject constructor(
         sessions.values.forEach { it.destroy() }
         sessions.clear()
         sitePermissions.clear()
+        privateDesktop.clear()
         androidRequests.clear()
         _androidPermissionRequest.value = null
         pendingPagePrompts.clear()
@@ -1537,9 +1551,15 @@ internal fun tabTitleFor(title: String, url: String?): String? = when {
 }
 
 /** Normal metadata only, retained until process death even if the browser activity is finished and reopened. */
-private object RecentlyClosedStore {
+internal object RecentlyClosedStore {
     val tabs = MutableStateFlow<List<Tab>>(emptyList())
     val states = mutableMapOf<String, GeckoSession.SessionState?>()
+
+    /** Clear on exit: closed tabs keep URLs, titles and page state, so they go with history and open tabs. */
+    fun clear() {
+        tabs.value = emptyList()
+        states.clear()
+    }
 }
 
 /** Newest close batch first; within a batch, the most recently used tab first. Private metadata never enters it. */
