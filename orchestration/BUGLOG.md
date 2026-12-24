@@ -356,7 +356,7 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - symptom: a bookmark added to a folder just before it was deleted with its contents did not come back with Undo; Undo replaced a page that was saved again meanwhile.
 - where: `ui/bookmarks/BookmarksViewModel.kt` (`deleteFolder`), `db/BookmarkDao.kt`.
 - root cause: the Undo snapshot and the delete were separate database operations, and the restore used REPLACE keyed by URL.
-- fix: 2026-12-24 (branch `fix/audit-data`): both folder deletes return the rows they took, in one transaction; Undo adds only missing rows and puts back the folder of rows nobody changed. Test: `BookmarkDaoTest.deletingAFolderReturnsTheRowsItTookAndUndoKeepsNewerOnes` (not run by the author).
+- fix: 2026-12-24 (branch `fix/audit-data`): both folder deletes return the rows they took, in one transaction; Undo adds only missing rows and puts back the folder of rows nobody changed. Test: `BookmarkDaoTest.deletingAFolderReturnsTheRowsItTookAndUndoKeepsNewerOnes`.
 - tried and failed: none.
 - tags: bookmarks, database, undo
 
@@ -364,7 +364,7 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - symptom: with Clear on exit on, reopening Zen right after Quit could restore tabs that the old job then deleted, and the new run lost its pending flag; a failed clear was not retried until the process died.
 - where: `privacy/ClearOnExit.kt` (`startGate`, `clearIfPending`), `ui/main/MainActivity.kt` (`onDestroy`).
 - root cause: `gateRan` only knew "first start in this process", so a second start skipped both the lock and the pending flag. Android can also destroy the old screen after the new one has started.
-- fix: 2026-12-24 (branch `fix/audit-data`): the finishing screen reports `leave()` in onPause; the next start stops a running exit clear, does the whole clear itself and sets its own flag under the same lock; a late exit job does nothing once a new run has started. Test: `ExitClearTest` (not run by the author; not tried on a phone).
+- fix: 2026-12-24 (branch `fix/audit-data`): the finishing screen reports `leave()` in onPause; the next start stops a running exit clear, does the whole clear itself and sets its own flag under the same lock; a late exit job does nothing once a new run has started. Test: `ExitClearTest` (not tried on a phone).
 - tried and failed: none.
 - tags: privacy, clear-on-exit, race, data-loss
 
@@ -372,6 +372,6 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - symptom: when a thumbnail file could not be deleted, its tab row was deleted anyway and the clear counted as done, so nothing could find the file again.
 - where: `privacy/ClearOnExit.kt` (`clear`).
 - root cause: the false result of `ThumbnailStore.delete` was ignored.
-- fix: 2026-12-24 (branch `fix/audit-data`): the tab row stays and the clear counts as failed, so the pending flag makes the next start retry. Test: `ExitClearTest.aThumbnailThatCannotBeDeletedKeepsItsTabForTheRetry` (not run by the author).
+- fix: 2026-12-24 (branch `fix/audit-data`): the tab row stays and the clear counts as failed, so the pending flag makes the next start retry. Test: `ExitClearTest.aThumbnailThatCannotBeDeletedKeepsItsTabForTheRetry`. The ship audit then found that pictures of tabs closed earlier also stayed; `ThumbnailStore.deleteExcept` removes every picture without a live tab. Test: `ExitClearTest.picturesOfClosedTabsGoAndThoseOfKeptTabsStay`.
 - tried and failed: none.
 - tags: privacy, clear-on-exit, thumbnails

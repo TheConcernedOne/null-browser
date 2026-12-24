@@ -90,6 +90,13 @@ class ThumbnailStore(
         }
     }
 
+    /** Deletes every picture that belongs to none of [tabIds], such as those of closed tabs. False when one is left. */
+    suspend fun deleteExcept(tabIds: Set<String>): Boolean = withContext(Dispatchers.IO) {
+        operations.withLock {
+            dir.listFiles().orEmpty().filter { it.nameWithoutExtension !in tabIds }.map { it.delete() }.all { it }
+        }
+    }
+
     private fun fileFor(tabId: String) = File(dir, "$tabId.webp")
 
     private fun scaleToWidth(source: Bitmap, width: Int): Bitmap {

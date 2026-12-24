@@ -224,6 +224,7 @@ class MainViewModel @Inject constructor(
         _privateHidden.value = _privateLockEnabled.value && !unlocked
         if (_privateHidden.value && _glance.value?.isPrivate == true) closeGlance()
         if (_privateHidden.value) _downloadOffer.getAndUpdate { if (it?.isPrivate == true) null else it }?.takeIf { it.isPrivate }?.discard()
+        _privateTabs.value.forEach { sessions[it.id]?.allowExtensionInstall = !_privateHidden.value }
     }
 
     /** A "New private tab" shortcut waiting for the passcode; memory only, forgotten when the address bar loses focus. */

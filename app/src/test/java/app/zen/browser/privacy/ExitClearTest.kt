@@ -151,6 +151,21 @@ class ExitClearTest {
         assertEquals(emptySet<String>(), tabIds())
     }
 
+    @Test fun picturesOfClosedTabsGoAndThoseOfKeptTabsStay() = runBlocking<Unit> {
+        assertTrue(start())
+        database.tabDao().insertTab(Tab(id = "pinned", isPinned = true))
+        val folder = File(context.cacheDir, "thumbnails").apply { mkdirs() }
+        val closed = File(folder, "closed.webp").apply { writeText("x") }
+        val kept = File(folder, "pinned.webp").apply { writeText("x") }
+        exit.leave()
+
+        exit.clearIfPending().join()
+
+        assertFalse(closed.exists())
+        assertTrue(kept.exists())
+        assertFalse(pending.exists())
+    }
+
     @Test fun switchingTheSettingOffStopsARunningExitClear() = runBlocking<Unit> {
         engine = { awaitCancellation() }
         assertTrue(start())

@@ -66,8 +66,8 @@ class ZenGeckoSession(
     userAgent: String? = null,
     historyRecorder: HistoryRecorder? = null,
     private val sitePermissions: SitePermissionState = SitePermissionState(),
-    /** False for a Glance preview: a page there must not start the browser-wide add-on install. */
-    private val allowExtensionInstall: Boolean = true,
+    /** False for a Glance preview and for locked private tabs: a page there must not start the browser-wide add-on install. */
+    @Volatile var allowExtensionInstall: Boolean = true,
 ) {
 
     private val tag = "ZenGeckoSession[${tabId.take(8)}]"

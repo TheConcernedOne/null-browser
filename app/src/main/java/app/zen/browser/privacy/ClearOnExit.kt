@@ -158,15 +158,18 @@ class ExitClear(
         val targets = exitClearTargets(items)
         check(ClearTarget.PASSWORDS !in targets) { "Clear on exit must never delete passwords" }
         var ok = clearData(targets).isEmpty()
-        if (ExitClearItem.OPEN_TABS in items) {
+        val openTabs = ExitClearItem.OPEN_TABS in items
+        if (openTabs || ExitClearItem.HISTORY in items) {
             ok = try {
                 withContext(Dispatchers.IO) {
                     val dao = database.tabDao()
                     val thumbnails = ThumbnailStore(context)
-                    dao.allTabs().filter { !it.isIncognito && !it.isEssential && !it.isPinned }.forEach {
+                    if (openTabs) dao.allTabs().filter { !it.isIncognito && !it.isEssential && !it.isPinned }.forEach {
                         // The page picture goes first; if it cannot be deleted its tab row stays, so the retry still finds it.
                         if (thumbnails.delete(it.id)) dao.deleteTab(it.id) else ok = false
                     }
+                    // Closed tabs have no row any more, but their page pictures can still be on disk.
+                    if (!thumbnails.deleteExcept(dao.allTabs().mapTo(HashSet()) { it.id })) ok = false
                 }
                 ok
             } catch (cancelled: CancellationException) {
@@ -176,7 +179,7 @@ class ExitClear(
             }
         }
         // Closed tabs keep URLs, titles and page state in memory.
-        if (ExitClearItem.OPEN_TABS in items || ExitClearItem.HISTORY in items) RecentlyClosedStore.clear()
+        if (openTabs || ExitClearItem.HISTORY in items) RecentlyClosedStore.clear()
         if (ok) pendingFile.delete()
         return ok
     }
