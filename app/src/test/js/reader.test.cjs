@@ -11,19 +11,23 @@ const assets = path.resolve(__dirname, "../../main/assets/extensions/reader");
 const source = fs.readFileSync(path.join(assets, "reader.js"), "utf8");
 
 // Exercise the native-port protocol without Gecko or an external DOM dependency.
-function page({ readable = true, storageFails = false, parseThrows = false } = {}) {
+function page({ readable = true, storageFails = false, parseThrows = false, article = false } = {}) {
   const ports = [];
   const events = {};
   const clone = {};
   let parsedClone;
   let mutated = false;
+  // With `article`, show() succeeds against stub nodes and the page's root becomes the reader root.
+  const node = () => ({ dataset: {}, style: { setProperty() {} }, append() {}, setAttribute() {}, addEventListener() {}, replaceWith() {} });
+  let root = { replaceWith(next) { mutated = true; root = next; } };
   const document = {
-    documentElement: { replaceWith() { mutated = true; } },
+    get documentElement() { return root; },
     cloneNode(deep) { assert.equal(deep, true); return clone; },
+    createElement: node, importNode: x => x, baseURI: "https://example.test/", title: "t", documentElement_lang: "",
   };
   const context = {
     document,
-    window: { addEventListener(name, handler) { events[name] = handler; } },
+    window: { addEventListener(name, handler) { events[name] = handler; }, scrollTo() {}, scrollY: 0 },
     browser: {
       storage: { local: { get: async () => {
         if (storageFails) throw Error("storage unavailable");
@@ -45,11 +49,16 @@ function page({ readable = true, storageFails = false, parseThrows = false } = {
     isProbablyReaderable(doc) { assert.equal(doc, document); return readable; },
     Readability: function(doc) {
       parsedClone = doc;
-      this.parse = () => { if (parseThrows) throw Error("parse failed"); return null; };
+      this.parse = () => {
+        if (parseThrows) throw Error("parse failed");
+        return article ? { title: "T", content: "<p>x</p>", textContent: "x" } : null;
+      };
     },
+    DOMParser: function() { this.parseFromString = () => ({ body: { querySelectorAll: () => [], childNodes: [] } }); },
+    location: { hostname: "example.test" },
   };
   vm.runInNewContext(source, context);
-  return { ports, events, clone, get parsedClone() { return parsedClone; }, get mutated() { return mutated; } };
+  return { ports, events, clone, get root() { return root; }, get parsedClone() { return parsedClone; }, get mutated() { return mutated; } };
 }
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -121,4 +130,38 @@ test("pagehide disconnects and pageshow creates a new port, ignoring old command
   assert.deepEqual(fixture.ports[1].messages, [{ type: "readerable", value: true }]);
   fixture.ports[1].receive({ type: "hide" });
   assert.deepEqual(fixture.ports[1].messages.at(-1), { type: "hidden" });
+});
+
+test("reader options accept only the fixed words and fall back to the default for anything else", async () => {
+  const fixture = page({ article: true });
+  const port = fixture.ports[0];
+  port.receive({ type: "options", font: "mono", spacing: "loose", width: "narrow" });
+  port.receive({ type: "show" });
+  await flush();
+  const root = fixture.root;
+  assert.deepEqual([root.dataset.readerFont, root.dataset.readerSpacing, root.dataset.readerWidth], ["mono", "loose", "narrow"]);
+  // Live change while the reader is showing.
+  port.receive({ type: "options", font: "sans", spacing: "tight", width: "wide" });
+  assert.deepEqual([root.dataset.readerFont, root.dataset.readerSpacing, root.dataset.readerWidth], ["sans", "tight", "wide"]);
+  // Everything outside the lists (CSS, other types, other lists' words, missing keys) reads as the default.
+  const hostile = [
+    { font: "Comic Sans; } body { display:none", spacing: "1.65", width: "999em" },
+    { font: 3, spacing: null, width: { toString() { return "wide"; } } },
+    { font: "narrow", spacing: "serif", width: "tight" },
+    { font: "constructor", spacing: "__proto__" },
+    {},
+  ];
+  for (const message of hostile) {
+    port.receive({ type: "options", ...message });
+    assert.deepEqual([root.dataset.readerFont, root.dataset.readerSpacing, root.dataset.readerWidth], ["serif", "normal", "medium"]);
+  }
+});
+
+test("reader options set data attributes only: the extension gains no permission and no CSS comes in", () => {
+  const css = fs.readFileSync(path.join(assets, "reader.css"), "utf8");
+  for (const word of ["sans", "mono", "tight", "loose", "narrow", "wide"]) assert.ok(css.includes(`="${word}"`));
+  assert.ok(!/innerHTML|insertRule|cssText|eval\(/.test(source));
+  const manifest = JSON.parse(fs.readFileSync(path.join(assets, "manifest.json"), "utf8"));
+  assert.deepEqual(manifest.permissions, ["nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons", "storage"]);
+  assert.equal(manifest.web_accessible_resources, undefined);
 });
