@@ -59,6 +59,11 @@ function Test-NeedClaude([string[]]$Authors, [bool]$Risky, [int]$Passed, [int]$F
 $NotText = '(?ms)<!--.*?(?:-->|\z)|^[ \t]{0,3}(`{3,}|~{3,}).*?(^[ \t]{0,3}\1[`~]*[ \t]*\r?$|\z)'
 
 # Returns the list of problems with a PR body; empty means it passes.
+# A PR audited with -ForceRisky says so in its block; the check then holds it to the risky rules (stricter only).
+function Test-ClaimsRisky([string]$Body) {
+  ("$Body" -replace $NotText, '') -match '(?ms)^## Audit[ \t]*\r?$(?:(?!^## ).)*?^Risk:[ \t]*risky[ \t]*\r?$'
+}
+
 function Get-AuditProblems([string]$Body, [string]$Head, [string]$Base, [string[]]$Files, [string]$Branch) {
   $sections = [regex]::Matches(("$Body" -replace $NotText, ''), '(?ms)^## Audit[ \t]*\r?$(.*?)(?=^## |\z)')
   if ($sections.Count -eq 0) { return @('no "## Audit" section in the PR body') }
@@ -98,7 +103,7 @@ function Get-AuditProblems([string]$Body, [string]$Head, [string]$Base, [string[
   if ($both) { $problems += "$($both -join ', ') is listed as both completed and failed" }
 
   # One rule: short of the required number of outside auditors, every other outside auditor must have been tried.
-  $risky = Test-Risky $Files $Branch
+  $risky = (Test-Risky $Files $Branch) -or (Test-ClaimsRisky $Body)
   $want = if ($risky) { 2 } else { 1 }
   $eligible = @($AuditorVendor.Keys | Where-Object { $AuditorVendor[$_] -notin $authors })
   $outside = @($passed | Where-Object { $_ -in $eligible })
