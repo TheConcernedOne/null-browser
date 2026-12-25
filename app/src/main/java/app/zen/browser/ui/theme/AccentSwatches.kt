@@ -25,19 +25,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.zen.browser.R
 
-/** One round colour sample per [ZenAccent]; shared by the welcome tour and Settings > Appearance. */
+/** One round colour sample per [ZenAccent], none chosen when [selected] is null; shared by the welcome tour and Settings > Appearance. */
 @Composable
 fun AccentSwatches(
-    selected: ZenAccent,
+    selected: ZenAccent?,
     onSelect: (ZenAccent) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    disc: Dp = 34.dp,
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    Row(modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.selectableGroup(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         ZenAccent.entries.forEach { accent ->
             val isSelected = accent == selected
             // selectable() already announces the selected state, so the description is only the name.
@@ -51,7 +53,7 @@ fun AccentSwatches(
             ) {
                 val fill = accent.colors(dark)
                 Box(
-                    Modifier.size(34.dp).zenRaised(CircleShape).clip(CircleShape).background(fill.primary).then(
+                    Modifier.size(disc).zenRaised(CircleShape).clip(CircleShape).background(fill.primary).then(
                         if (isSelected) Modifier.selectionRing(MaterialTheme.colorScheme.onBackground, CircleShape) else Modifier,
                     ),
                     contentAlignment = Alignment.Center,

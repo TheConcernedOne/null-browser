@@ -7,7 +7,7 @@ plugins {
 }
 
 // Single version source (also names the release APK, pocket-zen-<tag>.apk): bump only this, then follow the checklist in docs/WORKFLOW.md "Versions" (ReleaseVersionTest checks it).
-val releaseTag = "v1.1.0"
+val releaseTag = "v1.2.0"
 val releaseParts = releaseTag.removePrefix("v").split(".").map { it.toIntOrNull() ?: -1 }
 require(releaseParts.size == 3 && releaseParts.all { it >= 0 } && releaseParts.drop(1).all { it < 100 }) { "releaseTag must be vMAJOR.MINOR.PATCH (digits only) with minor and patch below 100" }
 
@@ -20,6 +20,8 @@ android {
 
     defaultConfig {
         applicationId = "app.zen.browser"
+        // Test copy that installs beside the real app: -PappIdSuffix=.test (its launcher shortcuts still open the real app)
+        applicationIdSuffix = providers.gradleProperty("appIdSuffix").orNull
         minSdk = 26
         targetSdk = 37
         versionCode = releaseParts[0] * 10000 + releaseParts[1] * 100 + releaseParts[2]

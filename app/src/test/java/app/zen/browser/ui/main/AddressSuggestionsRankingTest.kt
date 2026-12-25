@@ -45,7 +45,7 @@ class AddressSuggestionsRankingTest {
                 val actual = addressSuggestions(q, emptyList(), history, false, limit = Int.MAX_VALUE, bookmarks = bookmarks)
                 assertEquals("seed=$seed q=$q", expected.distinctBy { it.url }, actual.rows)
                 val completion = (oldBookmarks(q, bookmarks).map { it.url } + oldHistory(q, history).map { it.url }).firstOrNull()
-                assertEquals("completion seed=$seed q=$q", completion?.let(::displayHost), actual.completionHost)
+                assertEquals("completion seed=$seed q=$q", completion?.let(::displayHost), actual.completionHosts.firstOrNull())
             }
         }
     }

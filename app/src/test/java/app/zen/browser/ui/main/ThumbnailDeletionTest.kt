@@ -8,6 +8,8 @@ import android.app.Application
 import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -53,6 +55,40 @@ class ThumbnailDeletionTest {
         assertNull(store.load(tabId))
         assertFalse(File(context.cacheDir, "thumbnails/$tabId.webp").exists())
         assertFalse(store.versions.value.containsKey(tabId))
+    }
+
+    /** Whichever gets the lock first, the closed tab's picture must not survive the sweep. */
+    @Test
+    fun saveRacingTheSweep_leavesNoFile() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val store = ThumbnailStore(context)
+        repeat(20) { round ->
+            // Undispatched: the save is asked for before the sweep starts, then both compete for the lock.
+            val late = listOf("closed$round", "kept").map { id ->
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    store.save(id, Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))
+                }
+            }
+            assertTrue(store.deleteExcept(setOf("kept")))
+            late.forEach { it.join() }
+
+            assertFalse(File(context.cacheDir, "thumbnails/closed$round.webp").exists())
+            assertNull(store.load("closed$round"))
+            assertTrue(File(context.cacheDir, "thumbnails/kept.webp").exists())
+        }
+    }
+
+    @Test
+    fun sweep_forgetsThePictureButLetsALaterSaveThrough() = runTest {
+        val store = ThumbnailStore(ApplicationProvider.getApplicationContext<Application>())
+        store.save("tab", Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))
+
+        store.deleteExcept(emptySet())
+        assertNull(store.load("tab"))
+        assertFalse(store.versions.value.containsKey("tab"))
+
+        store.save("tab", Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))
+        assertNotNull(store.load("tab"))
     }
 
     @Test
@@ -103,5 +139,48 @@ class ThumbnailDeletionTest {
         store.trimMemory()
 
         assertNull(store.load("trimmed"))
+    }
+
+    /** The tab's group was locked: old and waiting pictures go; once the lock is removed new ones are kept. */
+    @Test
+    fun forget_refusesWaitingSavesButNotLaterOnes() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val store = ThumbnailStore(context)
+        repeat(20) { round ->
+            val id = "locked$round"
+            store.save(id, Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))
+            val waiting = launch(start = CoroutineStart.UNDISPATCHED) {
+                store.save(id, Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))
+            }
+            assertTrue(store.forget(setOf(id)))
+            waiting.join()
+            assertNull(store.load(id))
+            assertFalse(File(context.cacheDir, "thumbnails/$id.webp").exists())
+
+            store.save(id, Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))
+            assertNotNull(store.load(id))
+        }
+    }
+
+    /** A restored backup may hold any text as an id. */
+    @Test
+    fun anIdThatLeavesTheFolderTouchesNoFile() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        var decoded = 0
+        val store = ThumbnailStore(context) { decoded++; Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888) }
+        val outside = File(context.cacheDir, "outside.webp").apply { writeText("not a thumbnail") }
+        for (id in listOf("../outside", "sub/../../outside")) {
+            File(context.cacheDir, "thumbnails/sub").mkdirs()
+            store.save(id, Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))
+            assertNull(store.load(id))
+            assertTrue(store.delete(id))
+            assertTrue(store.forget(setOf(id)))
+            assertEquals("not a thumbnail", outside.readText())
+        }
+        assertEquals(0, decoded)
+
+        val uuid = "0b5e2c1a-7d3f-4a52-9c1e-8f6a2b3c4d5e"
+        store.save(uuid, Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))
+        assertTrue("the name of existing pictures stays", File(context.cacheDir, "thumbnails/$uuid.webp").isFile)
     }
 }

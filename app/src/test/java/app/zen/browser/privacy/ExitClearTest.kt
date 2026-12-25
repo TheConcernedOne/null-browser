@@ -10,13 +10,21 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.zen.browser.db.ZenDatabase
 import app.zen.browser.model.Tab
+import app.zen.browser.model.TabFolder
+import app.zen.browser.model.toRecentlyClosed
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
+import app.zen.browser.ui.main.ThumbnailStore
 import app.zen.browser.ui.settings.SettingsViewModel.ClearTarget
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.resume
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
@@ -59,7 +67,7 @@ class ExitClearTest {
         // Real time with runBlocking: a virtual clock would run into the start cap while Room is still working.
         Dispatchers.setMain(Dispatchers.Unconfined)
         database = Room.inMemoryDatabaseBuilder(context, ZenDatabase::class.java).allowMainThreadQueries().build()
-        exit = ExitClear(context, database, prefs) { engine(++calls) }
+        exit = ExitClear(context, database, prefs, ThumbnailStore(context)) { engine(++calls) }
     }
 
     @After fun close() {
@@ -164,6 +172,84 @@ class ExitClearTest {
         assertFalse(closed.exists())
         assertTrue(kept.exists())
         assertFalse(pending.exists())
+    }
+
+    /** Settings > Delete browsing data too, which is not followed by a start that would sweep them. */
+    @Test fun clearingHistoryTakesPicturesOfClosedTabsAtOnce() = runBlocking<Unit> {
+        addTab("open")
+        database.recentlyClosedDao().insert(listOf(
+            Tab(id = "closed", url = "https://closed.example/").toRecentlyClosed(closedAt = 1, sessionState = null)!!))
+        val folder = File(context.cacheDir, "thumbnails").apply { mkdirs() }
+        listOf("open", "closed").forEach { File(folder, "$it.webp").writeText("x") }
+
+        assertTrue(clearHistory(database, ThumbnailStore(context)))
+
+        assertFalse(File(folder, "closed.webp").exists())
+        assertTrue(File(folder, "open.webp").exists())
+        assertTrue(database.recentlyClosedDao().observeAll().first().isEmpty())
+        assertEquals(setOf("open"), tabIds())
+    }
+
+    @Test fun lockedGroupsLoseTheirTabsPicturesAndClosedTabsToo() = runBlocking<Unit> {
+        assertTrue(start())
+        database.folderDao().insertFolder(TabFolder(id = "locked", title = "Locked", isLocked = true))
+        database.folderDao().insertFolder(TabFolder(id = "plain", title = "Plain"))
+        database.tabDao().insertTab(Tab(id = "in-locked", parentId = "locked"))
+        database.tabDao().insertTab(Tab(id = "in-plain", parentId = "plain"))
+        database.recentlyClosedDao().insert(listOf(
+            Tab(id = "closed", url = "https://closed.example/").toRecentlyClosed(closedAt = 1, sessionState = null)!!))
+        val picture = File(context.cacheDir, "thumbnails/in-locked.webp").apply { parentFile!!.mkdirs(); writeText("x") }
+        prefs.update(PrefKeys.PRIVATE_TABS_PASSCODE, "hash")
+        exit.leave()
+        exit.clearIfPending().join()
+        assertEquals(emptySet<String>(), tabIds())
+        assertFalse(picture.exists())
+        assertTrue(database.recentlyClosedDao().observeAll().first().isEmpty())
+    }
+
+    /** BUG-060: a clear the engine has started goes on after its caller gave up, and would delete the new run's data. */
+    @Test fun theGateStaysClosedUntilTheEngineHasAnswered() = runBlocking<Unit> {
+        lateinit var answer: Continuation<List<ClearTarget>>
+        engine = { call -> if (call == 1) untilAnswered { answer = it } else emptyList() }
+        assertTrue(start())
+        addTab("old")
+        exit.leave()
+        exit.clearIfPending()
+        val shown = mutableListOf<Boolean>()
+
+        val gate = async(Dispatchers.Unconfined) { exit.startGate { shown += it } }
+        assertTrue(gate.isActive)
+        assertEquals(listOf(true), shown) // the ring, not an empty browser
+        assertEquals(1, calls)
+
+        answer.resume(emptyList())
+        assertTrue(gate.await())
+        assertEquals(2, calls)
+        assertEquals(false, shown.last())
+        assertEquals(emptySet<String>(), tabIds())
+    }
+
+    /** An engine that never answers must not lock the user out: the app restarts, and that start opens without the clear. */
+    @Test fun anEngineThatNeverAnswersRestartsTheApp() = runBlocking<Unit> {
+        val restarted = CompletableDeferred<Unit>()
+        val hung = ExitClear(context, database, prefs, ThumbnailStore(context), stuckAfterMs = 50, restart = { restarted.complete(Unit) }) {
+            awaitCancellation()
+        }
+        hung.setEnabled(true) // the flag a killed run left behind
+        addTab("old")
+        val gate = launch(Dispatchers.Unconfined) { hung.startGate { } }
+        restarted.await()
+        assertTrue(gate.isActive) // nothing was restored beside the running clear
+        gate.cancelAndJoin()
+
+        assertFalse(start()) // the new process
+        assertEquals(0, calls)
+        assertEquals(setOf("old"), tabIds())
+
+        exit.leave()
+        assertTrue(start()) // and the start after that clears
+        assertEquals(1, calls)
+        assertEquals(emptySet<String>(), tabIds())
     }
 
     @Test fun switchingTheSettingOffStopsARunningExitClear() = runBlocking<Unit> {

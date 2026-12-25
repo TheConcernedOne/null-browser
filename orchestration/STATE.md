@@ -5,16 +5,16 @@ _Owner: the lead session. Update at the end of every task. Keep this file under 
 ## Current goal
 Personal daily driver on a public community repo. **Latest release: v1.1.0** (2026-12-25, tag at 5f3bef3, APK 101,602,477 B, SHA-256 `49ec1fa7…05cf5c9d998`, same key as v1.0.0). Neither installs over v0.6.1 or older (BUG-030). Roadmap: `orchestration/MVP.md`. Workflow rules: `AGENTS.md`, `docs/WORKFLOW.md`.
 Repo: https://github.com/oauracle/pocket-zen (public, MPL 2.0, branch `master`). Renamed 2026-12-20 and again 2026-12-22 (Pocket Zen); the older names `null-browser`, `zen-android-unofficial` and `Zen-android` redirect here; ignore any older URL.
-Version source of truth: `docs/WORKFLOW.md` > "Versions". The code is at `releaseTag = "v1.1.0"`, the latest published release.
+Version source of truth: `docs/WORKFLOW.md` > "Versions". The code is at `releaseTag = "v1.2.0"` (in progress, not released); the latest published release is v1.1.0.
 
 ## In flight
-| Task | Lane | Files locked | Status |
-|------|------|--------------|--------|
-| Audit gaps from PR #50 | PR #53, `chore/audit-gaps` | `scripts/`, `.github/` | waits for the owner |
+None.
 
 Add one row per live session (max 3 live sessions). Remove the row when the PR merges; put one line in "Recently released/merged".
 
 ## Recently released / merged (one line each)
+- **#55** docs after v1.1.0: release record, phone checks and lessons. **#53** audit gaps: closes the gaps found in the audit of #50 (`scripts/`, `.github/`).
+- **v1.2.0** in progress, not released: locked tab groups and locked private tabs, backup file, pause and resume downloads, site search, colour dial, home screen widget, password generator, new tab page choice, recently closed kept (25 tabs, 30 days). Open in `BUGLOG.md`: BUG-114 (smaller audit findings, for v1.2.1), BUG-084 and BUG-085 (low, privacy: text typed in a page prompt is kept in saved state; "Always allow" in a locked group's tab is stored). BUG-046, BUG-072 to BUG-083 and BUG-087 to BUG-113 and BUG-115 (release audits) are fixed in code, mostly not tried on a phone.
 - **v1.1.0** (#54, contains #51 and #52) 2026-12-25: Glance, compact mode, bookmark folders (DB v6), Mods, launcher shortcuts, save as PDF, remembered desktop site, clear on exit, BUG-031 to BUG-039. Installed over v1.0.0 on an OPPO phone: all tabs, history and bookmarks kept.
 - **Rebrand to Null Browser** (#38, a0fa579) 2026-12-20: name, empty-set launcher mark, release APK `null-browser-<tag>.apk`, marker `Documents/Null/null-identity.json` (old `zen-android` markers still accepted). Merged on top of master's README redesign, v1.0.0 version source and legal screens; the conflict fixes were checked by CI only, not by an Opus review. Not checked yet: a release build, the launcher icon by eye. Builds up to v0.6.1 will not show the update notice for the next release (old release-page path only).
 - **Welcome tour + accent colour** (#4, merge 40703a2) 2026-12-20: 4-step tour, accent swatches in Settings > Appearance. Tour not checked by eye on the phone.
@@ -33,16 +33,16 @@ Add one row per live session (max 3 live sessions). Remove the row when the PR m
 ## Phone and build procedure (release build, Xiaomi)
 - Build: `.\orchestration\bin\verify-build.ps1` (debug assemble); release: `-Tasks ':app:assembleGeckoviewRelease' -Fast` (10-25 min, R8). Logs in `orchestration/runs/` (gitignored).
 - Install: `.\orchestration\bin\install-phone.ps1` (does `adb install -r` then `cmd package compile -m speed -f`; an uncompiled build makes new-tab searches ~4 s). The Xiaomi shows an "Install via USB" prompt: tap it, retry once on `INSTALL_FAILED_USER_RESTRICTED`. A fresh install wipes app data (BUG-013); back up first.
-- DB backup/restore on a release build: export with `am broadcast -n app.zen.browser/.backup.DbBackupReceiver -a app.zen.browser.action.EXPORT_DB`, `adb pull` from `/sdcard/Android/data/app.zen.browser/files/backup/`; restore = `sqlite3 <copy> "pragma wal_checkpoint(TRUNCATE)"`, push the .db to `.../files/restore/`, force-stop, start. Wireless adb: `adb connect` to the tls-connect port from `adb mdns services`.
+- DB backup/restore on a release build: export with `am broadcast -n app.zen.browser/.backup.DbBackupReceiver -a app.zen.browser.action.EXPORT_DB`, `adb pull` from `/sdcard/Android/data/app.zen.browser/files/backup/`; restore = `sqlite3 <copy> "pragma wal_checkpoint(TRUNCATE)"`, push the .db to `.../files/restore/`, force-stop, start (only while no passcode is set, BUG-115). Wireless adb: `adb connect` to the tls-connect port from `adb mdns services`.
 - Cold start reference (release, compiled): 585-780 ms; first launch after install ~1-2 s.
 
 ## Open items
 - Leftovers from the dropped release key (owner to clean up): four `ZEN_*` Actions secrets and four Actions variables holding the key and password in plain text, `<user folder>\zen-release.jks`, root `keystore.properties` (unused). A failed signing run leaves the Gradle daemon holding the .jks: `gradlew --stop`.
 - Not device-checked: tablet tab strip (`ui/main/TabStrip.kt`; needs `wm density 190`, user OK each time), TalkBack custom actions on tab groups/tabs, light theme in places, Welcome-back flight, Always/Never app links, inactive-tab closing on real old tabs.
-- L4 "default view for new tabs" from the UX audit (`docs/ux-audit-2026-12-15/REPORT.md`) is not done; containers (F4) deferred.
-- Known deprecation warnings: value-based `BasicTextField` (`ZenChrome.kt`), `Slider` (`SettingsActivity.kt`).
+- Containers (F4 from the UX audit, `docs/ux-audit-2026-12-15/REPORT.md`) deferred.
+- Known deprecation warning: `Slider` (`SettingsActivity.kt`).
 - Left from the audits of PR #48: the cookie line in the design mock. The rest is fixed in v1.1.0 (BUG-031 to BUG-039).
-- Bugs seen, not fixed: a key typed at the instant the address bar auto-completes gets lost (machine speed only; fine at 120 ms per key, seen again 2026-12-25); an Essential keeps Reddit's one-time `solution` code in its address, and TalkBack reads it; the address field once focused itself on a cold launch; the "vertical tabs" pref only hides the rail; downloads list with real files (open/share/delete) never phone-checked. Details in the archive (grep `racy`). v1.1.0 follow-ups and phone checks: `tasks/HANDOFF-v1.1.0-2026-12-24.md`.
+- Bugs seen, not fixed: the address field once focused itself on a cold launch; downloads list with real files (open/share/delete) never phone-checked. Details in the archive (grep `racy`). v1.1.0 follow-ups and phone checks: `tasks/HANDOFF-v1.1.0-2026-12-24.md`.
 - Handoff files: `orchestration/tasks/HANDOFF-*.md` (older phases); new sessions write theirs with the `handoff` skill.
 
 ## Notes

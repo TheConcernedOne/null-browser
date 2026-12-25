@@ -79,11 +79,15 @@ sealed class PagePrompt private constructor(val host: String, internal val respo
             if (uris.isEmpty()) return dismiss()
             val app = context.applicationContext
             val picked = if (multiple) uris else uris.take(1)
+            val folder = java.io.File(uploadRoot(app), UUID.randomUUID().toString())
             Thread {
-                val files = copyForUpload(app, picked)
+                val files = copyForUpload(app, picked, folder)
                 Handler(Looper.getMainLooper()).post {
+                    var handed = false
                     if (files.isEmpty()) dismiss()
-                    else answer { (it as PromptDelegate.FilePrompt).confirm(app, files.toTypedArray()) }
+                    // Does nothing if the page, its tab or a crash ended the prompt meanwhile.
+                    else answer { prompt -> (prompt as PromptDelegate.FilePrompt).confirm(app, files.toTypedArray()).also { handed = true } }
+                    response.uploads.settle(folder, handed)
                 }
             }.start()
         }
@@ -101,7 +105,6 @@ sealed class PagePrompt private constructor(val host: String, internal val respo
     class LoginSave internal constructor(
         host: String, val options: List<Autocomplete.LoginSaveOption>,
         private val approve: (Autocomplete.LoginEntry) -> Unit,
-        private val rememberException: suspend (String) -> Unit,
         response: PagePromptResponse,
     ) : PagePrompt(host, response) {
         var updating: Boolean = false
@@ -113,19 +116,64 @@ sealed class PagePrompt private constructor(val host: String, internal val respo
             approve(option.value)
             (it as PromptDelegate.AutocompleteRequest<*>).confirm(option)
         }
-
-        suspend fun never() {
-            if (!active) return
-            rememberException(origin)
-            dismiss()
-        }
     }
     class LoginSelect internal constructor(
         host: String, val options: List<Autocomplete.LoginSelectOption>, response: PagePromptResponse,
     ) : PagePrompt(host, response) {
         fun select(index: Int) = answer { (it as PromptDelegate.AutocompleteRequest<*>).confirm(options[index]) }
     }
+
+    /**
+     * Gecko offered a generated password for a new-password field (hint GENERATED). The text comes from the caller. The
+     * login is saved first and only then handed to Gecko, so a failed save fills nothing; the approval is given just
+     * before that, so Gecko's own save callback for the same entry is accepted (it is then an update of the same row).
+     * Gecko's option carries no site (its origin is empty), so [origin] is the page's (BUG-086).
+     */
+    class GeneratedPassword internal constructor(
+        host: String, val origin: String,
+        private val approve: (Autocomplete.LoginEntry) -> Unit,
+        private val save: suspend (Autocomplete.LoginEntry) -> Boolean,
+        response: PagePromptResponse,
+    ) : PagePrompt(host, response) {
+        /** False when it could not be saved (nothing was filled and the prompt stays open). */
+        suspend fun use(password: String): Boolean {
+            if (!active) return false
+            val entry = generatedEntry(origin, password)
+            if (!save(entry)) return false
+            answer {
+                approve(entry)
+                (it as PromptDelegate.AutocompleteRequest<*>).confirm(Autocomplete.LoginSelectOption(entry, Autocomplete.SelectOption.Hint.GENERATED))
+            }
+            return true
+        }
+    }
 }
+
+/** What a login choice from Gecko turns into. */
+internal sealed interface LoginSelectPlan {
+    data object None : LoginSelectPlan
+    /** Saved logins to pick from (indices into the offered options). */
+    data class Saved(val indices: List<Int>) : LoginSelectPlan
+    data class Generate(val index: Int) : LoginSelectPlan
+}
+
+/**
+ * Saved logins always win: a field that has one is never offered a generated password. A generated one is offered only
+ * when [offerGenerated] (not a private or locked tab, saving allowed).
+ */
+internal fun planLoginSelect(hints: List<Int>, offerGenerated: Boolean): LoginSelectPlan {
+    val generated = hints.indices.filter { hints[it] and Autocomplete.SelectOption.Hint.GENERATED != 0 }
+    val saved = hints.indices - generated.toSet()
+    return when {
+        saved.isNotEmpty() -> LoginSelectPlan.Saved(saved)
+        generated.isNotEmpty() && offerGenerated -> LoginSelectPlan.Generate(generated.first())
+        else -> LoginSelectPlan.None
+    }
+}
+
+/** A new login (no guid) for [origin]. The form's action is not known yet: an empty one matches any form of the site. */
+internal fun generatedEntry(origin: String, password: String): Autocomplete.LoginEntry =
+    Autocomplete.LoginEntry.Builder().origin(origin).formActionOrigin("").username("").password(password).build()
 
 /** All callers run on Main. Mark before calling Gecko, which can synchronously trigger other callbacks. */
 internal class PromptOnce {
@@ -138,7 +186,7 @@ internal class PromptOnce {
     }
 }
 
-internal class PagePromptResponse(var prompt: PromptDelegate.BasePrompt) {
+internal class PagePromptResponse(var prompt: PromptDelegate.BasePrompt, val uploads: UploadCopies = UploadCopies()) {
     val id: String = UUID.randomUUID().toString()
     val result = GeckoResult<PromptDelegate.PromptResponse>()
     private val once = PromptOnce()
@@ -172,25 +220,17 @@ internal class PagePromptResponse(var prompt: PromptDelegate.BasePrompt) {
     }
 }
 
-private const val UPLOAD_DIR = "upload"
-private const val UPLOAD_MAX_AGE_MS = 24 * 60 * 60 * 1000L
-
-/** Copies picked files to cache/upload/<random>/<name>; copies older than a day are removed first. */
-private fun copyForUpload(context: Context, uris: List<Uri>): List<Uri> {
-    val root = java.io.File(context.cacheDir, UPLOAD_DIR)
-    val now = System.currentTimeMillis()
-    root.listFiles()?.filter { now - it.lastModified() > UPLOAD_MAX_AGE_MS }?.forEach { it.deleteRecursively() }
-    return uris.mapNotNull { uri ->
-        runCatching {
-            val name = uploadFileName(context, uri)
-            val dir = java.io.File(root, UUID.randomUUID().toString()).apply { mkdirs() }
-            val target = java.io.File(dir, name)
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                target.outputStream().use { input.copyTo(it) }
-            } ?: return@runCatching null
-            Uri.fromFile(target)
-        }.getOrNull()
-    }
+/** Copies picked files to [folder]/<number>/<name>: two of them can have the same name. */
+private fun copyForUpload(context: Context, uris: List<Uri>, folder: java.io.File): List<Uri> = uris.mapIndexedNotNull { index, uri ->
+    runCatching {
+        val name = uploadFileName(context, uri)
+        val dir = java.io.File(folder, "$index").apply { mkdirs() }
+        val target = java.io.File(dir, name)
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            target.outputStream().use { input.copyTo(it) }
+        } ?: return@runCatching null
+        Uri.fromFile(target)
+    }.getOrNull()
 }
 
 private fun uploadFileName(context: Context, uri: Uri): String {

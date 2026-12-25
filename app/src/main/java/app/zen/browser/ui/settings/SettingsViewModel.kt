@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.asFlow
 import androidx.lifecycle.viewModelScope
 import app.zen.browser.ZenBrowserApp
+import app.zen.browser.db.FolderDao
 import app.zen.browser.db.ZenDatabase
 import app.zen.browser.gecko.CookiePolicy
 import app.zen.browser.gecko.EngineConfig
@@ -28,32 +29,39 @@ import app.zen.browser.prefs.CloseInactiveTabs
 import app.zen.browser.prefs.OpenLinksInApps
 import app.zen.browser.prefs.PASSCODE_UNREADABLE
 import app.zen.browser.prefs.readPasscodeFailClosed
+import app.zen.browser.prefs.savePasscode
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.privacy.clearBrowsingData
 import app.zen.browser.privacy.clearTargetsFor
 import app.zen.browser.privacy.itemsToEnable
 import app.zen.browser.ui.main.DEFAULT_WORKSPACE_ID
+import app.zen.browser.ui.main.NewTabChoice
 import app.zen.browser.ui.main.desktopSitesWith
+import app.zen.browser.ui.main.lockedGroupIds
 import app.zen.browser.ui.main.parseDesktopSites
+import app.zen.browser.ui.main.storeLockChange
 import app.zen.browser.ui.main.SearchEngine
 import app.zen.browser.ui.main.ToolbarPosition
 import app.zen.browser.ui.theme.ThemeMode
 import app.zen.browser.ui.theme.ZenAccent
+import app.zen.browser.ui.theme.saveQuickPick
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import org.mozilla.geckoview.StorageController
 import javax.inject.Inject
 import kotlin.coroutines.resume
@@ -201,11 +209,15 @@ class SettingsViewModel @Inject constructor(
     // Tabs and workspaces
     val closeTabBehavior = state(PrefKeys.CLOSE_TAB_BEHAVIOR, CLOSE_SELECT_PREVIOUS)
     val tabView = state(PrefKeys.TAB_VIEW, TAB_VIEW_GRID)
+    val newTabPage = state(PrefKeys.NEW_TAB_PAGE, NewTabChoice.ESSENTIALS.pref)
     val closeInactiveTabs = state(PrefKeys.CLOSE_INACTIVE_TABS, CloseInactiveTabs.NEVER.pref)
 
     // Appearance
     val theme = state(PrefKeys.THEME, ThemeMode.DEFAULT.pref)
     val accent = state(PrefKeys.PALETTE, ZenAccent.DEFAULT.pref)
+    val colourDots = state(PrefKeys.COLOUR_DOTS, "")
+    val colourGrain = state(PrefKeys.COLOUR_GRAIN, 0)
+    fun pickAccent(accent: ZenAccent) { viewModelScope.launch { prefs.saveQuickPick(accent) } }
     val toolbarPosition = state(PrefKeys.TOOLBAR_POSITION, ToolbarPosition.BOTTOM.pref)
     val toolbarMode = state(PrefKeys.TOOLBAR_MODE, ToolbarMode.SCROLL.pref)
     // Mods: the 8 Mods keys as one value (PrefKeys.TAB_SWIPE is one of them).
@@ -225,6 +237,18 @@ class SettingsViewModel @Inject constructor(
     val privateTabsPasscode = prefs.observe(PrefKeys.PRIVATE_TABS_PASSCODE, "").asFlow()
         .filter { it.isNotEmpty() || initialPasscode != PASSCODE_UNREADABLE }
         .stateIn(viewModelScope, SharingStarted.Eagerly, initialPasscode)
+    /** No effect without a passcode. */
+    val lockAllPrivateTabs = state(PrefKeys.LOCK_ALL_PRIVATE_TABS, true)
+    val privateSummary = getApplication<ZenBrowserApp>().privateSummary.asStateFlow()
+
+    /** Whether turning the passcode off would show a group again. */
+    val hasLockedGroups = database.folderDao().getAllFolders(DEFAULT_WORKSPACE_ID).map { groups -> groups.any { it.isLocked } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Moves the open private tabs into the locked set, or makes them ordinary. Only while the locked ones are open. */
+    fun setLockAllPrivateTabs(on: Boolean) {
+        if (privateSummary.value.open) set(PrefKeys.LOCK_ALL_PRIVATE_TABS, on)
+    }
     val savePasswords = state(PrefKeys.SAVE_PASSWORDS, true)
     val autofillLogins = state(PrefKeys.AUTOFILL_LOGINS, true)
     val androidAutofill = state(PrefKeys.ANDROID_AUTOFILL, false)
@@ -240,7 +264,13 @@ class SettingsViewModel @Inject constructor(
     // For developers
     val remoteDebugging = state(PrefKeys.REMOTE_DEBUGGING, false)
 
-    val openTabsSummary = database.tabDao().getTabsByWorkspace(DEFAULT_WORKSPACE_ID).map(::openTabsSummary)
+    val openTabsSummary = combine(
+        database.tabDao().getTabsByWorkspace(DEFAULT_WORKSPACE_ID),
+        database.folderDao().getAllFolders(DEFAULT_WORKSPACE_ID), privateTabsPasscode,
+    ) { tabs, groups, passcode ->
+        val locked = lockedGroupIds(groups, passcode)
+        tabs.filter { tab -> locked.none { it == tab.parentId } }
+    }.map(::openTabsSummary)
         .stateIn(viewModelScope, SharingStarted.Eagerly, openTabsSummary(emptyList()))
     val historyCount = database.historyDao().observeCount()
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
@@ -248,9 +278,18 @@ class SettingsViewModel @Inject constructor(
     val deleting = _deleting.asStateFlow()
     private val _clearResult = MutableStateFlow<ClearResult?>(null)
     val clearResult = _clearResult.asStateFlow()
+    private val _messages = Channel<String>(Channel.BUFFERED)
+    val messages = _messages.receiveAsFlow()
 
     fun <T> set(key: String, value: T) {
         viewModelScope.launch { prefs.update(key, value) }
+    }
+
+    fun savePasscode(hash: String) {
+        viewModelScope.launch {
+            if (!storePasscode(prefs, database.folderDao(), hash))
+                _messages.send(if (hash.isEmpty()) "Couldn't turn off the passcode. Try again." else "Couldn't save the passcode. Try again.")
+        }
     }
 
     /** Tab deletion is handed back to MainActivity only after the other selected operations succeed. */
@@ -260,7 +299,7 @@ class SettingsViewModel @Inject constructor(
         _deleting.value = true
         viewModelScope.launch {
             try {
-                val failed = clearBrowsingData(getApplication<ZenBrowserApp>().geckoRuntime, database, selected)
+                val failed = getApplication<ZenBrowserApp>().let { clearBrowsingData(it.geckoRuntime, database, it.thumbnails, selected) }
                 if (ClearTarget.PERMISSIONS in selected && ClearTarget.PERMISSIONS !in failed) prefs.update(PrefKeys.DESKTOP_SITES, "")
                 _clearResult.value = ClearResult(ClearTarget.OPEN_TABS in selected, failed)
             } finally {
@@ -298,6 +337,23 @@ class SettingsViewModel @Inject constructor(
     }
 }
 
+/**
+ * Stores [hash], or turns the passcode off when it is empty: the groups become ordinary ones, and a later passcode does
+ * not lock them again. Groups first: if the app dies in between, the passcode is still on and turning it off again
+ * finishes the job. Closing the screen cancels neither write. False when it could not be stored: the old passcode stays,
+ * and so do the locks of the groups.
+ */
+internal suspend fun storePasscode(prefs: PreferencesRepository, folders: FolderDao, hash: String): Boolean = storeLockChange({
+    val locked = if (hash.isEmpty()) folders.lockedFolderIds() else emptyList()
+    if (hash.isEmpty()) folders.unlockAllFolders()
+    try {
+        prefs.savePasscode(hash)
+    } catch (error: Exception) {
+        locked.forEach { folders.setFolderLocked(it, true) }
+        throw error
+    }
+}) { }
+
 internal fun browsingDataFlags(targets: Set<SettingsViewModel.ClearTarget>): Long =
     targets.fold(0L) { flags, target -> flags or target.flags }
 
@@ -309,7 +365,7 @@ private suspend fun <T> GeckoResult<T>.awaitPermissions(): T? =
         )
     }
 
-/** What "Open tabs and Essentials" would delete. */
+/** What "Open tabs and Essentials" would delete. The caller leaves out locked groups: they stay. */
 internal fun openTabsSummary(tabs: List<Tab>): String {
     val (essentials, normal) = tabs.filterNot { it.isIncognito }.partition { it.isEssential }
     val open = if (normal.size == 1) "1 tab" else "${normal.size} tabs"

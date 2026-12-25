@@ -124,4 +124,46 @@ class PrivateTabsTest {
     @Test
     fun blankPrivateTabsWithNoPrivateSessionHaveNoCookiesToRetain() =
         assertFalse(needsPrivateCookieKeeper(setOf("p", "q"), setOf("q"), setOf("a")))
+
+    private val none = PrivateSets(emptySet(), emptySet())
+    private val both = PrivateSets(ordinary = setOf("p"), locked = setOf("q"))
+
+    @Test
+    fun lockedPrivateTabsHaveTheirOwnCookieJar() {
+        val jars = PrivateJars { }
+        assertNull(jars.contextId(isLocked = false))
+        assertEquals(jars.contextId(isLocked = true), jars.contextId(isLocked = true))
+        assertTrue(jars.contextId(isLocked = true) != null)
+    }
+
+    @Test
+    fun theLockedJarIsClearedWithItsLastTabAndNotUsedAgain() {
+        val cleared = mutableListOf<String>()
+        val jars = PrivateJars { cleared += it }
+        val first = jars.contextId(isLocked = true)
+        jars.changed(both, both.copy(locked = setOf("q", "r")))
+        assertEquals(emptyList<String>(), cleared)
+
+        jars.changed(both, both.copy(locked = emptySet()))
+        assertEquals(listOf(first), cleared)
+        assertTrue(jars.contextId(isLocked = true) != first)
+        assertNull(jars.contextId(isLocked = false)) // the ordinary tabs keep their cookies
+    }
+
+    /** Gecko's own private jar lives on while a locked tab is open, so later ordinary tabs must not find old logins in it. */
+    @Test
+    fun ordinaryTabsGetAFreshJarAfterTheirLastOneCloses() {
+        val cleared = mutableListOf<String>()
+        val jars = PrivateJars { cleared += it }
+        jars.changed(both, both.copy(ordinary = emptySet()))
+        val second = jars.contextId(isLocked = false)
+        assertTrue(second != null && second != jars.contextId(isLocked = true))
+
+        jars.changed(both, both.copy(ordinary = emptySet()))
+        assertEquals(listOf(second), cleared)
+        assertTrue(jars.contextId(isLocked = false) != second)
+
+        jars.changed(PrivateSets(emptySet(), setOf("q")), none)
+        assertNull(jars.contextId(isLocked = false)) // no private session is left: Gecko dropped its jar
+    }
 }

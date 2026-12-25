@@ -79,6 +79,12 @@ private val ONE_TIME_PARAMS = setOf(
     "fbclid", "gclid", "dclid", "msclkid", "yclid", "igshid", "mc_eid", "_ga", "_gl",
     "session_state", "token", "access_token", "id_token", "refresh_token", "oauth_token", "oauth_verifier", "ticket", "otp",
 )
+/** Reddit's bot check sends the browser through `?solution=…&js_challenge=1&jsc_token=…&jsc_orig_r=…`, then `?captcha=1`. Names too generic for other sites. */
+private val REDDIT_CHALLENGE_PARAMS = setOf("solution", "js_challenge", "jsc_token", "jsc_orig_r", "captcha")
+private fun isRedditHost(url: String): Boolean {
+    val host = runCatching { URI(url.substringBefore('#')).host }.getOrNull()?.lowercase() ?: return false
+    return host == "reddit.com" || host.endsWith(".reddit.com") || host == "redd.it"
+}
 /** Ordinary page filters too (`?state=CA`): dropped only next to a sign-in callback marker. */
 private val AMBIGUOUS_PARAMS = setOf("code", "state", "nonce")
 private val CALLBACK_MARKERS = setOf("session_state", "id_token", "access_token", "oauth_verifier") + "code"
@@ -100,10 +106,11 @@ internal fun withoutOneTimeParams(url: String): String {
     val fields = noFragment.substringAfter('?', "").split('&').filter { it.isNotEmpty() }
     val names = fields.map(::paramName)
     // "code" and "state" together are an OAuth callback; either alone is a page's own filter.
+    val reddit = isRedditHost(url)
     val callback = names.any { it in CALLBACK_MARKERS && it != "code" } || ("code" in names && "state" in names)
     val kept = fields.filterIndexed { i, _ ->
         val k = names[i]
-        k !in ONE_TIME_PARAMS && !k.startsWith("utm_") && !(callback && k in AMBIGUOUS_PARAMS)
+        k !in ONE_TIME_PARAMS && !(reddit && k in REDDIT_CHALLENGE_PARAMS) && !k.startsWith("utm_") && !(callback && k in AMBIGUOUS_PARAMS)
     }
     return base + (if (kept.isEmpty()) "" else "?" + kept.joinToString("&")) + (if (keepFragment) "#$fragment" else "")
 }

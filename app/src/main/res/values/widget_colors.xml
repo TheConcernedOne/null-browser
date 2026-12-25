@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home-screen widget: light. The night folder has the dark values. -->
+    <color name="widget_text">#5A524D</color>
+    <color name="widget_icon">#3F3834</color>
+    <color name="widget_private_icon">#3D1B58</color>
+</resources>

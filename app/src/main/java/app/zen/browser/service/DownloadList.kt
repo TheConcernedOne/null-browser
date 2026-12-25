@@ -8,7 +8,6 @@ import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import java.io.File
@@ -53,8 +52,7 @@ object DownloadList {
                 }
             }
         } else {
-            val directory = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: File(context.filesDir, "Download")
-            directory.listFiles().orEmpty().filter { it.isFile }.map { file ->
+            DownloadFolder(downloadDir(context)).finished().map { file ->
                 DownloadItem(
                     uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file).toString(),
                     name = file.name, size = file.length(), dateMillis = file.lastModified(),

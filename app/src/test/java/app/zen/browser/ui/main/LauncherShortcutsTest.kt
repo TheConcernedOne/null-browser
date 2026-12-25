@@ -15,6 +15,7 @@ class LauncherShortcutsTest {
         assertEquals(ShortcutRequest.NewPrivateTab, shortcutRequest(ACTION_NEW_PRIVATE_TAB, 0))
         assertEquals(ShortcutRequest.Bookmarks, shortcutRequest(ACTION_OPEN_BOOKMARKS, 0))
         assertEquals(ShortcutRequest.Downloads, shortcutRequest(ACTION_OPEN_DOWNLOADS, 0))
+        assertEquals(ShortcutRequest.FocusAddress, shortcutRequest(ACTION_FOCUS_ADDRESS, 0))
     }
 
     @Test fun unknownOrNullIsIgnored() {

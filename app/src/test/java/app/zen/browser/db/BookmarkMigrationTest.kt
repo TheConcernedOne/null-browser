@@ -28,11 +28,12 @@ class BookmarkMigrationTest {
     @Before fun removeOldDatabase() { context.deleteDatabase(DATABASE_NAME) }
     @After fun deleteDatabase() { context.deleteDatabase(DATABASE_NAME) }
 
-    @Test fun upgrade2To6PreservesTabsAndHistoryAndCreatesEmptyBookmarks() = checkUpgrade(2)
-    @Test fun upgrade1To6UsesAllRegisteredMigrations() = checkUpgrade(1)
-    @Test fun upgrade3To6PreservesTabsHistoryAndBookmarksAndCreatesPasswordTables() = checkUpgrade(3)
-    @Test fun upgrade4To6KeepsTabsAsNormalTabs() = checkUpgrade(4)
-    @Test fun upgrade5To6KeepsEverythingAndAddsBookmarkFolders() = checkUpgrade(5)
+    @Test fun upgrade2To7PreservesTabsAndHistoryAndCreatesEmptyBookmarks() = checkUpgrade(2)
+    @Test fun upgrade1To7UsesAllRegisteredMigrations() = checkUpgrade(1)
+    @Test fun upgrade3To7PreservesTabsHistoryAndBookmarksAndCreatesPasswordTables() = checkUpgrade(3)
+    @Test fun upgrade4To7KeepsTabsAsNormalTabs() = checkUpgrade(4)
+    @Test fun upgrade5To7KeepsEverythingAndAddsBookmarkFolders() = checkUpgrade(5)
+    @Test fun upgrade6To7KeepsEverythingAndLocksNoGroup() = checkUpgrade(6)
 
     private fun checkUpgrade(version: Int) {
         createOldDatabase(version).use { helper ->
@@ -70,11 +71,11 @@ class BookmarkMigrationTest {
         // No destructive fallback: Room must find the path and validate it against the current schema.
         val room = Room.databaseBuilder(context, ZenDatabase::class.java, DATABASE_NAME)
             .addMigrations(ZenDatabase.MIGRATION_1_2, ZenDatabase.MIGRATION_2_3, ZenDatabase.MIGRATION_3_4,
-                ZenDatabase.MIGRATION_4_5, ZenDatabase.MIGRATION_5_6)
+                ZenDatabase.MIGRATION_4_5, ZenDatabase.MIGRATION_5_6, ZenDatabase.MIGRATION_6_7)
             .allowMainThreadQueries().build()
         try {
             val database = room.openHelper.writableDatabase
-            assertEquals(6, database.version)
+            assertEquals(7, database.version)
             database.query("SELECT id, parentId, title, url, isPinned, scrollX, zoomLevel FROM tabs WHERE id = 'saved-tab'").use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals("saved-tab", cursor.getString(0))
@@ -95,10 +96,13 @@ class BookmarkMigrationTest {
                 assertEquals(0, cursor.getInt(0))
                 assertTrue(cursor.isNull(1))
             }
-            database.query("SELECT title FROM tab_folders").use { cursor ->
+            database.query("SELECT title, isLocked FROM tab_folders").use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals("Saved group", cursor.getString(0))
+                assertEquals(0, cursor.getInt(1))
             }
+            database.query("SELECT * FROM recently_closed").use { assertEquals(0, it.count) }
+            database.query("SELECT * FROM download_jobs").use { assertEquals(0, it.count) }
             database.query("SELECT url, title, lastVisitedAt, visitCount FROM history").use { cursor ->
                 if (version >= 2) {
                     assertTrue(cursor.moveToFirst())

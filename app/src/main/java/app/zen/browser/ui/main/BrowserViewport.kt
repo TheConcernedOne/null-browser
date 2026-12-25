@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,6 +44,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalDensity
@@ -212,16 +215,23 @@ fun NewTabPage(
     onOpenBookmark: (String) -> Unit = {},
     onAllBookmarks: () -> Unit = {},
     onBookmarkMenu: (Bookmark) -> Unit = {},
+    choice: NewTabChoice = NewTabChoice.ESSENTIALS,
+    /** The rows of [NewTabChoice.BOOKMARKS]; null without any bookmark, then the Essentials page shows. */
+    bookmarksPage: NewTabBookmarksData? = null,
+    /** A private tab that hides behind the passcode. */
+    isLocked: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val shown = if (isPrivate || choice == NewTabChoice.BOOKMARKS && bookmarksPage == null) NewTabChoice.ESSENTIALS else choice
+    LaunchedEffect(shown) { if (shown != NewTabChoice.ESSENTIALS) onBottomSection(0) }
     val colors = if (isPrivate) ZenPrivateColorScheme else MaterialTheme.colorScheme
     val fontScale = LocalDensity.current.fontScale
     val hasEssentials = !essentials.isNullOrEmpty()
     // With the bookmark block the first screen must fit a 360 x 760dp phone: fewer recent tabs; the rest scrolls.
-    val recent = if (isPrivate) emptyList() else recentTabs.filterNot { it.isIncognito }
+    val recent = if (isPrivate || shown == NewTabChoice.BOOKMARKS) emptyList() else recentTabs.filterNot { it.isIncognito }
         .let { if (bookmarks != null) it.take(newTabRecentRows(hasEssentials, fontScale)) else it }
     val section: @Composable () -> Unit = {
-        if (!isPrivate && essentials != null) EssentialsSection(essentials, currentTabId = null, essentialActions, editing = editingEssentials, canAdd = true)
+        if (!isPrivate && shown == NewTabChoice.ESSENTIALS && essentials != null) EssentialsSection(essentials, currentTabId = null, essentialActions, editing = editingEssentials, canAdd = true)
     }
     BoxWithConstraints(
         modifier = modifier
@@ -234,28 +244,39 @@ fun NewTabPage(
             // Scrolls, so a short window or 200% text never cuts the title off.
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(bottom = 72.dp), Arrangement.Center, Alignment.CenterHorizontally) {
                 Box(Modifier.size(112.dp).zenRaised(RoundedCornerShape(28.dp)), Alignment.Center) {
-                    Icon(painterResource(R.drawable.ic_private), contentDescription = null, Modifier.size(64.dp), colors.primary)
+                    Icon(painterResource(if (isLocked) R.drawable.ic_private_locked else R.drawable.ic_private), contentDescription = null, Modifier.size(64.dp), colors.primary)
                 }
                 Spacer(Modifier.height(ZenSpacing.xl))
-                Text("Private tab", style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp), color = colors.onSurface,
+                Text(if (isLocked) "Locked private tab" else "Private tab", style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp), color = colors.onSurface,
                     modifier = Modifier.semantics { heading() })
             }
-            InfoButton("This tab and its history are not saved. Sites and your network can still see you.", "private tabs",
+            InfoButton(
+                if (isLocked) "Only visible after you type the passcode. Hidden again when you leave the app."
+                else "This tab and its history are not saved. Sites and your network can still see you.",
+                if (isLocked) "locked private tabs" else "private tabs",
                 Modifier.align(Alignment.TopEnd).padding(ZenSpacing.s))
+            return@BoxWithConstraints
+        }
+        if (shown == NewTabChoice.BLANK) {
+            Box(Modifier.fillMaxSize().semantics { contentDescription = "Blank page" })
             return@BoxWithConstraints
         }
         // With the toolbar at the bottom, Essentials sit right above it, where the thumb already is. A page that is
         // taller than the screen starts at that end.
         // Counted from that end, so it also stays there when the tiles arrive or a row is added.
         val scroll = key(thumbAtBottom) { rememberScrollState() }
+        // The keyboard cuts the page to a few rows, so a tall Essentials grid overflows. Counted from the bottom, that
+        // pushes the mark (the first thing on the page) out past the top edge, under the status bar; with the keyboard up
+        // the page starts at the top instead and the grid scrolls.
+        val fromBottom = thumbAtBottom && shown == NewTabChoice.ESSENTIALS && !WindowInsets.isImeVisible
         Column(
             modifier = Modifier
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
-                .verticalScroll(scroll, reverseScrolling = thumbAtBottom)
+                .verticalScroll(scroll, reverseScrolling = fromBottom)
                 .heightIn(min = maxHeight)
                 .padding(start = ZenSpacing.l, end = ZenSpacing.l, top = 40.dp, bottom = bottomSpace + ZenSpacing.l),
-            verticalArrangement = if (thumbAtBottom) Arrangement.SpaceBetween else Arrangement.Top,
+            verticalArrangement = if (fromBottom) Arrangement.SpaceBetween else Arrangement.Top,
         ) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 val markModifier = if (!isPrivate) {
@@ -273,7 +294,9 @@ fun NewTabPage(
                     SectionHeader("Recent tabs", Modifier.padding(top = ZenSpacing.m))
                     recent.forEach { tab -> TabRow(tab, onClickLabel = "Switch to tab") { onOpenTab(tab.id) } }
                 }
-                if (bookmarks != null) NewTabBookmarkBlock(bookmarks, newTabBookmarkRows(hasEssentials, fontScale), onOpenBookmark, onAllBookmarks, onBookmarkMenu)
+                if (shown == NewTabChoice.BOOKMARKS) {
+                    if (bookmarksPage != null && bookmarksPage != BookmarksPageLoading) NewTabBookmarkBlock(bookmarksPage, BOOKMARKS_PAGE_ROWS, onOpenBookmark, onAllBookmarks, onBookmarkMenu)
+                } else if (bookmarks != null) NewTabBookmarkBlock(bookmarks, newTabBookmarkRows(hasEssentials, fontScale), onOpenBookmark, onAllBookmarks, onBookmarkMenu)
             }
             if (thumbAtBottom) Box(Modifier.onSizeChanged { onBottomSection(it.height) }) { section() }
         }

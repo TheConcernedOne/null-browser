@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -63,9 +64,11 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -81,6 +84,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tab
@@ -140,6 +145,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -165,6 +171,7 @@ import app.zen.browser.ui.theme.glassSource
 import app.zen.browser.ui.theme.rememberGlassSource
 import app.zen.browser.ui.theme.selectionRing
 import app.zen.browser.ui.theme.zenGlass
+import app.zen.browser.ui.theme.zenCard
 import app.zen.browser.ui.theme.zenRaised
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -178,6 +185,7 @@ internal fun filterTrayEntries(entries: List<TrayEntry>, query: String): List<Tr
         when (it) {
             is TrayEntry.Single -> matches(it.tab)
             is TrayEntry.Group -> it.tabs.any(::matches)
+            is TrayEntry.Locked -> false // its tabs may match, and that must not show
         }
     }
 }
@@ -209,6 +217,7 @@ class TabTrayActions(
  * long-press to select several, long-press and drag to reorder. A floating bar holds the menu and New tab.
  * Tab groups show as one card; tapping it opens the group's tabs in a sheet. Selected tabs can be added to a group,
  * and dropping a dragged tab on a group card adds it there. Essentials sit above the tabs and scroll with them.
+ * How locked groups and tabs look is in LockSheets.kt.
  */
 @Composable
 fun TabTray(
@@ -220,6 +229,7 @@ fun TabTray(
     thumbnailVersions: Map<String, Long>,
     loadThumbnail: suspend (String) -> ImageBitmap?,
     actions: TabTrayActions,
+    locks: TrayLocks,
     recentlyClosed: List<Tab> = emptyList(),
     startPrivate: Boolean = privateTabs.any { it.id == currentTabId },
     privateHidden: Boolean = false,
@@ -231,7 +241,12 @@ fun TabTray(
     val colors = MaterialTheme.colorScheme
     var requestedPrivate by remember(privateHidden, startPrivate) { mutableStateOf(startPrivate && !privateHidden) }
     val privateMode = !privateHidden && requestedPrivate
-    val tabs = if (privateMode) privateTabs else normalTabs
+    val revealed = privateMode && locks.privateRevealed
+    val tabs = when {
+        revealed -> privateTabs.partition { !locks.isLocked(it) }.let { (ordinary, locked) -> ordinary + locked }
+        privateMode -> privateTabs
+        else -> normalTabs
+    }
     var searching by remember(privateHidden) { mutableStateOf(false) }
     var query by remember(privateHidden) { mutableStateOf("") }
     val searchFocus = remember { FocusRequester() }
@@ -242,16 +257,22 @@ fun TabTray(
     var openGroupId by rememberSaveable(privateMode) { mutableStateOf<String?>(null) }
     var groupDialog by remember(privateMode) { mutableStateOf<GroupDialog?>(null) }
     var recentlyClosedOpen by remember(privateMode) { mutableStateOf(false) }
+    var lockPrompt by remember(privateMode) { mutableStateOf<LockPrompt?>(null) }
     val drag = remember(privateMode) { TrayDrag() }
     SystemBarIcons(privateMode)
     // The grid is the only thing the bottom bar frosts over.
     // A new one per mode: a recording of private tabs must not outlive the private tray.
     val glass = key(privateMode) { rememberGlassSource() }
     val scope = rememberCoroutineScope()
-    val allEntries = remember(tabs, groups, privateMode) {
-        if (privateMode) tabs.map { TrayEntry.Single(it) } else trayEntries(tabs, groups)
+    val allEntries = remember(tabs, groups, locks.hiddenGroups, privateMode) {
+        if (privateMode) tabs.map { TrayEntry.Single(it) } else trayEntries(tabs, groups, locks.hiddenGroups)
     }
     val entries = remember(allEntries, query) { filterTrayEntries(allEntries, query) }
+    val sections = if (!revealed) null else {
+        val ordinary = entries.count { it is TrayEntry.Single && !locks.isLocked(it.tab) }
+        val none = ordinary == entries.size
+        PrivateSections(ordinary, showLocked = !none || query.isBlank(), showEmpty = none && query.isBlank(), locks.onHidePrivate)
+    }
     val tiles = remember(essentials, query, privateMode) { if (privateMode) emptyList() else filterEssentials(essentials, query) }
     // Edit mode is about the tiles: it ends when they leave the screen or tabs are being selected instead.
     LaunchedEffect(privateMode, selecting) { if (privateMode || selecting) essentialActions.onEditingChange(false) }
@@ -260,6 +281,10 @@ fun TabTray(
         onEdit = { group -> groupDialog = GroupDialog.Edit(group) },
         onUngroup = { group -> actions.onUngroup(group.id) },
         onDelete = { group -> actions.onDeleteGroup(group.id) },
+        onLock = { group -> if (!locks.onLockGroup(group.id)) lockPrompt = LockPrompt.First(groupId = group.id) },
+        // Open already, so it needs no passcode.
+        onRemoveLock = { group -> scope.launch { locks.onRemoveLock(group.id, "") } },
+        isOpenLocked = locks::isOpenLocked,
     )
 
     fun exitSelection() {
@@ -285,10 +310,8 @@ fun TabTray(
             }
         },
         onSelectStart = { tab ->
-            if (!privateMode) {
-                selecting = true
-                selection = selection + tab.id
-            }
+            selecting = true
+            selection = selection + tab.id
         },
         onClose = { tab -> actions.onCloseTab(tab.id) },
         onUnpin = { tab -> actions.onSetPinned(tab.id, false) },
@@ -300,6 +323,12 @@ fun TabTray(
         },
         onOpenGroup = { group -> if (!selecting) openGroupId = group.id },
         groupMenu = groupMenu,
+        lockedGroups = LockedGroupActions(
+            onUnlock = { lockPrompt = LockPrompt.Passcode(it, LockPrompt.Then.OPEN) },
+            onRemoveLock = { lockPrompt = LockPrompt.Passcode(it, LockPrompt.Then.REMOVE_LOCK) },
+            onDelete = { lockPrompt = LockPrompt.Passcode(it, LockPrompt.Then.DELETE) },
+        ),
+        isLockedTab = { privateMode && locks.isLocked(it) },
         onDropped = { moved ->
             if (moved) {
                 drag.committed = true
@@ -322,13 +351,21 @@ fun TabTray(
         Box(Modifier.fillMaxSize().zenGround().safeDrawingPadding()) {
             Column(Modifier.fillMaxSize()) {
                 if (selecting) {
+                    // Locks them all if any is an ordinary tab. Pointless while every private tab is a locked one.
+                    val unlocks = revealed && selection.isNotEmpty() && tabs.all { it.id !in selection || locks.isLocked(it) }
                     SelectionBar(
                         count = selection.size,
                         onDone = ::exitSelection,
                         onSelectAll = {
                             selection = entries.filterIsInstance<TrayEntry.Single>().mapTo(HashSet()) { it.tab.id }
                         },
-                        onAddToGroup = { groupDialog = GroupDialog.Pick(selection) },
+                        onAddToGroup = if (privateMode) null else ({ groupDialog = GroupDialog.Pick(selection) }),
+                        unlocks = unlocks,
+                        onLock = if (!privateMode || locks.state.lockAllPrivate) null else ({
+                            if (unlocks) locks.onUnlockTabs(selection)
+                            else if (!locks.onLockTabs(selection)) lockPrompt = LockPrompt.First(tabIds = selection)
+                            exitSelection()
+                        }),
                         hasPinned = tabs.any { it.isPinned && it.id in selection },
                         onUnpin = {
                             actions.onUnpinTabs(selection)
@@ -372,15 +409,15 @@ fun TabTray(
                             tiles.isEmpty() && entries.isEmpty() && query.isNotBlank() -> Box(Modifier.weight(1f).fillMaxWidth().glassSource(glass), contentAlignment = Alignment.Center) {
                                 Text("No tabs match", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            tabs.isEmpty() && query.isBlank() -> EmptyTray(
+                            entries.isEmpty() && query.isBlank() && sections == null -> EmptyTray(
                                 isPrivate = privateMode, lead = lead, sidePadding = if (gridView) ZenSpacing.l else ZenSpacing.m,
                                 modifier = Modifier.weight(1f).glassSource(glass),
                             )
                             gridView -> TabGrid(
                                 entries, currentTabId, selecting, selection, drag, thumbnailVersions, loadThumbnail, callbacks,
-                                lead, Modifier.weight(1f).glassSource(glass),
+                                lead, sections, Modifier.weight(1f).glassSource(glass),
                             )
-                            else -> TabList(entries, currentTabId, selecting, selection, drag, callbacks, lead, Modifier.weight(1f).glassSource(glass))
+                            else -> TabList(entries, currentTabId, selecting, selection, drag, callbacks, lead, sections, Modifier.weight(1f).glassSource(glass))
                         }
                     }
                 }
@@ -398,6 +435,7 @@ fun TabTray(
                     onTabSettings = actions.onTabSettings,
                     onCloseAll = { confirmCloseAll = true },
                     onNewTab = { actions.onNewTab(privateMode) },
+                    onNewLockedTab = locks.onNewLockedTab.takeIf { revealed && !locks.state.lockAllPrivate },
                     onRecentlyClosed = { recentlyClosedOpen = true },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
@@ -481,6 +519,9 @@ fun TabTray(
             onDismiss = { openGroupId = null },
         )
     }
+    lockPrompt?.let { prompt ->
+        BrowserModeTheme(privateMode) { LockPromptUi(prompt, locks, onPrompt = { lockPrompt = it }, onOpened = { openGroupId = it }) }
+    }
 
     when (val dialog = groupDialog) {
         null -> Unit
@@ -506,7 +547,8 @@ fun TabTray(
             },
             onDismiss = { groupDialog = null },
         )
-        is GroupDialog.Edit -> GroupEditDialog(
+        // It was locked while its name was being edited.
+        is GroupDialog.Edit -> if (groups.none { it.id == dialog.group.id }) LaunchedEffect(Unit) { groupDialog = null } else GroupEditDialog(
             title = "Edit tab group",
             confirmLabel = "Save",
             initialName = dialog.group.title,
@@ -555,7 +597,10 @@ private fun SelectionBar(
     count: Int,
     onDone: () -> Unit,
     onSelectAll: () -> Unit,
-    onAddToGroup: () -> Unit,
+    onAddToGroup: (() -> Unit)?,
+    /** Whether [onLock] makes the selected tabs ordinary ones instead. */
+    unlocks: Boolean,
+    onLock: (() -> Unit)?,
     hasPinned: Boolean,
     onUnpin: () -> Unit,
     onClose: () -> Unit,
@@ -575,8 +620,14 @@ private fun SelectionBar(
         IconButton(onClick = onSelectAll) {
             Icon(Icons.Outlined.SelectAll, contentDescription = "Select all")
         }
-        IconButton(onClick = onAddToGroup, enabled = count > 0) {
+        if (onAddToGroup != null) IconButton(onClick = onAddToGroup, enabled = count > 0) {
             Icon(Icons.Outlined.CreateNewFolder, contentDescription = "Add to group")
+        }
+        if (onLock != null) IconButton(onClick = onLock, enabled = count > 0) {
+            Icon(
+                if (unlocks) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
+                contentDescription = if (unlocks) "Unlock selected tabs" else "Lock selected tabs",
+            )
         }
         if (hasPinned) IconButton(onClick = onUnpin) {
             Icon(Icons.Outlined.PushPin, contentDescription = stringResource(R.string.unpin_selected_tabs))
@@ -600,6 +651,8 @@ private fun TrayBottomBar(
     onTabSettings: () -> Unit,
     onCloseAll: () -> Unit,
     onNewTab: () -> Unit,
+    /** Null unless the locked private tabs are showing. */
+    onNewLockedTab: (() -> Unit)?,
     onRecentlyClosed: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -622,7 +675,12 @@ private fun TrayBottomBar(
                     leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
                     onClick = { menuOpen = false; onRecentlyClosed() },
                 )
-                if (!isPrivate) DropdownMenuItem(
+                if (onNewLockedTab != null) DropdownMenuItem(
+                    text = { Text("New locked private tab") },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_private_locked), contentDescription = null, modifier = Modifier.size(ZenSize.icon)) },
+                    onClick = { menuOpen = false; onNewLockedTab() },
+                )
+                DropdownMenuItem(
                     text = { Text("Select tabs") },
                     leadingIcon = { Icon(Icons.Outlined.CheckBox, contentDescription = null) },
                     enabled = hasTabs,
@@ -727,6 +785,9 @@ private class ItemCallbacks(
     val onDropped: (moved: Boolean) -> Unit,
     val onOpenGroup: (TabFolder) -> Unit,
     val groupMenu: GroupMenuActions,
+    val lockedGroups: LockedGroupActions,
+    /** A locked private tab, which only shows after the passcode. */
+    val isLockedTab: (Tab) -> Boolean,
 )
 
 /** The tab being dragged. It is drawn at [start] + [offset] until the new order arrives. */
@@ -767,7 +828,7 @@ private fun neighbourTab(entries: List<TrayEntry>, index: Int, earlier: Boolean)
     return when (val next = entries.getOrNull(if (earlier) index - 1 else index + 1)) {
         is TrayEntry.Single -> next.tab.id.takeIf { next.tab.isPinned == pinned }
         is TrayEntry.Group -> if (pinned) null else if (earlier) next.tabs.first().id else next.tabs.last().id
-        null -> null
+        is TrayEntry.Locked, null -> null
     }
 }
 
@@ -775,6 +836,7 @@ private fun currentIndex(entries: List<TrayEntry>, currentTabId: String?): Int =
     when (entry) {
         is TrayEntry.Single -> entry.tab.id == currentTabId
         is TrayEntry.Group -> entry.tabs.any { it.id == currentTabId }
+        is TrayEntry.Locked -> false
     }
 }
 
@@ -789,6 +851,7 @@ private fun TabGrid(
     loadThumbnail: suspend (String) -> ImageBitmap?,
     callbacks: ItemCallbacks,
     lead: (@Composable () -> Unit)?,
+    sections: PrivateSections?,
     modifier: Modifier,
 ) {
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -810,7 +873,7 @@ private fun TabGrid(
             // The empty cell after the pinned cards is an item of its own.
             val pinnedCards = entries.takeWhile { it is TrayEntry.Single && it.tab.isPinned }.size
             val gapItem = if (index >= pinnedCards && pinnedRowGap(pinnedCards, columns, entries.size) > 0) 1 else 0
-            val item = index + gapItem + if (lead == null) 0 else 1
+            val item = index + gapItem + (sections?.headingsBefore(index) ?: 0) + if (lead == null) 0 else 1
             if (lead != null) {
                 // Essentials stay in sight unless the current tab is below the screen.
                 val info = snapshotFlow { state.layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() }
@@ -833,7 +896,7 @@ private fun TabGrid(
                 val itemMotion = Modifier.animateItem(
                     fadeInSpec = motion.standard(),
                     placementSpec = if (entry.key == drag.id) null else motion.standard(),
-                    fadeOutSpec = motion.exit(),
+                    fadeOutSpec = if (callbacks.behindLock(entry)) null else motion.exit(),
                 )
                 when (entry) {
                     is TrayEntry.Group -> GroupCard(
@@ -847,6 +910,7 @@ private fun TabGrid(
                         menu = callbacks.groupMenu,
                         modifier = itemMotion,
                     )
+                    is TrayEntry.Locked -> LockedGroupCard(entry.group, selecting, landscape, callbacks.lockedGroups, itemMotion)
                     is TrayEntry.Single -> {
                         val tab = entry.tab
                         TrayItem(
@@ -869,6 +933,7 @@ private fun TabGrid(
                                 thumbnailVersion = thumbnailVersions[tab.id],
                                 loadThumbnail = loadThumbnail,
                                 landscape = landscape,
+                                locked = callbacks.isLockedTab(tab),
                                 onClose = { callbacks.onClose(tab) },
                                 onUnpin = { callbacks.onUnpin(tab) },
                                 modifier = itemModifier,
@@ -877,8 +942,17 @@ private fun TabGrid(
                     }
                 }
             }
-            // A number key: a dragged tab only drops on items with a text key.
+            // A number key: see [dropTarget].
             if (lead != null) item(key = 0, span = { GridItemSpan(maxLineSpan) }) { lead() }
+            if (sections != null) {
+                val heading: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+                if (sections.ordinary > 0) item(key = 1, span = heading) { SectionHeader("Private", bottomSpace = 0.dp) }
+                itemsIndexed(entries.take(sections.ordinary), key = { _, e -> e.key }) { index, entry -> cell(index, entry) }
+                if (sections.showLocked) item(key = 2, span = heading) { LockedTabsHeader(sections.onHide) }
+                itemsIndexed(entries.drop(sections.ordinary), key = { _, e -> e.key }) { index, entry -> cell(sections.ordinary + index, entry) }
+                if (sections.showEmpty) item(key = 3, span = heading) { NoLockedTabs() }
+                return@LazyVerticalGrid
+            }
             // Pinned cards first; an empty cell after the last one keeps them out of the unpinned cards' row.
             itemsIndexed(entries.take(pinnedEntries), key = { _, e -> e.key }) { index, entry -> cell(index, entry) }
             if (gap > 0) item(key = "pinned-gap", span = { GridItemSpan(gap) }) { Spacer(Modifier.height(0.dp)) }
@@ -896,6 +970,7 @@ private fun TabList(
     drag: TrayDrag,
     callbacks: ItemCallbacks,
     lead: (@Composable () -> Unit)?,
+    sections: PrivateSections?,
     modifier: Modifier,
 ) {
     val state = rememberLazyListState()
@@ -903,7 +978,7 @@ private fun TabList(
     LaunchedEffect(Unit) {
         val index = currentIndex(entries, currentTabId)
         if (index < 0) return@LaunchedEffect
-        val item = index + if (lead == null) 0 else 1
+        val item = index + (sections?.headingsBefore(index) ?: 0) + if (lead == null) 0 else 1
         if (lead != null) {
             val info = snapshotFlow { state.layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() }
             val end = info.visibleItemsInfo.firstOrNull { it.index == item }?.let { it.offset + it.size }
@@ -923,11 +998,11 @@ private fun TabList(
         modifier = modifier.fillMaxWidth(),
     ) {
         if (lead != null) item(key = 0) { lead() }
-        itemsIndexed(entries, key = { _, e -> e.key }) { index, entry ->
+        val row: @Composable LazyItemScope.(Int, TrayEntry) -> Unit = { index, entry ->
             val itemMotion = Modifier.animateItem(
                 fadeInSpec = motion.standard(),
                 placementSpec = if (entry.key == drag.id) null else motion.standard(),
-                fadeOutSpec = motion.exit(),
+                fadeOutSpec = if (callbacks.behindLock(entry)) null else motion.exit(),
             )
             when (entry) {
                 is TrayEntry.Group -> GroupRow(
@@ -938,6 +1013,7 @@ private fun TabList(
                     menu = callbacks.groupMenu,
                     modifier = itemMotion,
                 )
+                is TrayEntry.Locked -> LockedGroupRow(entry.group, selecting, callbacks.lockedGroups, itemMotion)
                 is TrayEntry.Single -> {
                     val tab = entry.tab
                     TrayItem(
@@ -957,6 +1033,7 @@ private fun TabList(
                             current = tab.id == currentTabId,
                             selecting = selecting,
                             checked = tab.id in selection,
+                            locked = callbacks.isLockedTab(tab),
                             onClose = { callbacks.onClose(tab) },
                             onUnpin = { callbacks.onUnpin(tab) },
                             modifier = itemModifier,
@@ -964,6 +1041,14 @@ private fun TabList(
                     }
                 }
             }
+        }
+        if (sections == null) itemsIndexed(entries, key = { _, e -> e.key }) { index, entry -> row(index, entry) }
+        else {
+            if (sections.ordinary > 0) item(key = 1) { SectionHeader("Private", bottomSpace = 0.dp) }
+            itemsIndexed(entries.take(sections.ordinary), key = { _, e -> e.key }) { index, entry -> row(index, entry) }
+            if (sections.showLocked) item(key = 2) { LockedTabsHeader(sections.onHide) }
+            itemsIndexed(entries.drop(sections.ordinary), key = { _, e -> e.key }) { index, entry -> row(sections.ordinary + index, entry) }
+            if (sections.showEmpty) item(key = 3) { NoLockedTabs() }
         }
     }
 }
@@ -1010,8 +1095,9 @@ private fun TrayItem(
         }
     } else Modifier
 
+    // Private tabs keep their order, so a long press only selects.
     val gestures = if (tab.isIncognito) {
-        Modifier.clickable(onClickLabel = "Switch to tab") { callbacks.onTap(tab) }
+        Modifier.combinedClickable(onLongClick = { callbacks.onSelectStart(tab) }) { callbacks.onTap(tab) }
     } else Modifier.pointerInput(tab.id) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -1045,7 +1131,7 @@ private fun TrayItem(
             val all = bounds()
             val size = all.firstOrNull { it.key == tab.id }?.rect?.size ?: mine.rect.size
             val center = drag.start + drag.offset + Offset(size.width / 2f, size.height / 2f)
-            val target = all.firstOrNull { it.key != tab.id && it.rect.contains(center) }?.key as? String
+            val target = all.firstOrNull { it.key != tab.id && it.rect.contains(center) }?.key.let(::dropTarget)
             if (target != null) callbacks.onMove(tab.id, target)
             callbacks.onDropped(target != null)
         }
@@ -1062,7 +1148,7 @@ private fun TrayItem(
         )
         if (state.isNotEmpty()) stateDescription = state.joinToString(", ")
         onClick(label = if (selecting) "Select" else "Switch to tab") { callbacks.onTap(tab); true }
-        if (!tab.isIncognito) onLongClick(label = "Select tabs") { callbacks.onSelectStart(tab); true }
+        onLongClick(label = "Select tabs") { callbacks.onSelectStart(tab); true }
         customActions = buildList {
             if (tab.isPinned) add(CustomAccessibilityAction(unpinLabel) { callbacks.onUnpin(tab); true })
             if (!tab.isIncognito) {
@@ -1108,6 +1194,7 @@ private fun GridCard(
     thumbnailVersion: Long?,
     loadThumbnail: suspend (String) -> ImageBitmap?,
     landscape: Boolean,
+    locked: Boolean,
     onClose: () -> Unit,
     onUnpin: () -> Unit,
     modifier: Modifier,
@@ -1117,7 +1204,7 @@ private fun GridCard(
     Column(
         modifier
             .fillMaxWidth()
-            .zenRaised(shape)
+            .then(if (locked) Modifier.zenCard(shape) else Modifier.zenRaised(shape))
             .clip(shape)
             .then(if (checked) Modifier.background(colors.secondaryContainer) else Modifier)
             .then(if (current) Modifier.selectionRing(colors.primary, shape) else Modifier),
@@ -1128,13 +1215,7 @@ private fun GridCard(
         ) {
             TabAvatar(tab, selected = false, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(ZenSpacing.s))
-            Text(
-                tab.title,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+            TabName(tab, locked, MaterialTheme.typography.labelLarge, Modifier.weight(1f))
             TrailingControl(tab, selecting, checked, onClose, onUnpin)
         }
         Thumbnail(
@@ -1156,6 +1237,7 @@ private fun ListRow(
     current: Boolean,
     selecting: Boolean,
     checked: Boolean,
+    locked: Boolean = false,
     onClose: () -> Unit,
     onUnpin: () -> Unit,
     modifier: Modifier,
@@ -1166,7 +1248,7 @@ private fun ListRow(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
-            .zenRaised(shape)
+            .then(if (locked) Modifier.zenCard(shape) else Modifier.zenRaised(shape))
             .clip(shape)
             .then(if (checked) Modifier.background(colors.secondaryContainer) else Modifier)
             .then(if (current) Modifier.selectionRing(colors.primary, shape) else Modifier)
@@ -1176,13 +1258,7 @@ private fun ListRow(
         TabAvatar(tab, selected = current)
         Spacer(Modifier.width(ZenSpacing.m))
         Column(Modifier.weight(1f)) {
-            Text(
-                tab.title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            TabName(tab, locked, MaterialTheme.typography.bodyLarge.copy(fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal))
             val host = if (tab.url == NEW_TAB_URL) "" else displayHost(tab.url)
             if (host.isNotEmpty()) {
                 Text(
@@ -1195,6 +1271,17 @@ private fun ListRow(
             }
         }
         TrailingControl(tab, selecting, checked, onClose, onUnpin)
+    }
+}
+
+/** The title, with a small lock after it on a locked private tab. */
+@Composable
+private fun TabName(tab: Tab, locked: Boolean, style: TextStyle, modifier: Modifier = Modifier) {
+    Row(modifier, Arrangement.spacedBy(ZenSpacing.xs), Alignment.CenterVertically) {
+        Text(tab.title, Modifier.weight(1f, fill = false), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (locked) Icon(
+            Icons.Outlined.Lock, contentDescription = "Locked", Modifier.size(ZenSize.iconSmall), MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -1246,16 +1333,30 @@ private fun Thumbnail(tab: Tab, version: Long?, load: suspend (String) -> ImageB
 // Tab groups
 // -------------------------------------------------------------------------------------------------------------
 
-/** The group menu, shared by the card's ⋮ and the open group's sheet: Firefox's Edit, Ungroup and Delete. */
+/** The group menu, shared by the card's ⋮ and the open group's sheet: Firefox's Edit, Ungroup and Delete, and the lock. */
 class GroupMenuActions(
     val onEdit: (TabFolder) -> Unit,
     val onUngroup: (TabFolder) -> Unit,
     val onDelete: (TabFolder) -> Unit,
+    val onLock: (TabFolder) -> Unit,
+    val onRemoveLock: (TabFolder) -> Unit,
+    /** A locked group that the passcode opened: Lock hides it again. */
+    val isOpenLocked: (TabFolder) -> Boolean,
 )
+
+/** A card that is hidden again the moment its lock closes: it must not fade out and show for 120 ms. */
+private fun ItemCallbacks.behindLock(entry: TrayEntry): Boolean = when (entry) {
+    is TrayEntry.Locked -> true
+    is TrayEntry.Group -> groupMenu.isOpenLocked(entry.group)
+    is TrayEntry.Single -> isLockedTab(entry.tab)
+}
+
+private fun lockLabel(openLocked: Boolean) = if (openLocked) "Lock now" else "Lock group"
 
 @Composable
 private fun GroupMenuButton(group: TabFolder, menu: GroupMenuActions, tint: Color) {
     var open by remember { mutableStateOf(false) }
+    val openLocked = menu.isOpenLocked(group)
     Box {
         IconButton(onClick = { open = true }) {
             Icon(Icons.Default.MoreVert, contentDescription = "Menu for ${group.title}", tint = tint)
@@ -1265,6 +1366,16 @@ private fun GroupMenuButton(group: TabFolder, menu: GroupMenuActions, tint: Colo
                 text = { Text("Edit group") },
                 leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
                 onClick = { open = false; menu.onEdit(group) },
+            )
+            DropdownMenuItem(
+                text = { Text(lockLabel(openLocked)) },
+                leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
+                onClick = { open = false; menu.onLock(group) },
+            )
+            if (openLocked) DropdownMenuItem(
+                text = { Text("Remove lock") },
+                leadingIcon = { Icon(Icons.Outlined.LockOpen, contentDescription = null) },
+                onClick = { open = false; menu.onRemoveLock(group) },
             )
             DropdownMenuItem(
                 text = { Text("Ungroup") },
@@ -1284,8 +1395,12 @@ private fun groupSemantics(entry: TrayEntry.Group, menu: GroupMenuActions, onOpe
     role = Role.Button
     contentDescription = "Tab group ${entry.group.title}, ${tabCount(entry.tabs.size)}"
     onClick(label = "Open group") { onOpen(); true }
-    customActions = listOf(
+    val openLocked = menu.isOpenLocked(entry.group)
+    if (openLocked) stateDescription = "Unlocked"
+    customActions = listOfNotNull(
         CustomAccessibilityAction("Edit group") { menu.onEdit(entry.group); true },
+        CustomAccessibilityAction(lockLabel(openLocked)) { menu.onLock(entry.group); true },
+        if (openLocked) CustomAccessibilityAction("Remove lock") { menu.onRemoveLock(entry.group); true } else null,
         CustomAccessibilityAction("Ungroup") { menu.onUngroup(entry.group); true },
         CustomAccessibilityAction("Delete group") { menu.onDelete(entry.group); true },
     )
@@ -1330,6 +1445,9 @@ private fun GroupCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
+            )
+            if (menu.isOpenLocked(entry.group)) Icon(
+                Icons.Outlined.LockOpen, contentDescription = null, Modifier.padding(horizontal = ZenSpacing.xs).size(ZenSize.iconSmall), GroupColor.OnFill,
             )
             Text(
                 entry.tabs.size.toString(),
@@ -1395,6 +1513,9 @@ private fun GroupRow(
             Text(entry.group.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(tabCount(entry.tabs.size), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
+        if (menu.isOpenLocked(entry.group)) Icon(
+            Icons.Outlined.LockOpen, contentDescription = null, Modifier.size(ZenSize.icon), colors.onSurfaceVariant,
+        )
         if (!selecting) GroupMenuButton(entry.group, menu, colors.onSurfaceVariant)
     }
 }
@@ -1412,7 +1533,8 @@ private fun GroupSheet(
 ) {
     val color = GroupColor.fromStored(entry.group.color)
     ZenBottomSheet(onDismissRequest = onDismiss) {
-        Row(
+        if (menu.isOpenLocked(entry.group)) OpenLockedGroupHeader(entry.group, onLockNow = { menu.onLock(entry.group) })
+        else Row(
             modifier = Modifier.fillMaxWidth().padding(start = ZenSpacing.l, end = ZenSpacing.xs, bottom = ZenSpacing.s),
             verticalAlignment = Alignment.CenterVertically,
         ) {

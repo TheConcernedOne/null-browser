@@ -36,6 +36,10 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideRecentlyClosedDao(database: ZenDatabase): app.zen.browser.db.RecentlyClosedDao = database.recentlyClosedDao()
+
+    @Provides
+    @Singleton
     fun provideLoginDao(database: ZenDatabase): app.zen.browser.db.LoginDao = database.loginDao()
 
     @Provides

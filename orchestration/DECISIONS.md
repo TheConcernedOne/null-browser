@@ -186,3 +186,13 @@ Owner: "build the release APK (0.6.2)". `releaseTag` goes from `v1.0.0` to `v0.6
 - Clear on exit runs on Quit, on backing out of the last screen and at the next start, never when switching apps. Passwords and bookmarks are never cleared by it.
 - Desktop mode is remembered per site; an "all sites" option was cut as not requested. Bookmark folders are one level deep.
 - Build order: Glance, compact mode, small wins, bookmark folders and new tab, Mods. Parts that share no files with the one in progress may start early.
+
+## 2026-12-25: v1.2.0 scope and locks
+- Two releases: v1.2.0 now, v1.3.0 later with Boosts and Split view.
+- Locked tab groups are hidden everywhere, with only the name shown, and add nothing to history (or Recently closed, or thumbnails).
+- There are two kinds of private tabs. "Lock all private tabs" starts on for people who already have a passcode.
+- One passcode. Each locked thing opens on its own, and all of them lock when the app is left.
+- The backup password is optional. Locked groups go into a backup file only with a file password plus the locked tabs passcode.
+- Recently closed keeps 25 tabs for up to 30 days.
+- Split view (v1.3.0) is stacked upright and side by side in landscape.
+- A restore on a phone without a passcode leaves locked groups out and says so before it restores.

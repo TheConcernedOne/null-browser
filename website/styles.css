@@ -269,9 +269,8 @@ h3 { font-size: 1.15rem; line-height: 1.3; letter-spacing: -.01em; }
 /* Private: always plum, the one surface that is */
 .demo-private { background: linear-gradient(180deg, #34204A, #261636); display: grid; place-items: center; }
 .demo-private svg { width: 120px; animation: breathe 5s var(--ease-io) infinite alternate; }
-.pr-out { stroke: #DDB8FF; }
-.pr-in { stroke: #F5EDFF; stroke-opacity: .55; }
-.pr-in2 { stroke: #DDB8FF; }
+.demo-private .pr-hat { fill: #DDB8FF; stroke: none; }
+.demo-private .pr-line { fill: none; stroke: #DDB8FF; stroke-width: 1.6; }
 
 /* uBlock: ads drop out of the page */
 .demo-block { display: flex; flex-direction: column; gap: 9px; }

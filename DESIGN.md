@@ -149,6 +149,8 @@ A near-monochrome graded ground with a single ember accent per mode.
 
 **The Plum Means Private Rule.** Plum ground and lilac accent appear only on private surfaces: a private page, or the Private section of the tab manager. A screen that merely sits beside a private tab keeps the normal ground.
 
+**The Ground Takes the Tint Rule.** With the colour dial (`ui/theme/ColourDial.kt`) one to three chosen colours tint the ground, and only the ground: cards, tiles, sheets and menus keep their own colours. The accent and the muted text are worked out from the ground, never picked by eye, so every text role stays at 4.5:1 or more (`ZenColourDialTest`). Private pages are never tinted. Grain is drawn on the ground only, never over text or a web page.
+
 ## Typography
 **Titles:** Rethink Sans, SemiBold, letter spacing -0.02em. **Everything else:** Hanken Grotesk. Both are bundled (OFL) and set once in `ZenTheme.kt`; never name a font in a screen.
 
@@ -203,6 +205,12 @@ The main menu is a solid lit sheet: quick actions as raised buttons, then rows i
 ### Private Page
 A 112dp raised tile (28dp corners) with the 64dp hat-and-glasses icon (`ic_private`) in lilac, and "Private tab" in the title font 24dp below, centred slightly above the middle. Nothing beside or under the title. The (i) sits alone in the card's top-right corner, 8dp in. The same icon marks "New private tab" and the Private side of the tab tray.
 
+### Locked Groups and Tabs
+- A hidden group shows its name, its colour and a lock, nothing else: no count, no page pictures, in TalkBack too. The card is a raised tile with a well in place of the pictures. Opening it, removing the lock and deleting it all ask for the passcode.
+- An open locked group looks like any group plus an open lock, and its sheet has "Lock now".
+- A locked private tab is a `zenCard` tile (deeper plum) with an 18dp lock after its title. Its section exists only after the passcode was typed; before that nothing says it is there.
+- Passcodes are typed in `PasscodeField` only, held by `rememberPasscode()` (never saved, cleared when the app is left). An error is one line under the field.
+
 ### Info Button
 An (i) in a 48dp target that opens one short line in a small sheet. It belongs at the end of a section label or in a corner, never beside a page title.
 
@@ -220,6 +228,7 @@ The logo (2026-12-22): four nested ivory (#F1EDE1) pentagons, the inner two slig
 ### Don't:
 - **Don't** outline cards, tiles, buttons or sheets with a border line (see Elevation & Depth).
 - **Don't** put helper text under titles, rows or empty states. If a name is not enough, add an (i) button (48dp target) that opens one short line. Values ("Off"), errors and warnings before deleting something stay visible.
+- **Don't** give a prompt more than two buttons: the likely choice lit, and one quiet way out (`ZenButtonPair`). Fewer decisions for the user; a rare or permanent choice goes in Settings.
 - **Don't** explain on the welcome screen: one short line under the title. Details go to Settings > About.
 - **Don't** put the accent on headings, section labels or dates.
 - **Don't** use plum anywhere a private page isn't.

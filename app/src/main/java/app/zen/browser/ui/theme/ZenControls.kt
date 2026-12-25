@@ -26,7 +26,10 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -70,6 +73,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -78,8 +82,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
@@ -130,6 +136,31 @@ fun ZenButton(
             LocalContentColor provides if (main) colors.onPrimary else colors.onSurface,
             LocalTextStyle provides MaterialTheme.typography.labelLarge.copy(fontSize = if (main) 16.sp else 14.sp),
         ) { content() }
+    }
+}
+
+/** Two equal buttons at the end of a sheet or dialog, the lit one on the right. */
+@Composable
+fun ZenButtonPair(quiet: String, onQuiet: () -> Unit, main: String, onMain: () -> Unit, enabled: Boolean = true, icon: ImageVector? = null) {
+    // Large text stacks them, the main action on top; else the taller label sets the height of both.
+    if (LocalDensity.current.fontScale > 1.5f) {
+        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(ZenSpacing.s)) {
+            val cell = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            ZenButton(onMain, cell, main = true, enabled = enabled) {
+                if (icon != null) Icon(icon, contentDescription = null, Modifier.size(20.dp))
+                Text(main, textAlign = TextAlign.Center)
+            }
+            ZenButton(onQuiet, cell) { Text(quiet, textAlign = TextAlign.Center, fontSize = 16.sp) }
+        }
+        return
+    }
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(ZenSpacing.s)) {
+        val cell = Modifier.weight(1f).fillMaxHeight().heightIn(min = 56.dp)
+        ZenButton(onQuiet, cell) { Text(quiet, textAlign = TextAlign.Center, fontSize = 16.sp) }
+        ZenButton(onMain, cell, main = true, enabled = enabled) {
+            if (icon != null) Icon(icon, contentDescription = null, Modifier.size(20.dp))
+            Text(main, textAlign = TextAlign.Center)
+        }
     }
 }
 

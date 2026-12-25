@@ -48,12 +48,16 @@ class PreferencesRepositoryImpl internal constructor(
     }
 
     override suspend fun <T> update(key: String, value: T) {
-        val preference = typedKey(key, value)
         try {
-            dataStore.edit { it[preference] = value }
+            updateOrThrow(key, value)
         } catch (exception: IOException) {
             Log.w(TAG, "Could not write preferences", exception)
         }
+    }
+
+    override suspend fun <T> updateOrThrow(key: String, value: T) {
+        val preference = typedKey(key, value)
+        dataStore.edit { it[preference] = value }
     }
 
     override suspend fun <T> get(key: String, defaultValue: T): T =

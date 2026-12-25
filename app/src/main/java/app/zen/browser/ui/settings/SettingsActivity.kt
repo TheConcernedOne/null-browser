@@ -53,7 +53,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -89,10 +88,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -104,8 +99,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -115,15 +108,13 @@ import app.zen.browser.gecko.TrackingProtection
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.ToolbarMode
 import app.zen.browser.ui.main.rememberTouchExploration
-import app.zen.browser.prefs.hashPasscode
-import app.zen.browser.prefs.isValidPasscode
-import app.zen.browser.prefs.passcodeMatches
 import app.zen.browser.prefs.CloseInactiveTabs
 import app.zen.browser.prefs.OpenLinksInApps
+import app.zen.browser.ui.main.NewTabChoice
 import app.zen.browser.ui.main.SearchEngine
 import app.zen.browser.ui.main.ToolbarPosition
 import app.zen.browser.ui.main.isValidCustomTemplate
-import app.zen.browser.ui.theme.AccentSwatches
+import app.zen.browser.ui.theme.parseColourDots
 import app.zen.browser.ui.theme.ThemeMode
 import app.zen.browser.ui.theme.ZenAccent
 import app.zen.browser.ui.theme.ZenSize
@@ -144,6 +135,8 @@ import app.zen.browser.prefs.PreferencesRepository
 import javax.inject.Inject
 import androidx.lifecycle.asFlow
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class SettingsActivity : ComponentActivity() {
@@ -156,6 +149,7 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private val viewModel: SettingsViewModel by viewModels()
+    private val backup: BackupViewModel by viewModels()
     @Inject lateinit var preferences: PreferencesRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -165,6 +159,7 @@ class SettingsActivity : ComponentActivity() {
                 ExtensionPromptUi(viewModel.extensionManager)
                 SettingsScreen(
                     viewModel = viewModel,
+                    backup = backup,
                     onClose = ::finish,
                     initialSection = intent.getStringExtra(EXTRA_SECTION),
                     onDeleteOpenTabs = {
@@ -192,6 +187,7 @@ private enum class Section(val title: String, val icon: ImageVector) {
     ABOUT("About", Icons.Outlined.Info),
     // Pages below About: not listed on the Settings home (see [hiddenFromHome]); Back goes to [parent].
     MODS("Mods", Icons.Outlined.Tune),
+    COLOUR_DIAL("Colour dial", Icons.Outlined.Palette),
     LICENSES("Open-source licenses", Icons.Outlined.Info),
     PRIVACY_NOTICE("Privacy notice", Icons.Outlined.Info),
     LICENSE_APACHE("Apache License 2.0", Icons.Outlined.Info),
@@ -200,7 +196,7 @@ private enum class Section(val title: String, val icon: ImageVector) {
 }
 
 private val hiddenFromHome = setOf(
-    Section.PASSWORDS, Section.PERMISSIONS, Section.TRANSLATIONS, Section.MODS,
+    Section.PASSWORDS, Section.PERMISSIONS, Section.TRANSLATIONS, Section.MODS, Section.COLOUR_DIAL,
     Section.LICENSES, Section.PRIVACY_NOTICE, Section.LICENSE_APACHE, Section.LICENSE_MPL, Section.LICENSE_OFL,
 )
 
@@ -208,7 +204,7 @@ private val hiddenFromHome = setOf(
 private fun Section?.parent(): Section? = when (this) {
     Section.PASSWORDS, Section.PERMISSIONS -> Section.PRIVACY
     Section.TRANSLATIONS -> Section.GENERAL
-    Section.MODS -> Section.APPEARANCE
+    Section.MODS, Section.COLOUR_DIAL -> Section.APPEARANCE
     Section.LICENSES, Section.PRIVACY_NOTICE -> Section.ABOUT
     Section.LICENSE_APACHE, Section.LICENSE_MPL, Section.LICENSE_OFL -> Section.LICENSES
     else -> null
@@ -217,6 +213,7 @@ private fun Section?.parent(): Section? = when (this) {
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
+    backup: BackupViewModel,
     onClose: () -> Unit,
     initialSection: String? = null,
     onDeleteOpenTabs: () -> Unit,
@@ -232,6 +229,13 @@ fun SettingsScreen(
     val context = LocalContext.current
     BackHandler(enabled = deleting || (section != null && deepLinked == null)) {
         if (!deleting) section = section.parent()
+    }
+    // Here and not on the General page: a backup or a passcode may finish after the person has moved on.
+    LaunchedEffect(backup) {
+        merge(backup.messages, viewModel.messages).collect { message ->
+            snackbar.currentSnackbarData?.dismiss()
+            launch { snackbar.showSnackbar(message) }
+        }
     }
     LaunchedEffect(clearResult) {
         clearResult?.let { result ->
@@ -304,10 +308,11 @@ fun SettingsScreen(
                 // key(): each page gets its own scroll state, so a text page opens at its top.
                 else -> key(current) { Column(content.verticalScroll(rememberScrollState()).padding(pagePadding)) {
                     when (current) {
-                        Section.GENERAL -> GeneralSettings(viewModel, onLanguages = { section = Section.TRANSLATIONS })
+                        Section.GENERAL -> GeneralSettings(viewModel, backup, onLanguages = { section = Section.TRANSLATIONS })
                         Section.TRANSLATIONS -> TranslationSettings(viewModel)
                         Section.TABS -> TabsSettings(viewModel)
-                        Section.APPEARANCE -> AppearanceSettings(viewModel, onMods = { section = Section.MODS })
+                        Section.APPEARANCE -> AppearanceSettings(viewModel, onMods = { section = Section.MODS }, onColourDial = { section = Section.COLOUR_DIAL })
+                        Section.COLOUR_DIAL -> ColourDialSettings(viewModel)
                         Section.MODS -> ModsSettings(viewModel, snackbar)
                         Section.PRIVACY -> PrivacySettings(viewModel,
                             onPasswords = { section = Section.PASSWORDS },
@@ -344,7 +349,7 @@ fun SettingsScreen(
 // -------------------------------------------------------------------------------------------------------------
 
 @Composable
-private fun GeneralSettings(viewModel: SettingsViewModel, onLanguages: () -> Unit) {
+private fun GeneralSettings(viewModel: SettingsViewModel, backup: BackupViewModel, onLanguages: () -> Unit) {
     val context = LocalContext.current
     val backgroundMedia by viewModel.playMediaInBackground.collectAsStateWithLifecycle()
     val enginePref by viewModel.searchEngine.collectAsStateWithLifecycle()
@@ -364,6 +369,7 @@ private fun GeneralSettings(viewModel: SettingsViewModel, onLanguages: () -> Uni
             runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
         }
     }
+    BackupSettings(backup)
     Group {
         SwitchRow("Play media in background", backgroundMedia, { viewModel.set(PrefKeys.PLAY_MEDIA_IN_BACKGROUND, it) })
         if (translationsSupported) {
@@ -415,6 +421,14 @@ private fun TabsSettings(viewModel: SettingsViewModel) {
             onSelect = { viewModel.set(PrefKeys.TAB_VIEW, it) },
         )
     }
+    val newTab by viewModel.newTabPage.collectAsStateWithLifecycle()
+    Group("New tab page") {
+        SegmentedGroup(
+            options = NewTabChoice.entries.map { it.pref to it.label },
+            selected = NewTabChoice.fromPref(newTab).pref,
+            onSelect = { viewModel.set(PrefKeys.NEW_TAB_PAGE, it) },
+        )
+    }
     Group("After closing the current tab, show") {
         RadioGroup(
             options = listOf(
@@ -437,7 +451,7 @@ private fun TabsSettings(viewModel: SettingsViewModel) {
 }
 
 @Composable
-private fun AppearanceSettings(viewModel: SettingsViewModel, onMods: () -> Unit) {
+private fun AppearanceSettings(viewModel: SettingsViewModel, onMods: () -> Unit, onColourDial: () -> Unit) {
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val toolbar by viewModel.toolbarPosition.collectAsStateWithLifecycle()
     val accent by viewModel.accent.collectAsStateWithLifecycle()
@@ -448,12 +462,10 @@ private fun AppearanceSettings(viewModel: SettingsViewModel, onMods: () -> Unit)
             onSelect = { viewModel.set(PrefKeys.THEME, it) },
         )
     }
-    Group(stringResource(R.string.onboarding_accent_label)) {
-        AccentSwatches(
-            selected = ZenAccent.fromPref(accent),
-            onSelect = { viewModel.set(PrefKeys.PALETTE, it.pref) },
-            modifier = Modifier.padding(horizontal = ZenSpacing.m, vertical = ZenSpacing.s),
-        )
+    val colourDots by viewModel.colourDots.collectAsStateWithLifecycle()
+    Group("Colour") {
+        QuickPicks(ZenAccent.fromPref(accent).takeIf { parseColourDots(colourDots).isEmpty() }, viewModel::pickAccent)
+        NavRow(null, "Colour dial", colourCount(colourDots), onClick = onColourDial)
     }
     val toolbarMode by viewModel.toolbarMode.collectAsStateWithLifecycle()
     Group(
@@ -486,8 +498,6 @@ private fun PrivacySettings(viewModel: SettingsViewModel, onPasswords: () -> Uni
     val cookies by viewModel.cookiePolicy.collectAsStateWithLifecycle()
     val httpsOnly by viewModel.httpsOnly.collectAsStateWithLifecycle()
     val gpc by viewModel.globalPrivacyControl.collectAsStateWithLifecycle()
-    val privatePasscode by viewModel.privateTabsPasscode.collectAsStateWithLifecycle()
-    var passcodeDialog by remember { mutableStateOf(false) }
     Group {
         NavRow(icon = null, title = "Passwords", value = null, onClick = onPasswords)
         NavRow(null, "Site settings", null) { onSiteSettings() }
@@ -519,23 +529,9 @@ private fun PrivacySettings(viewModel: SettingsViewModel, onPasswords: () -> Uni
             onChange = { viewModel.set(PrefKeys.GLOBAL_PRIVACY_CONTROL, it) },
             info = "Sends the Global Privacy Control signal. Sites decide whether to honour it.",
         )
-        NavRow(
-            icon = null,
-            title = "Hide private tabs with a passcode",
-            value = if (privatePasscode.isEmpty()) "Off" else "On",
-            onClick = { passcodeDialog = true },
-            info = "Type the passcode in the address bar to show private tabs.",
-        )
+        LockRows(viewModel)
     }
     ClearOnExitGroup(viewModel)
-    if (passcodeDialog) PrivatePasscodeDialog(
-        stored = privatePasscode,
-        onDismiss = { passcodeDialog = false },
-        onSave = { hash ->
-            viewModel.set(PrefKeys.PRIVATE_TABS_PASSCODE, hash)
-            passcodeDialog = false
-        },
-    )
 }
 
 @Composable
@@ -630,82 +626,6 @@ private fun ExtensionsSettings(viewModel: SettingsViewModel) {
             dismissButton = { TextButton(onClick = { removeId = null }) { Text("Cancel") } },
         )
     }
-}
-
-@Composable
-private fun PrivatePasscodeDialog(stored: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var changing by remember(stored) { mutableStateOf(stored.isEmpty()) }
-    var current by remember(stored) { mutableStateOf("") }
-    var passcode by remember(stored) { mutableStateOf("") }
-    var confirm by remember(stored) { mutableStateOf("") }
-    var wrong by remember(stored) { mutableStateOf(false) }
-    // PBKDF2 runs off the main thread; the scope dies with the dialog, so dismissing mid-hash drops the result.
-    val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    fun hashing(block: suspend () -> Unit) {
-        if (busy) return
-        busy = true
-        scope.launch { try { block() } finally { busy = false } }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Hide private tabs with a passcode") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {
-                if (changing) {
-                    PasscodeField("Passcode", passcode, { passcode = it }, enabled = !busy)
-                    PasscodeField("Confirm", confirm, { confirm = it }, enabled = !busy)
-                    Text("Use at least 4 characters. Letters, digits and symbols are allowed.",
-                        style = MaterialTheme.typography.bodyMedium)
-                } else {
-                    PasscodeField("Current passcode", current, { current = it; wrong = false }, isError = wrong, enabled = !busy)
-                    if (wrong) Text("Wrong passcode", color = MaterialTheme.colorScheme.error)
-                }
-            }
-        },
-        confirmButton = {
-            if (changing) {
-                TextButton(
-                    enabled = !busy && isValidPasscode(passcode) && passcode.trim() == confirm.trim(),
-                    onClick = { hashing { onSave(withContext(Dispatchers.Default) { hashPasscode(passcode) }) } },
-                ) { Text(if (busy) "Saving…" else "Save") }
-            } else {
-                Row {
-                    TextButton(enabled = !busy, onClick = {
-                        hashing {
-                            if (withContext(Dispatchers.Default) { passcodeMatches(current, stored) }) {
-                                changing = true
-                                current = ""
-                                wrong = false
-                            } else wrong = true
-                        }
-                    }) { Text(if (busy) "Checking…" else "Change") }
-                    TextButton(enabled = !busy, onClick = {
-                        hashing {
-                            if (withContext(Dispatchers.Default) { passcodeMatches(current, stored) }) onSave("") else wrong = true
-                        }
-                    }) { Text("Turn off") }
-                }
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-@Composable
-private fun PasscodeField(label: String, value: String, onChange: (String) -> Unit, isError: Boolean = false, enabled: Boolean = true) {
-    ZenTextField(
-        value = value,
-        enabled = enabled,
-        onValueChange = onChange,
-        label = label,
-        singleLine = true,
-        isError = isError,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        modifier = Modifier.fillMaxWidth(),
-    )
 }
 
 @Composable

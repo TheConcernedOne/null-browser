@@ -4,6 +4,9 @@
 
 package app.zen.browser.service
 
+import app.zen.browser.model.DownloadJob
+import app.zen.browser.model.DownloadJobState
+import app.zen.browser.model.Tab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -112,5 +115,69 @@ class DownloadNamingTest {
         assertEquals("1.5 KB", formatFileSize(1536))
         assertEquals("2.1 MB", formatFileSize(2_200_000))
         assertEquals("15 MB", formatFileSize(15L * 1024 * 1024))
+    }
+
+    private fun offer(id: String, secret: Boolean = false) = DownloadOffer(
+        id, "secret.pdf", "application/pdf", null, ByteArray(0).inputStream(), Tab(id = "tab-$id", url = "https://a.example/"), secret,
+    )
+
+    /** The group can be locked while the file still downloads, and opened again before it is done. */
+    @Test fun aLockedTabsDownloadStopsNamingItsFile() {
+        val secrets = SecretDownloads()
+        secrets.add(offer("a"))
+        secrets.add(offer("b"))
+        assertEquals("secret (1).pdf", secrets.label("a", "secret (1).pdf"))
+        assertEquals(listOf("a"), secrets.conceal({ it }) { it.id == "tab-a" })
+        assertEquals("reported once", emptyList<String>(), secrets.conceal({ it }) { it.id == "tab-a" })
+        secrets.conceal({ it }) { false }
+        assertEquals(PRIVATE_FILE_LABEL, secrets.label("a", "secret (1).pdf"))
+        assertEquals("secret.pdf", secrets.label("b", "secret.pdf"))
+    }
+
+    /** BUG-069: the copy from when the download began still said "no group". */
+    @Test fun aClosedTabsDownloadFollowsTheGroupItWasLastIn() {
+        val secrets = SecretDownloads()
+        secrets.add(offer("a"))
+        assertEquals(emptyList<String>(), secrets.conceal({ it.copy(parentId = "work") }) { false }) // moved into a group
+        assertEquals(listOf("a"), secrets.conceal({ null }) { it.parentId == "work" }) // closed, then the group is locked
+    }
+
+    private fun job(id: String) = DownloadJob(id = id, url = "https://a.example/secret.pdf", fileName = "secret.pdf", mimeType = "application/pdf",
+        destinationUri = "", totalBytes = null, bytesDone = 1, validator = null, state = DownloadJobState.PAUSED)
+
+    /** The process ended while the download was paused, and its tab is closed. */
+    @Test fun aRestoredDownloadStillFollowsItsGroup() {
+        val before = SecretDownloads()
+        before.add(offer("a"))
+        val moves = mutableListOf<Pair<String, String?>>()
+        repeat(2) { before.conceal({ it.copy(parentId = "work") }, { id, group -> moves += id to group }) { false } }
+        assertEquals("told once, for the stored row", listOf<Pair<String, String?>>("a" to "work"), moves)
+        val stored = before.toStore(job("a"))!!
+        assertEquals("tab-a" to "work", stored.sourceTabId to stored.sourceGroupId)
+
+        val after = SecretDownloads()
+        after.restore(stored)
+        assertEquals(stored, after.toStore(stored))
+        assertEquals(listOf("a"), after.conceal({ null }) { it.parentId == "work" })
+        assertNull("a secret download is not stored", after.toStore(stored))
+    }
+
+    /** BUG-068 */
+    @Test fun aRunningDownloadWithClearedHistoryIsNotStoredAgain() {
+        val secrets = SecretDownloads()
+        secrets.add(offer("a"))
+        secrets.add(offer("b"))
+        secrets.historyCleared("a")
+        assertNull(secrets.toStore(job("a")))
+        assertEquals("secret.pdf", secrets.toStore(job("b"))?.fileName)
+        assertEquals("cleared is not secret", "secret.pdf", secrets.label("a", "secret.pdf"))
+    }
+
+    @Test fun aPrivateDownloadIsNeverNamed() {
+        val secrets = SecretDownloads()
+        val offer = offer("a", secret = true)
+        secrets.add(offer)
+        assertEquals(PRIVATE_FILE_LABEL, offer.label())
+        assertEquals(PRIVATE_FILE_LABEL, secrets.label("a", "secret.pdf"))
     }
 }

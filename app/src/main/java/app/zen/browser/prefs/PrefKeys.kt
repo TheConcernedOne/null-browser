@@ -23,6 +23,10 @@ object PrefKeys {
     const val THEME = "zen.general.theme"
     /** Accent colour, a [app.zen.browser.ui.theme.ZenAccent] pref: "peach" (default) | "sage" | "sky" | "lavender" | "rose". */
     const val PALETTE = "zen.appearance.palette"
+    /** Colour dial: one to three "hue:strength" dots joined by ";" (ui/theme/ColourDial.kt). Empty: the plain ground and [PALETTE]. */
+    const val COLOUR_DOTS = "zen.appearance.colour_dots"
+    /** Speckle on the ground, 0 (default) to 100. */
+    const val COLOUR_GRAIN = "zen.appearance.colour_grain"
     /** "bottom" | "top" */
     const val TOOLBAR_POSITION = "zen.appearance.toolbar_position"
     const val HIDE_TOOLBAR_WHILE_SCROLLING = "zen.appearance.hide_toolbar_while_scrolling"
@@ -65,6 +69,8 @@ object PrefKeys {
     const val ACTIVE_WORKSPACE = "zen.workspaces.active"
     /** Tab manager layout: "grid" (default, like Firefox) | "list" */
     const val TAB_VIEW = "zen.tabs.view"
+    /** "essentials" (default) | "bookmarks" | "blank" */
+    const val NEW_TAB_PAGE = "zen.tabs.new_tab_page"
     const val CLOSE_INACTIVE_TABS = "zen.tabs.close_inactive"
 
     // Privacy and security (applied to the GeckoRuntime by EngineSettings)
@@ -76,6 +82,11 @@ object PrefKeys {
     const val GLOBAL_PRIVACY_CONTROL = "zen.privacy.gpc"
     /** Empty when off; otherwise a salted passcode hash. */
     const val PRIVATE_TABS_PASSCODE = "zen.privacy.private_tabs_passcode"
+    /**
+     * Default on, and no effect without a passcode: so private tabs that a passcode hid before this setting existed
+     * stay hidden. Off: only the tabs opened as locked private tabs are (ui/main/TabLocks.kt).
+     */
+    const val LOCK_ALL_PRIVATE_TABS = "zen.privacy.lock_all_private_tabs"
     const val SAVE_PASSWORDS = "zen.passwords.save"
     const val AUTOFILL_LOGINS = "zen.passwords.autofill"
     /** Lets system autofill services (Google Password Manager, Bitwarden) see page fields. Off: only Zen fills. */

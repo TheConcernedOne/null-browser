@@ -35,6 +35,9 @@ class ZenBrowserApp : Application(), Configuration.Provider {
     var isInBackground = false
         private set
 
+    /** Written by the browser, read by Settings. */
+    val privateSummary = MutableStateFlow(app.zen.browser.ui.main.PrivateSummary())
+
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
 
@@ -42,9 +45,12 @@ class ZenBrowserApp : Application(), Configuration.Provider {
 
     @Inject lateinit var database: app.zen.browser.db.ZenDatabase
 
+    /** The one store of page pictures: the browser and Clear on exit must share its lock. */
+    val thumbnails by lazy { app.zen.browser.ui.main.ThumbnailStore(this) }
+
     /** Clear on exit (small wins). */
-    val exitClear by lazy { app.zen.browser.privacy.ExitClear(this, database, preferencesRepository) {
-        app.zen.browser.privacy.clearBrowsingData(geckoRuntime, database, it)
+    val exitClear by lazy { app.zen.browser.privacy.ExitClear(this, database, preferencesRepository, thumbnails) {
+        app.zen.browser.privacy.clearBrowsingData(geckoRuntime, database, thumbnails, it)
     } }
 
     override val workManagerConfiguration: Configuration
@@ -73,6 +79,8 @@ class ZenBrowserApp : Application(), Configuration.Provider {
         INSTANCE = this
         // Once, so the first frame already shows the right toolbar mode (a small local DataStore read).
         if (isMainProcess()) runBlocking { app.zen.browser.prefs.migrateToolbarMode(preferencesRepository) }
+        if (isMainProcess()) app.zen.browser.service.Downloads.restore(this)
+        if (isMainProcess()) app.zen.browser.gecko.deleteOldUploads(app.zen.browser.gecko.uploadRoot(this))
         registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             private var started = 0
 

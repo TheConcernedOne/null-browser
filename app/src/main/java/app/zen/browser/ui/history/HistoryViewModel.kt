@@ -7,7 +7,13 @@ package app.zen.browser.ui.history
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import android.content.Context
+import app.zen.browser.ZenBrowserApp
 import app.zen.browser.db.HistoryDao
+import app.zen.browser.db.RecentlyClosedDao
+import app.zen.browser.service.Downloads
+import app.zen.browser.ui.main.RecentlyClosedStore
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -25,8 +31,15 @@ import javax.inject.Inject
 @HiltViewModel
 class HistoryViewModel @Inject constructor(
     private val historyDao: HistoryDao,
+    recentlyClosedDao: RecentlyClosedDao,
+    @ApplicationContext context: Context,
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
+    private val app = context as ZenBrowserApp
+    private val thumbnails = app.thumbnails
+    /** Closed tabs are history too: they leave with the addresses and the time range deleted here. */
+    private val recentlyClosed = RecentlyClosedStore(recentlyClosedDao)
+    private suspend fun deletePictures(ids: Set<String>) = ids.forEach { thumbnails.delete(it) }
     val query = savedStateHandle.getStateFlow("query", "")
     val entries = query.flatMapLatest { text ->
         if (text.isBlank()) historyDao.observeAll() else historyDao.search(text.trim())
@@ -43,7 +56,11 @@ class HistoryViewModel @Inject constructor(
     }
 
     fun delete(url: String) {
-        viewModelScope.launch(Dispatchers.IO) { historyDao.delete(url) }
+        viewModelScope.launch(Dispatchers.IO) {
+            historyDao.delete(url)
+            deletePictures(recentlyClosed.forgetUrl(url))
+            Downloads.forget(app) { it.url == url }
+        }
     }
 
     internal fun deleteRange(range: HistoryDeleteRange, onDone: (Boolean) -> Unit) {
@@ -54,6 +71,8 @@ class HistoryViewModel @Inject constructor(
             val success = try {
                 withContext(Dispatchers.IO) {
                     if (since == null) historyDao.deleteAll() else historyDao.deleteSince(since)
+                    deletePictures(recentlyClosed.deleteSince(since))
+                    Downloads.forget(app) { since == null || it.createdAt >= since }
                 }
                 true
             } catch (cancelled: CancellationException) {

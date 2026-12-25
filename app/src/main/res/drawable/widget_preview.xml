@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/widget_bg" />
+    <item android:drawable="@drawable/widget_well" android:gravity="center_vertical|fill_horizontal" android:height="48dp" android:left="8dp" android:right="120dp" />
+    <item android:drawable="@drawable/ic_widget_search" android:gravity="center_vertical|start" android:width="20dp" android:height="20dp" android:left="22dp" />
+    <item android:drawable="@drawable/widget_btn" android:gravity="center_vertical|end" android:width="48dp" android:height="48dp" android:end="64dp" />
+    <item android:drawable="@drawable/ic_widget_add" android:gravity="center_vertical|end" android:width="24dp" android:height="24dp" android:end="76dp" />
+    <item android:drawable="@drawable/widget_btn_private" android:gravity="center_vertical|end" android:width="48dp" android:height="48dp" android:end="8dp" />
+    <item android:drawable="@drawable/ic_widget_private" android:gravity="center_vertical|end" android:width="24dp" android:height="24dp" android:end="20dp" />
+</layer-list>

@@ -315,4 +315,12 @@ class EssentialsTest {
         val added = withEssential(OpenTabs(listOf(page("a").copy(url = "https://a.example/x?token=s3&k=1"))), "a")!!.essentials.single()
         assertEquals("https://a.example/x?k=1", added.homeUrl)
     }
+
+    @Test fun redditChallengeParamsGoOnRedditOnly() {
+        val challenge = "?solution=ab12&js_challenge=1&jsc_token=t0&jsc_orig_r=&captcha=1"
+        assertEquals("https://www.reddit.com/r/a", withoutOneTimeParams("https://www.reddit.com/r/a$challenge"))
+        assertEquals("https://old.reddit.com/r/a?sort=new", withoutOneTimeParams("https://old.reddit.com/r/a?sort=new&solution=ab12&js_challenge=1"))
+        assertEquals("https://a.example/x?solution=42&captcha=1", withoutOneTimeParams("https://a.example/x?solution=42&captcha=1"))
+        assertEquals("https://notreddit.com/x?solution=42", withoutOneTimeParams("https://notreddit.com/x?solution=42"))
+    }
 }

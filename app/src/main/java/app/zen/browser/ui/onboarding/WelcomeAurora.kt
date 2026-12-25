@@ -4,7 +4,6 @@
 
 package app.zen.browser.ui.onboarding
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -13,19 +12,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageShader
-import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import app.zen.browser.ui.theme.ZenTheme
+import app.zen.browser.ui.theme.grainBrush
 import kotlin.math.PI
 import kotlin.math.sin
-import kotlin.random.Random
 
 @Composable
 internal fun WelcomeAurora(motion: WelcomeMotion, modifier: Modifier = Modifier) {
@@ -45,14 +39,7 @@ internal fun WelcomeAurora(motion: WelcomeMotion, modifier: Modifier = Modifier)
             )
         }
     }
-    val grain = remember {
-        val random = Random(0x5A454E)
-        val pixels = IntArray(128 * 128) {
-            if (random.nextBoolean()) android.graphics.Color.WHITE else android.graphics.Color.BLACK
-        }
-        val bitmap = Bitmap.createBitmap(pixels, 128, 128, Bitmap.Config.ARGB_8888).asImageBitmap()
-        ShaderBrush(ImageShader(bitmap, TileMode.Repeated, TileMode.Repeated))
-    }
+    val grain = remember { grainBrush(128) }
     Canvas(modifier.drawWithCache {
         val ground = chrome.groundBrush(size.height)
         onDrawWithContent {

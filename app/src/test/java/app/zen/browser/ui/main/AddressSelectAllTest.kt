@@ -9,17 +9,29 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** Source checks: the behaviour needs the Compose text field, which a unit test cannot drive. */
 class AddressSelectAllTest {
-    @Test fun pendingSelectAllSurvivesOnlySelectionMoves() {
-        assertTrue(keepSelectAll(true, "example.com", "example.com"))
-        assertFalse(keepSelectAll(true, "example.com", "x"))
-        assertFalse(keepSelectAll(false, "a", "a"))
-    }
+    private val chrome = File("src/main/java/app/zen/browser/ui/main/ZenChrome.kt").readText()
+    private val field = File("src/main/java/app/zen/browser/ui/main/AddressField.kt").readText()
 
     /** The selection is made in onFocusChanged, not a frame later where a typed key could already be in the field. */
     @Test fun selectAllHappensOnFocusNotAFrameLater() {
-        val src = File("src/main/java/app/zen/browser/ui/main/ZenChrome.kt").readText()
-        assertTrue(src.substringAfter(".onFocusChanged {").substringBefore("singleLine").contains("selectAllPending = true"))
-        assertFalse(src.substringAfter("LaunchedEffect(focused)").substringBefore("} else {").contains("selectAllPending = true"))
+        assertTrue(chrome.substringAfter(".onFocusChanged {").substringBefore("inputTransformation").contains("field.focusGained()"))
+        assertTrue(field.substringAfter("fun focusGained()").substringBefore("\n").contains("selectAllPending = true"))
+        assertFalse(chrome.substringAfter("LaunchedEffect(focused)").substringBefore("} else {").contains("focusGained"))
+    }
+
+    /** A selection-only change keeps everything selected while pending; any text change ends it. */
+    @Test fun pendingSelectAllIsKeptInsideTheEdit() {
+        val body = field.substringAfter("val transformation").substringBefore("changes.changeCount == 0 ||")
+        assertTrue(body.contains("if (changes.changeCount == 0) { selectAll()"))
+        assertTrue(body.contains("selectAllPending = false"))
+    }
+
+    /** Completion is applied inside the key's own edit, never by a later write of the whole field (the lost-key race). */
+    @Test fun fieldIsStateBasedAndNeverRewrittenAfterAKey() {
+        assertFalse(chrome.contains("TextFieldValue"))
+        assertFalse(chrome.contains("LaunchedEffect(suggestions"))
+        assertTrue(chrome.contains("inputTransformation = field.transformation"))
     }
 }

@@ -114,6 +114,7 @@ fun swipeEntries(tabs: List<Tab>, groups: List<TabFolder>, isPrivate: Boolean): 
         when (card) {
             is TrayEntry.Single -> listOf(entry(card.tab, null))
             is TrayEntry.Group -> card.tabs.map { entry(it, card.group) }
+            is TrayEntry.Locked -> emptyList()
         }
     }
 }

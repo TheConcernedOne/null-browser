@@ -94,6 +94,69 @@ class BackupSanitiseTest {
         assertEquals("the live database is untouched", 1, count(live, "logins"))
     }
 
+    /** What an export leaves out besides logins, with what stays next to it. */
+    private fun databaseWithSecrets(): File = liveDatabase().also { file ->
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            db.execSQL("CREATE TABLE tab_folders (id TEXT PRIMARY KEY, title TEXT, isLocked INTEGER)")
+            db.execSQL("CREATE TABLE tabs (id TEXT PRIMARY KEY, parentId TEXT, isIncognito INTEGER)")
+            db.execSQL("CREATE TABLE recently_closed (id TEXT PRIMARY KEY, parentId TEXT, sessionState TEXT)")
+            db.execSQL("CREATE TABLE download_jobs (id TEXT PRIMARY KEY, url TEXT)")
+            db.execSQL("INSERT INTO tab_folders VALUES ('open', 'Work', 0), ('locked', 'hidden-group-name', 1)")
+            db.execSQL("INSERT INTO tabs VALUES ('a', NULL, 0), ('b', 'open', 0), ('c', 'locked', 0), ('p', NULL, 1)")
+            db.execSQL("INSERT INTO recently_closed VALUES ('x', 'open', 'page-history'), ('y', 'locked', NULL)")
+            db.execSQL("INSERT INTO download_jobs VALUES ('j', 'https://download.example/')")
+        }
+    }
+
+    private fun staged(filesDir: File) = File(filesDir, "${DbBackup.STAGING_DIR}/${DbBackup.DB_NAME}")
+
+    private fun ids(file: File, table: String): List<String> =
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            db.rawQuery("SELECT id FROM $table ORDER BY id", null).use { List(it.count) { _ -> it.moveToNext(); it.getString(0) } }
+        }
+
+    @Test fun lockedGroupsPrivateTabsAndDownloadsAreLeftOut() {
+        val live = databaseWithSecrets()
+        val filesDir = tmp.newFolder("files").also(::livePreferences)
+        DbBackup.stageSanitised(live, filesDir)
+        val copy = staged(filesDir)
+        val text = String(copy.readBytes(), Charsets.ISO_8859_1)
+        assertEquals(listOf("open"), ids(copy, "tab_folders"))
+        assertEquals(listOf("a", "b"), ids(copy, "tabs"))
+        assertEquals(listOf("x"), ids(copy, "recently_closed"))
+        assertEquals(emptyList<String>(), ids(copy, "download_jobs"))
+        for (secret in listOf("hidden-group-name", "page-history", "download.example")) assertFalse(secret, text.contains(secret))
+        assertEquals("the live database is untouched", listOf("a", "b", "c", "p"), ids(live, "tabs"))
+    }
+
+    @Test fun lockedGroupsStayWithAPasswordOrWithoutAPasscode() {
+        val live = databaseWithSecrets()
+        val filesDir = tmp.newFolder("files").also(::livePreferences)
+        DbBackup.stageSanitised(live, filesDir, verifiedPasscode = "aabb:ccdd")
+        assertEquals(listOf("a", "b", "c"), ids(staged(filesDir), "tabs"))
+        assertEquals(listOf("locked", "open"), ids(staged(filesDir), "tab_folders"))
+
+        val noPasscode = tmp.newFolder("files2")
+        DbBackup.stageSanitised(live, noPasscode)
+        assertEquals("nothing is locked without a passcode", listOf("a", "b", "c"), ids(staged(noPasscode), "tabs"))
+    }
+
+    /** The passcode can change behind the file picker. */
+    @Test fun nothingIsExportedOnAPasscodeThatIsNoLongerTheOne() {
+        val live = databaseWithSecrets()
+        val filesDir = tmp.newFolder("files").also(::livePreferences)
+        DbBackup.stageSanitised(live, filesDir, verifiedPasscode = "old:hash")
+        assertFalse(staged(filesDir).exists())
+    }
+
+    @Test fun unreadableSettingsCountAsLocked() {
+        val live = databaseWithSecrets()
+        val filesDir = tmp.newFolder("files")
+        File(filesDir, DbBackup.PREFERENCES_PATH).apply { parentFile!!.mkdirs(); writeText("garbage") }
+        DbBackup.stageSanitised(live, filesDir)
+        assertEquals(listOf("a", "b"), ids(staged(filesDir), "tabs"))
+    }
+
     @Test fun databaseWithoutLoginsTableIsStillStaged() {
         val live = liveDatabase(withLogins = false)
         val filesDir = tmp.newFolder("files")

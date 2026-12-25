@@ -10,7 +10,6 @@ import app.zen.browser.importer.FirefoxLogin
 import app.zen.browser.importer.ImportResult
 import app.zen.browser.importer.LoginImportKey
 import app.zen.browser.importer.ParsedImport
-import app.zen.browser.model.LoginException
 import app.zen.browser.model.SavedLogin
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
@@ -43,10 +42,7 @@ class LoginRepository internal constructor(
         return !privateMode && prefs.get(PrefKeys.SAVE_PASSWORDS, true) && !dao.isException(normalized)
     }
 
-    suspend fun neverSave(origin: String) {
-        loginOrigin(origin)?.let { dao.addException(LoginException(it)) }
-    }
-
+    /** Sites from the former "Never for this site" button; they are still honoured. */
     suspend fun removeException(origin: String) = dao.removeException(origin)
     suspend fun delete(guid: String) = dao.delete(guid)
 
@@ -66,8 +62,17 @@ class LoginRepository internal constructor(
         val origin = loginOrigin(input.origin) ?: return null
         val byGuid = input.guid?.let { dao.get(it) }
         if (byGuid != null && byGuid.origin == origin) return byGuid
-        return dao.forOrigin(origin).firstOrNull {
-            it.username == input.username && it.httpRealm == input.httpRealm && it.formActionOrigin == actionOrigin(input.formActionOrigin)
+        val rows = dao.forOrigin(origin)
+        val action = actionOrigin(input.formActionOrigin)
+        fun sameForm(row: SavedLogin) = row.httpRealm == input.httpRealm && row.formActionOrigin == action
+        // A generated password has neither user name nor action yet: only the same password makes it the same login, or a
+        // second suggestion for the site would replace the first.
+        val generated = input.username.isEmpty() && action == "" && input.httpRealm == null
+        if (!generated) rows.firstOrNull { it.username == input.username && sameForm(it) }?.let { return it }
+        // A generated password is saved before the user name and the form's action are known (an empty action); when the
+        // form is sent with them it is the same login.
+        return rows.firstOrNull {
+            it.username.isEmpty() && (sameForm(it) || it.formActionOrigin == "" && input.httpRealm == null) && decrypt(it) == input.password
         }
     }
 

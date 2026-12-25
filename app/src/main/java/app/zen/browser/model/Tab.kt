@@ -54,6 +54,8 @@ data class TabFolder(
     val isExpanded: Boolean = true,
     val sortOrder: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
+    /** Its tabs are hidden until the passcode is typed (ui/main/TabLocks.kt). No effect while there is no passcode. */
+    @ColumnInfo(defaultValue = "0") val isLocked: Boolean = false,
 )
 
 @Serializable

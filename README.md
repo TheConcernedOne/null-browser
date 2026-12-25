@@ -29,7 +29,7 @@
 <h2 align="center">Features</h2>
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/panel-features-1-dark.png"><img src="docs/readme/panel-features-1-light.png" alt="Essentials: Your 8 favourite sites, always one tap away. Tabs: Groups, pinned tabs, search and Undo. Private tabs: Not saved, with an optional passcode. Full-screen browsing: Swipe up for the address bar. Add-ons: uBlock Origin and other Firefox add-ons. Privacy: Tracking protection and HTTPS-Only mode." width="380"></picture><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/panel-features-2-dark.png"><img src="docs/readme/panel-features-2-light.png" alt="Passwords: Encrypted on the phone, with autofill. Import from Firefox: Bookmarks, history and passwords. Reader view: Clean articles without the clutter. Translation: Pages translated on the phone. Media: Background audio and picture-in-picture. Your look: Light or dark, five accent colours." width="380"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/panel-features-1-dark.png"><img src="docs/readme/panel-features-1-light.png" alt="Essentials and new tab: Your sites, bookmarks or a blank page. Tabs: Groups, pins, Undo, locked groups. Glance: Peek at a link without leaving the page. Compact mode: One setting for how much toolbar you see. Bookmarks: Folders, and a new-tab page to match. Add-ons and Mods: uBlock Origin and layout options. Home screen: Search widget and icon shortcuts." width="380"></picture><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/panel-features-2-dark.png"><img src="docs/readme/panel-features-2-light.png" alt="Private tabs: Not saved; lock some with a passcode. Passwords: Encrypted, with autofill and generator. Privacy: Tracking protection and clear on exit. Backup: To a file, with an optional password. Your look: Light or dark, a colour dial, grain. Reading: Reader, translation, save as PDF. Downloads: Pause, resume and retry." width="380"></picture>
 </p>
 
 <p align="center">No account, and the app sends no usage data. The engine still downloads Safe Browsing lists,<br>and Android may back up your settings, tabs, history and bookmarks. Details are in the <a href="PRIVACY.md">privacy notice</a>.</p>
@@ -37,12 +37,12 @@
 <h2 align="center">Coming soon</h2>
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/panel-soon-1-dark.png"><img src="docs/readme/panel-soon-1-light.png" alt="Glance: Peek at a link without leaving the page. Compact mode: One setting for how much toolbar you see. Launcher shortcuts: New tab or private tab from the app icon. Save as PDF: Keep a page to read later." width="380"></picture><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/panel-soon-2-dark.png"><img src="docs/readme/panel-soon-2-light.png" alt="Clear on exit: Leave nothing behind when you close the app. Desktop site per website: Remembered for each site. Bookmark folders: And a new-tab page to match. Mods: Options for layout, reading and gestures." width="380"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/panel-soon-1-dark.png"><img src="docs/readme/panel-soon-1-light.png" alt="Boosts: Make a site look and read your way. Split view: Two pages on one screen." width="380"></picture>
 </p>
 
 ## Install
 
-1. Download `pocket-zen-v1.1.0.apk` (101 MB) from [Releases](https://github.com/oauracle/pocket-zen/releases/latest).
+1. Download `pocket-zen-v1.2.0.apk` (102 MB) from [Releases](https://github.com/oauracle/pocket-zen/releases/latest).
 2. Open it and allow installs from that source.
 
 Coming from v0.6.1 or older? This version is signed with a different key, so Android will not install it over those. Uninstalling the old app deletes its tabs, bookmarks, passwords and settings.

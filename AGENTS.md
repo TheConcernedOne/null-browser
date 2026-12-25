@@ -24,7 +24,7 @@ Pocket Zen (independent community project, MPL 2.0; repo `oauracle/pocket-zen`):
 7. **Disagreement:** don't accept another agent's conclusion on authority. Re-check the source, or run the test.
 8. **Bug log:** before fixing a bug or build failure, search `orchestration/BUGLOG.md` for the error text or file. After fixing it (or after a failed attempt), append an entry in its format, including what did not work.
 
-9. **UI look:** no hard border lines on cards, tiles, buttons or sheets; depth comes from light, highlight and shadow (`DESIGN.md` "Elevation & Depth"). Welcome and first-run text is one short line. No helper text under titles or rows; where a name is not enough, an (i) opens one short line.
+9. **UI look:** no hard border lines on cards, tiles, buttons or sheets; depth comes from light, highlight and shadow (`DESIGN.md` "Elevation & Depth"). Welcome and first-run text is one short line. No helper text under titles or rows; where a name is not enough, an (i) opens one short line. A prompt has at most two buttons (owner, 2026-12-25).
 
 ## Lanes (who does what)
 This section and the two below are the only source for who does what; `CLAUDE.md` and `docs/WORKFLOW.md` point here.

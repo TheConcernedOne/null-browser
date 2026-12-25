@@ -11,18 +11,20 @@
   .\orchestration\bin\install-phone.ps1                       # debug APK of this checkout
   .\orchestration\bin\install-phone.ps1 -Apk app\build\outputs\apk\geckoview\release\pocket-zen-vX.Y.Z.apk
   .\orchestration\bin\install-phone.ps1 -Serial <ip>:<port>
+  .\orchestration\bin\install-phone.ps1 -Apk <test copy apk> -Package app.zen.browser.test
 #>
 [CmdletBinding()]
 param(
   [string]$Apk,
-  [string]$Serial
+  [string]$Serial,
+  # The side-by-side test copy is app.zen.browser.test; pass its APK with -Apk.
+  [string]$Package = 'app.zen.browser'
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 if (-not $Apk) { $Apk = Join-Path $root 'app\build\outputs\apk\geckoview\debug\app-geckoview-debug.apk' }
 if (-not (Test-Path $Apk)) { throw "APK not found: $Apk" }
 $adb = @(); if ($Serial) { $adb = @('-s', $Serial) }
-$pkg = 'app.zen.browser'
 
 Write-Host "== install -r $Apk (accept the 'Install via USB' prompt on a Xiaomi phone)"
 # PowerShell 5.1 turns native stderr into errors; keep going so a failure is reported, not thrown.
@@ -31,9 +33,9 @@ $out = & adb @adb install -r $Apk 2>&1 | Out-String
 Write-Host $out.Trim()
 if ($out -notmatch 'Success') { Write-Host '== install failed; nothing compiled'; exit 1 }
 
-Write-Host "== compile -m speed -f $pkg"
-& adb @adb shell cmd package compile -m speed -f $pkg
+Write-Host "== compile -m speed -f $Package"
+& adb @adb shell cmd package compile -m speed -f $Package
 
-& adb @adb shell "dumpsys package $pkg | grep -E 'firstInstallTime|lastUpdateTime'"
+& adb @adb shell "dumpsys package $Package | grep -E 'firstInstallTime|lastUpdateTime'"
 Write-Host '== dexopt status (expect speed or verify, not run-from-apk):'
-& adb @adb shell "dumpsys package dexopt | grep -A3 '\[$pkg\]' | grep status"
+& adb @adb shell "dumpsys package dexopt | grep -A3 '\[$Package\]' | grep status"

@@ -10,8 +10,11 @@ import androidx.lifecycle.MutableLiveData
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.zen.browser.db.ZenDatabase
+import app.zen.browser.gecko.generatedEntry
+import app.zen.browser.gecko.toInput
 import app.zen.browser.importer.FirefoxLoginsCsv
 import app.zen.browser.importer.ImportResult
+import app.zen.browser.model.LoginException
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
 import javax.crypto.KeyGenerator
@@ -64,6 +67,53 @@ class LoginRepositoryTest {
         assertTrue(repository.fetch("http://accounts.example.com").isEmpty())
     }
 
+    @Test fun aUserNameThatComesAfterAGeneratedPasswordUpdatesTheSameLogin() = runTest {
+        val form = "https://accounts.example.com"
+        assertTrue(repository.save(LoginInput(null, form, form, null, "", "Gen-3rat-ed77-Pass"), 100))
+        val first = database.loginDao().getAll().single()
+        assertTrue(repository.save(LoginInput(null, form, form, null, "sam", "Gen-3rat-ed77-Pass"), 200))
+        val row = database.loginDao().getAll().single()
+        assertEquals(first.guid, row.guid)
+        assertEquals("sam", row.username)
+        assertEquals("Gen-3rat-ed77-Pass", repository.decrypt(row))
+        // A different password for a named account is a different login, as before.
+        repository.save(LoginInput(null, form, form, null, "lee", "Other-2pass-xx88"), 300)
+        assertEquals(2, database.loginDao().getAll().size)
+    }
+
+    /** BUG-086: Gecko's option has no site, so the entry is built from the page; the sent form then completes the same login. */
+    @Test fun aGeneratedPasswordIsSavedForThePageAndCompletedByTheSentForm() = runTest {
+        val site = "https://accounts.example.com"
+        val entry = generatedEntry(site, "Gen-3rat-ed77-Pass")
+        assertTrue(repository.canSave(entry.origin, privateMode = false))
+        assertTrue(repository.save(entry.toInput(), 100))
+        val first = database.loginDao().getAll().single()
+        assertEquals(site, first.origin)
+        assertEquals("", first.formActionOrigin)
+        assertTrue(repository.save(LoginInput(null, site, "https://login.example.com", null, "sam", "Gen-3rat-ed77-Pass"), 200))
+        val row = database.loginDao().getAll().single()
+        assertEquals(first.guid, row.guid)
+        assertEquals("sam", row.username)
+        assertEquals("https://login.example.com", row.formActionOrigin)
+        // Another password on the same site stays a login of its own.
+        repository.save(entry.toInput(), 300)
+        repository.save(LoginInput(null, site, "https://login.example.com", null, "lee", "Other-2pass-xx88"), 400)
+        assertEquals(3, database.loginDao().getAll().size)
+    }
+
+    /** BUG-105: two sign-up pages of one site can each have a suggestion waiting. */
+    @Test fun aSecondGeneratedPasswordNeverReplacesTheFirst() = runTest {
+        val site = "https://accounts.example.com"
+        repository.save(generatedEntry(site, "First-1111-aaaa-bbbb").toInput(), 100)
+        repository.save(generatedEntry(site, "Second-2222-cccc-dddd").toInput(), 200)
+        repository.save(generatedEntry(site, "Second-2222-cccc-dddd").toInput(), 250) // Gecko's own callback for the same one
+        assertEquals(setOf("First-1111-aaaa-bbbb", "Second-2222-cccc-dddd"), repository.fetch().map { it.password }.toSet())
+        repository.save(LoginInput(null, site, site, null, "sam", "First-1111-aaaa-bbbb"), 300)
+        repository.save(LoginInput(null, site, site, null, "lee", "Second-2222-cccc-dddd"), 400)
+        assertEquals(mapOf("sam" to "First-1111-aaaa-bbbb", "lee" to "Second-2222-cccc-dddd"), repository.fetch().associate { it.username to it.password })
+        assertEquals(2, database.loginDao().getAll().size)
+    }
+
     @Test fun updateWithoutGuidMatchesAccountAndAnotherUsernameCreatesAnotherLogin() = runTest {
         repository.save(login(), 100)
         repository.save(login("updated"), 200)
@@ -91,9 +141,9 @@ class LoginRepositoryTest {
         assertTrue(repository.fetch("example.com").isEmpty())
     }
 
-    @Test fun neverSaveIsPersistentCanonicalAndSpecificToTheOrigin() = runTest {
+    @Test fun aNeverSaveSiteIsHonouredForItsOriginOnlyAndCanBeRemoved() = runTest {
         repository.save(login(), 100)
-        repository.neverSave("HTTPS://ACCOUNTS.EXAMPLE.COM:443/login")
+        database.loginDao().addException(LoginException("https://accounts.example.com"))
         assertEquals(listOf("https://accounts.example.com"), database.loginDao().observeExceptions().first())
         assertFalse(repository.canSave("https://accounts.example.com/other", false))
         assertFalse(repository.save(login("new"), 200))

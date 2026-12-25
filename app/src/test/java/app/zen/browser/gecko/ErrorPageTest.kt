@@ -4,6 +4,7 @@
 
 package app.zen.browser.gecko
 
+import java.io.File
 import java.net.URLDecoder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,6 +21,16 @@ class ErrorPageTest {
         assertFalse("raw spaces/plus must be percent-encoded", uri.removePrefix(ERROR_PAGE_PREFIX).contains(' '))
         // Copy is HTML-escaped, so the apostrophe appears as an entity.
         assertTrue(decode(uri).contains("Can&#39;t reach this site"))
+    }
+
+    /** The page draws the logo itself, so a new logo must reach it too. */
+    @Test
+    fun showsTheLogoOfTheApp() {
+        val paths = Regex("android:pathData=\"([^\"]+)\"").findAll(File("src/main/res/drawable/ic_pocket_zen.xml").readText()).map { it.groupValues[1] }.toList()
+        assertEquals(6, paths.size) // tile, thin edge and four pentagons
+        val html = decode(errorPageDataUri("https://example.com/", LoadFailure.OFFLINE))
+        for (path in paths - paths[1]) assertTrue(path, html.contains("d=\"$path\""))
+        assertFalse(html.contains("<circle"))
     }
 
     @Test
