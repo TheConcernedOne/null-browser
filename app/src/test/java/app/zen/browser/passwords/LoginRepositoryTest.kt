@@ -101,6 +101,19 @@ class LoginRepositoryTest {
         assertEquals(3, database.loginDao().getAll().size)
     }
 
+    /** BUG-105: two sign-up pages of one site can each have a suggestion waiting. */
+    @Test fun aSecondGeneratedPasswordNeverReplacesTheFirst() = runTest {
+        val site = "https://accounts.example.com"
+        repository.save(generatedEntry(site, "First-1111-aaaa-bbbb").toInput(), 100)
+        repository.save(generatedEntry(site, "Second-2222-cccc-dddd").toInput(), 200)
+        repository.save(generatedEntry(site, "Second-2222-cccc-dddd").toInput(), 250) // Gecko's own callback for the same one
+        assertEquals(setOf("First-1111-aaaa-bbbb", "Second-2222-cccc-dddd"), repository.fetch().map { it.password }.toSet())
+        repository.save(LoginInput(null, site, site, null, "sam", "First-1111-aaaa-bbbb"), 300)
+        repository.save(LoginInput(null, site, site, null, "lee", "Second-2222-cccc-dddd"), 400)
+        assertEquals(mapOf("sam" to "First-1111-aaaa-bbbb", "lee" to "Second-2222-cccc-dddd"), repository.fetch().associate { it.username to it.password })
+        assertEquals(2, database.loginDao().getAll().size)
+    }
+
     @Test fun updateWithoutGuidMatchesAccountAndAnotherUsernameCreatesAnotherLogin() = runTest {
         repository.save(login(), 100)
         repository.save(login("updated"), 200)
