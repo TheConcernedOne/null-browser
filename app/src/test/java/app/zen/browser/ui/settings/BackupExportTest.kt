@@ -5,6 +5,7 @@
 package app.zen.browser.ui.settings
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.LiveData
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -12,8 +13,15 @@ import app.zen.browser.db.ZenDatabase
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.prefs.hashPasscode
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,9 +30,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Locked groups never go into a file without a password, whatever happens on the sheet meanwhile. */
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
 class BackupExportTest {
@@ -55,7 +65,7 @@ class BackupExportTest {
         assertTrue(confirmed.await())
         val export = backup.export!!
         assertEquals("password1", String(export.password!!))
-        assertTrue(export.lockedGroups)
+        assertEquals(form.lockedBy, export.verifiedPasscode)
     }
 
     @Test fun aWrongPasscodeExportsNothing() = runBlocking<Unit> {
@@ -66,7 +76,25 @@ class BackupExportTest {
     }
 
     @Test fun anUnprotectedFileNeverTakesLockedGroups() {
-        assertFalse(BackupViewModel.Export(password = null, lockedGroups = true).lockedGroups)
-        assertTrue(BackupViewModel.Export(password = CharArray(8), lockedGroups = true).lockedGroups)
+        assertNull(BackupViewModel.Export(password = null, verifiedPasscode = "hash").verifiedPasscode)
+        assertEquals("hash", BackupViewModel.Export(password = CharArray(8), verifiedPasscode = "hash").verifiedPasscode)
+    }
+
+    @Test fun thePasswordIsWipedWhenTheFileCannotBeOpened() {
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        try {
+            runBlocking {
+                form(typed = "")
+                assertTrue(backup.confirmExport())
+                val password = backup.export!!.password!!
+                val uri = Uri.parse("content://gone/backup.zbk")
+                shadowOf(app.contentResolver).registerOutputStreamSupplier(uri) { throw IllegalStateException("gone") }
+                backup.saveBackup(uri)
+                assertEquals("Could not save the backup", withTimeout(10_000) { backup.messages.first() })
+                withTimeout(10_000) { while (password.any { it != '\u0000' }) delay(10) }
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 }

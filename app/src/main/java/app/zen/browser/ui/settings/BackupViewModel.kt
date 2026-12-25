@@ -109,9 +109,9 @@ class BackupViewModel @Inject constructor(
     val restore = _restore.asStateFlow()
 
     /** The choice made in the sheet, waiting for the file picker. Lost when the app is killed meanwhile. */
-    internal class Export(val password: CharArray?, lockedGroups: Boolean) {
-        /** Never in a file that anyone can open. */
-        val lockedGroups = lockedGroups && password != null
+    internal class Export(val password: CharArray?, verifiedPasscode: String?) {
+        /** The hash the passcode was checked against, to take the locked groups along. Never in a file that anyone can open. */
+        val verifiedPasscode = verifiedPasscode.takeIf { password != null }
     }
     internal var export: Export? = null
         private set
@@ -143,7 +143,7 @@ class BackupViewModel @Inject constructor(
         if (this.form !== form) return false // closed meanwhile
         if (lockedGroups == null) { form.passcode = ""; form.wrongPasscode = true; return false }
         export?.password?.fill('\u0000')
-        export = Export(if (protect) password.toCharArray() else null, lockedGroups)
+        export = Export(if (protect) password.toCharArray() else null, form.lockedBy.takeIf { lockedGroups })
         this.form = null
         return true
     }
@@ -155,8 +155,8 @@ class BackupViewModel @Inject constructor(
         save(uri, "Backup saved", "Could not save the backup") { out ->
             // Without the choice (the app was killed behind the picker) an unprotected file could be the wrong one.
             val export = checkNotNull(chosen) { "The export was not confirmed" }
-            try { writeBackup(out, export) } finally { export.password?.fill('\u0000') }
-        }
+            writeBackup(out, export)
+        }.invokeOnCompletion { chosen?.password?.fill('\u0000') } // also when no file could be opened, or nothing ran at all
     }
 
     fun saveBookmarks(uri: Uri?) {
@@ -172,7 +172,7 @@ class BackupViewModel @Inject constructor(
         _messages.trySend("Couldn't open the file picker. Try again.")
     }
 
-    private fun save(uri: Uri, saved: String, failed: String, write: suspend (OutputStream) -> Unit) {
+    private fun save(uri: Uri, saved: String, failed: String, write: suspend (OutputStream) -> Unit): Job =
         viewModelScope.launch {
             // Leaving Settings does not stop it: a half-written file would look like a backup.
             val ok = withContext(NonCancellable + Dispatchers.IO) {
@@ -193,13 +193,12 @@ class BackupViewModel @Inject constructor(
             }
             _messages.send(if (ok) saved else failed)
         }
-    }
 
     private fun writeBackup(out: OutputStream, export: Export) {
         val app = getApplication<Application>()
         val dir = File(DbBackup.workDir(app), "export")
         try {
-            DbBackup.stageSanitised(app.getDatabasePath(DbBackup.DB_NAME), app.filesDir, dir, keepLockedGroups = export.lockedGroups) { from, to ->
+            DbBackup.stageSanitised(app.getDatabasePath(DbBackup.DB_NAME), app.filesDir, dir, verifiedPasscode = export.verifiedPasscode) { from, to ->
                 database.runInTransaction(Runnable { DbBackup.copyDatabase(from, to) })
             }
             val data = File(dir, DbBackup.DB_NAME)

@@ -288,6 +288,21 @@ class DbBackupTest {
         }
     }
 
+    /** The copies aside were deleted as leftovers, or every start failed. */
+    @Test
+    fun restore_withADamagedMarker_putsTheOriginalsBack() {
+        for ((index, text) in listOf("", "\u0000\u0000\u0000", "true\nfalse", "true unknown.db").withIndex()) {
+            val phone = phone("damaged$index")
+            for (name in names) live(phone, name).let { it.renameTo(File("${it.path}.restore-old")) }
+            live(phone, DbBackup.DB_NAME).writeText("new database")
+            File(phone, "databases/${DbBackup.DB_NAME}.restore-marker").writeText(text)
+            File(phone, "restore").deleteRecursively()
+            assertFalse(start(phone))
+            assertEquals("marker $index", before, data(phone))
+            assertNothingLeftBehind("marker $index", phone)
+        }
+    }
+
     @Test
     fun restore_failingOnAFreshInstall_leavesNoHalf() {
         val phone = phone("fresh")

@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.withLock
 const val RECENTLY_CLOSED_LIMIT = 25
 const val RECENTLY_CLOSED_MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000
 private const val EXPIRY_CHECK_MS = 60_000L
+private const val MIN_WAIT_MS = 1_000L
 
 /**
  * Recently closed tabs, kept in Room so they survive a restart: the last [RECENTLY_CLOSED_LIMIT] closed in the last 30
@@ -34,9 +35,12 @@ internal class RecentlyClosedStore(private val dao: RecentlyClosedDao, private v
         while (true) {
             val listed = rows.filter { it.closedAt >= oldest() }
             emit(listed.map { it.toTab() })
-            val nextExpiry = (listed.minOfOrNull { it.closedAt } ?: break) + RECENTLY_CLOSED_MAX_AGE_MS + 1
-            // At most a minute: delay() stands still while the phone sleeps, the clock does not.
-            delay((nextExpiry - clock()).coerceAtMost(EXPIRY_CHECK_MS))
+            val oldest = listed.minOfOrNull { it.closedAt } ?: break
+            val now = clock()
+            // A stored time can be anything, so one in the future counts as now: no overflow.
+            val left = RECENTLY_CLOSED_MAX_AGE_MS + 1 - (now - minOf(oldest, now))
+            // At most a minute: delay() stands still while the phone sleeps, the clock does not. Never zero: that would spin.
+            delay(left.coerceIn(MIN_WAIT_MS, EXPIRY_CHECK_MS))
         }
     }.distinctUntilChanged()
 

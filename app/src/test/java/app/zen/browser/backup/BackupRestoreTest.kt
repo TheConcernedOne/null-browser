@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.lifecycle.LiveData
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -160,6 +161,33 @@ class BackupRestoreTest {
         assertEquals(emptyList<String>(), column(restored, "SELECT id FROM download_jobs"))
     }
 
+    /** A closing time near the largest number froze the app at every start. */
+    @Test fun numbersOutOfRangeAreBroughtBackIntoIt() = runTest {
+        val times = listOf("tabs" to "lastAccessed", "tabs" to "createdAt", "tab_folders" to "createdAt", "bookmarks" to "createdAt",
+            "bookmark_folders" to "createdAt", "history" to "lastVisitedAt", "recently_closed" to "closedAt",
+            "recently_closed" to "lastAccessed", "recently_closed" to "createdAt")
+        val numbers = listOf("tabs" to "sortOrder", "tabs" to "scrollY", "tab_folders" to "sortOrder", "bookmark_folders" to "sortOrder",
+            "history" to "visitCount", "recently_closed" to "sortOrder")
+        suspend fun restoredWith(value: Long) = restore(database((times + numbers).map { (table, column) -> "UPDATE $table SET $column = $value" }) { made ->
+            made.folderDao().insertFolder(TabFolder(id = "g", title = "Open"))
+            made.tabDao().insertTab(Tab(id = "t"))
+            made.bookmarkDao().createFolder("Reading", 5)
+            made.bookmarkDao().add(Bookmark("https://example.com/a", "A", 5))
+            made.historyDao().recordVisit("https://example.com/", 5)
+            made.recentlyClosedDao().insert(listOf(Tab(id = "c", url = "https://example.com/").toRecentlyClosed(5, null)!!))
+        })
+        fun value(file: File, at: Pair<String, String>) = column(file, "SELECT ${at.second} FROM ${at.first}").single()!!.toLong()
+        val start = System.currentTimeMillis()
+        val large = restoredWith(Long.MAX_VALUE)
+        for (at in times) assertTrue("$at", value(large, at) in start..System.currentTimeMillis())
+        for (at in numbers) assertEquals("$at", 1_000_000_000L, value(large, at))
+        val small = restoredWith(Long.MIN_VALUE)
+        for (at in times) assertEquals("$at", 0L, value(small, at))
+        for (at in numbers) assertEquals("$at", -1_000_000_000L, value(small, at))
+        val usual = restoredWith(7)
+        for (at in times + numbers) assertEquals("$at", 7L, value(usual, at))
+    }
+
     @Test fun thisPhonesPasswordsAndDownloadsStay() = runTest {
         live.loginDao().put(SavedLogin(guid = "mine", origin = "https://example.com", formActionOrigin = null, httpRealm = null,
             username = "me", encryptedPassword = "sealed", timesUsed = 3, timeCreated = 1, timeLastUsed = 2, timePasswordChanged = 1))
@@ -194,6 +222,36 @@ class BackupRestoreTest {
                 PrefKeys.LOCK_ALL_PRIVATE_TABS to false, PrefKeys.ONBOARDING_DONE to true),
             restored.mapKeys { it.key.name },
         )
+    }
+
+    @Test fun onlyKnownItemsOfClearOnExitComeBack() = runTest {
+        val key = stringSetPreferencesKey(PrefKeys.CLEAR_ON_EXIT_DATA)
+        val source = settings(File(tmp.newFolder(), "s.preferences_pb")) { it[key] = setOf("history", "open_tabs", "passwords", "x".repeat(100_000)) }
+        restore(database(), source)
+        val restored = DbBackup.withPreferences(File(DbBackup.ownRestoreDir(context), DbBackup.PREFERENCES_NAME)) { it.data.first()[key] }
+        assertEquals(setOf("history", "open_tabs"), restored)
+    }
+
+    /** Else the app would run on half old, half restored data, and a later start would undo what was done with it. */
+    @Test fun theAppDoesNotStartOnARestoreThatCannotBeUndone() {
+        val database = context.getDatabasePath(DbBackup.DB_NAME).apply { parentFile!!.mkdirs(); writeText("half restored") }
+        val settings = File(context.filesDir, DbBackup.PREFERENCES_PATH)
+        val marker = File("${database.path}.restore-marker").apply { writeText("true ${database.name}\ntrue ${settings.name}") }
+        // A folder that is not empty cannot be replaced by a file: the undoing fails until it is gone.
+        File(settings, "in the way").mkdirs()
+        File("${database.path}.restore-old").writeText("old database")
+        File("${settings.path}.restore-old").writeText("old settings")
+
+        repeat(2) {
+            assertThrows(IllegalStateException::class.java) { DbBackup.restorePendingOnStart(context) }
+            assertTrue(marker.isFile)
+            assertEquals("old settings", File("${settings.path}.restore-old").readText())
+        }
+        settings.deleteRecursively()
+        DbBackup.restorePendingOnStart(context)
+        assertEquals("old database", database.readText())
+        assertEquals("old settings", settings.readText())
+        assertFalse(marker.exists())
     }
 
     @Test fun aBackupCannotBringItsOwnPasscode() = runTest {
