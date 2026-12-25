@@ -600,6 +600,15 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         }
     }
 
+    val pdfSaving by viewModel.pdfSaving.collectAsStateWithLifecycle()
+    // Stands in until the PDF progress chip is drawn. Ending the effect ends the snackbar.
+    LaunchedEffect(pdfSaving) {
+        if (pdfSaving == null) return@LaunchedEffect
+        snackbar.currentSnackbarData?.dismiss()
+        val result = snackbar.showSnackbar("Saving PDF…", actionLabel = "Cancel", duration = SnackbarDuration.Indefinite)
+        if (result == SnackbarResult.ActionPerformed) viewModel.cancelPdf()
+    }
+
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {

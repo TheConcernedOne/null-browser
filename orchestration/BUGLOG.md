@@ -383,3 +383,43 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-25 (branch `release/v1.2.0`): one store per process, `ZenBrowserApp.thumbnails`; a sweep refuses the saves asked for before it. Test: `ThumbnailDeletionTest.saveRacingTheSweep_leavesNoFile`.
 - tried and failed: none.
 - tags: privacy, clear-on-exit, thumbnails, race
+
+## BUG-041: Glance "Open in tab" reloaded the page
+- symptom: the new tab loaded the address again, so scroll position, page history, a video or a form on the card were lost and the page flashed.
+- where: `ui/main/MainViewModel.kt` (`glanceToTab`, `sessionFor`).
+- root cause: the card's engine session was destroyed and `createNewTab` made a new one; `sessionFor` also skipped the listener wiring for any session that already existed.
+- fix: 2026-12-25 (branch `feat/sessions-data`): the card is opened with the id its tab would have; `glanceToTab` keeps the live session and `sessionFor` takes it over through the same `wireSession` a new session uses (listeners, extension and permission state, runtime seeded from the session). A failed, crashed or still blank card loads the address instead (`glanceCanAdopt`). The tab lands after the tab the card came from (group and private set follow). Test: `GlanceLogicTest.openInTabKeepsThePageOnlyWhenTheCardShowsOne`. Phone check still needed.
+- tried and failed: none.
+- tags: glance, sessions, geckoview
+
+## BUG-042: Save as PDF could not be cancelled
+- symptom: a slow page left "Saving PDF…" with no way to stop it, and it went on after the tab was closed or left.
+- where: `ui/main/MainViewModel.kt` (`savePdf`).
+- root cause: the coroutine was fire-and-forget; no handle, no state.
+- fix: 2026-12-25 (branch `feat/sessions-data`): the job is kept, `pdfSaving` and `cancelPdf()` expose it, and it is cancelled when its tab closes or another tab is shown (`shouldCancelPdf`). Nothing is on disk before the hand-over to the download service, which has its own Cancel that deletes a partial file. Test: `SavePdfTest.aSaveStopsWhenItsPageLeavesTheScreenOrCloses`.
+- tried and failed: none.
+- tags: pdf, downloads
+
+## BUG-043: A page back from history ignored the site's remembered desktop mode
+- symptom: going back to a page restored from the back/forward cache showed the wrong mode in the menu, and the next load used it.
+- where: `ui/main/MainViewModel.kt` (`applyDesktopFor`, `listenerFor`).
+- root cause: the remembered mode was applied only from load requests, which a cache restore never makes.
+- fix: 2026-12-25 (branch `feat/sessions-data`): also applied from the location change (`desktopAfterLocation`), without a reload, so the shown page keeps its layout and no reload loop is possible. Test: `DesktopSitesTest.aRestoredPageGetsItsSitesModeWithoutAReload`.
+- tried and failed: none.
+- tags: desktop-mode, navigation
+
+## BUG-044: Recently closed was lost at restart, and history clearing left it in memory
+- symptom: closed tabs were gone after a restart; clearing history (Settings, History screen) left their addresses in the list, and their page pictures on disk.
+- where: `ui/main/RecentlyClosedStore.kt`, `ui/main/MainViewModel.kt`, `ui/history/HistoryViewModel.kt`, `privacy/ClearOnExit.kt`.
+- root cause: the list was a process-wide in-memory object (last 10) that no history deletion knew about.
+- fix: 2026-12-25 (branch `feat/sessions-data`): rows in Room (last 25, at most 30 days; pruned at start and on insert), never private tabs or tabs of a locked group; wiped by Clear on exit (tabs or history), Settings Clear history, and the History screen (all, a range, or one address, also inside a saved page history). Pictures leave with their entries; a start-up sweep removes the rest. Tests: `RecentlyClosedStoreTest`, `RecentlyClosedTabsTest`.
+- tried and failed: none.
+- tags: privacy, history, recently-closed, room
+
+## BUG-045: An Essential kept Reddit's one-time challenge code
+- symptom: an Essential added from Reddit after its bot check reopened with `?solution=…&js_challenge=1&jsc_token=…`.
+- where: `ui/main/Essentials.kt` (`withoutOneTimeParams`).
+- root cause: only `token` of the challenge's parameters was on the list; `solution` is too generic to list for every site.
+- fix: 2026-12-25 (branch `feat/sessions-data`): `solution`, `js_challenge`, `jsc_token`, `jsc_orig_r` and `captcha` go on reddit.com, its subdomains and redd.it only; saved addresses are cleaned on load as before. Test: `EssentialsTest.redditChallengeParamsGoOnRedditOnly`.
+- tried and failed: none.
+- tags: essentials, privacy, reddit

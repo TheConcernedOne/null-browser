@@ -39,6 +39,15 @@ class SavePdfTest {
         assertTrue(showSavePdf(isPrivate = false))
     }
 
+    @Test fun aSaveStopsWhenItsPageLeavesTheScreenOrCloses() {
+        assertFalse(shouldCancelPdf(null, "a"))
+        assertFalse(shouldCancelPdf("a", "a"))
+        assertTrue(shouldCancelPdf("a", "b"))
+        assertTrue(shouldCancelPdf("a", null))
+        assertTrue(shouldCancelPdf("a", "a", closing = setOf("a")))
+        assertFalse(shouldCancelPdf("a", "a", closing = setOf("b")))
+    }
+
     @Test fun pdfUrls() {
         assertTrue(isPdfUrl("https://a.example/x.PDF?dl=1#p2"))
         assertFalse(isPdfUrl("https://a.example/x.html"))
