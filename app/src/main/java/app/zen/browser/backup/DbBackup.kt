@@ -34,7 +34,8 @@ import kotlinx.coroutines.runBlocking
  *
  * - Export: [DbBackupReceiver] copies the database and DataStore files to `Android/data/<pkg>/files/backup/`.
  * - Restore: files pushed to `Android/data/<pkg>/files/restore/` are moved into place by
- *   [ZenBrowserApp][app.zen.browser.ZenBrowserApp] at process start, before Room or DataStore opens them.
+ *   [ZenBrowserApp][app.zen.browser.ZenBrowserApp] at process start, before Room or DataStore opens them. Not while
+ *   this phone has a passcode: others can write to that folder, and a settings file without one would open every lock.
  * - Settings > General > Backup uses the same two halves: [BackupFile] packs the sanitised copies, and
  *   [BackupRestore] leaves checked files in [ownRestoreDir] for the same start-up step.
  */
@@ -321,7 +322,10 @@ object DbBackup {
      */
     fun restorePendingOnStart(context: Context) {
         val own = ownRestoreDir(context)
-        for (restoreDir in listOfNotNull(runCatching { restoreDir(context) }.getOrNull(), own)) {
+        // The passcode is only read when there is something to restore: this runs at every start.
+        val pushed = runCatching { restoreDir(context) }.getOrNull()
+            ?.takeIf { dir -> listOf(DB_NAME, PREFERENCES_NAME).any { File(dir, it).isFile } && !mayHavePasscode(context) }
+        for (restoreDir in listOfNotNull(pushed, own)) {
             runCatching {
                 val databaseDir = context.getDatabasePath(DB_NAME).parentFile ?: return@runCatching
                 // Clear on exit still owed for the replaced data would delete what was just restored.
@@ -335,6 +339,15 @@ object DbBackup {
         own.deleteRecursively()
         BackupRestore.discard(context)
         undoUnfinished(context.getDatabasePath(DB_NAME).parentFile ?: return, context.filesDir)
+    }
+
+    /** Also true when it cannot be told: the settings are unreadable, or a restore that was cut off still has them aside. */
+    private fun mayHavePasscode(context: Context): Boolean {
+        if (context.getDatabasePath(DB_NAME).parentFile?.let { marker(it, DB_NAME).exists() } == true) return true
+        val settings = File(context.filesDir, PREFERENCES_PATH)
+        if (!settings.isFile) return false
+        return runCatching { withPreferences(settings) { it.data.first()[stringPreferencesKey(PrefKeys.PRIVATE_TABS_PASSCODE)] } }
+            .fold({ !it.isNullOrEmpty() }, { true })
     }
 
     /**

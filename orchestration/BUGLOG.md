@@ -1040,9 +1040,19 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - test: `BackupRestoreTest.tooManyClosedTabsAreRefused`, `BackupRestoreTest.aLockIsOneOrZero`.
 - tags: backup, locks
 
-## BUG-114: smaller findings of the fourth release audit
+## BUG-114: smaller findings of the last release audits
 - status: OPEN (planned for v1.2.1).
 - symptom: none seen.
 - found by: the fourth release audit.
-- open: (1) restored tabs of another workspace can end in a new group without a lock (`backup/`); (2) a damaged restore marker can leave a file that was not there before (`backup/DbBackup.kt`); (3) a download first paused after its moved tab closed keeps the old group (`service/DownloadService.kt`); (4) the export checks the passcode before, not after, it copies the database; (5) killing the holder of the build lock leaves its Gradle running (`orchestration/bin/gradle-lock.ps1`).
+- open: (1) restored tabs of another workspace can end in a new group without a lock (`backup/`); (2) a damaged restore marker can leave a file that was not there before (`backup/DbBackup.kt`); (3) a download first paused after its moved tab closed keeps the old group (`service/DownloadService.kt`); (4) the export checks the passcode before, not after, it copies the database; (5) killing the holder of the build lock leaves its Gradle running (`orchestration/bin/gradle-lock.ps1`); (6) a resumed download that finishes at once, with the app killed at that moment, can come back as paused (`service/DownloadService.kt`); (7) a made-up backup with very many bookmarks or very large tab rows can use too much memory at the next start (`backup/BackupRestore.kt`); (8) the last passcode typed stays in memory after locking (`prefs/PasscodeChecker.kt`); (9) letters typed very fast into "Repeat password" of the export can get lost, seen on the phone (`ui/settings/BackupUi.kt`).
 - tags: backup, downloads, locks, build
+
+## BUG-115: a settings file pushed to the restore folder could remove the passcode
+- status: FIXED (v1.2.0, before the release).
+- symptom: none seen.
+- where: `backup/DbBackup.kt` (`restorePendingOnStart`).
+- found by: the fifth release audit.
+- root cause: the adb restore (DECISIONS 2026-12-15) takes any file from `Android/data/<pkg>/files/restore/`. A computer, or another app with storage access on Android 8 and 9, can write there. Settings without a passcode opened every locked group.
+- fix: 2026-12-25: that folder is ignored while a passcode is set, or when that cannot be told.
+- test: `BackupRestoreTest.pushedFilesDoNotTakeAPasscodeAway`.
+- tags: backup, locks, passcode

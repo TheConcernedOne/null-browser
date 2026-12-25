@@ -254,6 +254,31 @@ class BackupRestoreTest {
         assertFalse(marker.exists())
     }
 
+    /** Other apps (Android 8 and 9) and a computer can write to that folder. */
+    @Test fun pushedFilesDoNotTakeAPasscodeAway() {
+        val live = File(context.filesDir, DbBackup.PREFERENCES_PATH)
+        val key = stringPreferencesKey(PrefKeys.PRIVATE_TABS_PASSCODE)
+        val pushed = File(DbBackup.restoreDir(context), DbBackup.PREFERENCES_NAME)
+        fun passcode() = DbBackup.withPreferences(live) { it.data.first()[key] }
+        fun push() { settings(pushed) { it[booleanPreferencesKey(PrefKeys.ONBOARDING_DONE)] = true } }
+
+        settings(live) { it[key] = "mine" }
+        push()
+        DbBackup.restorePendingOnStart(context)
+        assertEquals("mine", passcode())
+
+        // A restore that was cut off has the settings aside: nothing to read the passcode from.
+        val database = context.getDatabasePath(DbBackup.DB_NAME).apply { parentFile!!.mkdirs() }
+        assertTrue(live.renameTo(File("${live.path}.restore-old")))
+        File("${database.path}.restore-marker").writeText("true ${live.name}")
+        DbBackup.restorePendingOnStart(context)
+        assertEquals("mine", passcode())
+
+        settings(live) { it.remove(key) }
+        DbBackup.restorePendingOnStart(context)
+        assertFalse("without a passcode it is restored", pushed.exists())
+    }
+
     @Test fun aBackupCannotBringItsOwnPasscode() = runTest {
         val source = settings(File(tmp.newFolder(), "s.preferences_pb")) { it[stringPreferencesKey(PrefKeys.PRIVATE_TABS_PASSCODE)] = "theirs" }
         restore(database(), source)
