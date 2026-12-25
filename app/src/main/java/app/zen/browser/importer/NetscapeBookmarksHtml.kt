@@ -4,6 +4,9 @@
 
 package app.zen.browser.importer
 
+import app.zen.browser.model.Bookmark
+import app.zen.browser.model.BookmarkFolder
+
 object NetscapeBookmarksHtml {
     private val options = setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
     private val anchors = Regex("""<A\b((?:[^>"']++|"[^"]*"|'[^']*')*+)>(.*?)</A\s*>""", options)
@@ -11,6 +14,7 @@ object NetscapeBookmarksHtml {
     private val tokens = Regex("""</?DL\b[^>]*>|<H3\b((?:[^>"']++|"[^"]*"|'[^']*')*+)>([^<]*)</H3\s*>|${anchors.pattern}""", options)
     private val rootFlag = Regex("""\b(?:PERSONAL_TOOLBAR_FOLDER|UNFILED_BOOKMARKS_FOLDER)\s*=\s*["']?true""", RegexOption.IGNORE_CASE)
     private val rootTitles = setOf("Bookmarks Menu", "Bookmarks Toolbar", "Other Bookmarks", "Unsorted Bookmarks", "Mobile Bookmarks")
+    private val WEB = Regex("^https?://", RegexOption.IGNORE_CASE)
     private val attributes = Regex("""([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""")
 
     fun parse(text: String, now: Long = System.currentTimeMillis()): ParsedImport<ImportBookmark> {
@@ -49,6 +53,34 @@ object NetscapeBookmarksHtml {
         }
         return ParsedImport(rows, invalid)
     }
+
+    /**
+     * The file every browser imports, web addresses only. A few of them [parse] itself refuses (a `|` in the address),
+     * but leaving out a page the person saved would be worse.
+     */
+    fun write(bookmarks: List<Bookmark>, folders: List<BookmarkFolder>): String = buildString {
+        fun line(bookmark: Bookmark, indent: String) {
+            append(indent).append("<DT><A HREF=\"").append(escape(bookmark.url))
+                .append("\" ADD_DATE=\"").append(bookmark.createdAt.coerceAtLeast(0) / 1000).append("\">")
+                .append(escape(bookmark.title)).append("</A>\n")
+        }
+        append("<!DOCTYPE NETSCAPE-Bookmark-file-1>\n")
+        append("<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n")
+        append("<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n")
+        val known = folders.map { it.id }.toSet()
+        // A bookmark whose folder is gone reads as top level, as in the app.
+        val byFolder = bookmarks.filter { WEB.containsMatchIn(it.url) }.groupBy { it.folderId?.takeIf(known::contains) }
+        for (folder in folders) {
+            append("    <DT><H3>").append(escape(folder.name)).append("</H3>\n    <DL><p>\n")
+            byFolder[folder.id]?.forEach { line(it, "        ") }
+            append("    </DL><p>\n")
+        }
+        byFolder[null]?.forEach { line(it, "    ") }
+        append("</DL><p>\n")
+    }
+
+    private fun escape(text: String): String = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        .replace("\"", "&quot;").replace("'", "&#39;")
 
     private val entities: Map<String, String> = buildMap {
         putAll(mapOf("amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'",
