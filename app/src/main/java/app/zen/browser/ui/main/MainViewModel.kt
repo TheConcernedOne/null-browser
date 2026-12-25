@@ -558,7 +558,7 @@ class MainViewModel @Inject constructor(
     // Only tabs created here can be download-only: restored tabs may already have displayed a page.
     private val downloadTabCandidates = mutableSetOf<String>()
     private val previousTabs = mutableMapOf<String, String?>()
-    private val thumbnails = ThumbnailStore(application)
+    private val thumbnails = getApplication<ZenBrowserApp>().thumbnails
     private var autoSelectOnLoad = true
     /** Converts old workspaces, tidies groups and restores the last tab; anything that creates tabs waits for it. */
     private val startup: Job
@@ -1605,6 +1605,7 @@ class MainViewModel @Inject constructor(
         super.onCleared()
         cancelDownload()
         closeGlance()
+        thumbnails.trimMemory() // the store outlives this screen
         earlySession.keepOnly(null)
         sessions.values.forEach { it.destroy() }
         sessions.clear()

@@ -8,6 +8,8 @@ import android.app.Application
 import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -53,6 +55,40 @@ class ThumbnailDeletionTest {
         assertNull(store.load(tabId))
         assertFalse(File(context.cacheDir, "thumbnails/$tabId.webp").exists())
         assertFalse(store.versions.value.containsKey(tabId))
+    }
+
+    /** Whichever gets the lock first, the closed tab's picture must not survive the sweep. */
+    @Test
+    fun saveRacingTheSweep_leavesNoFile() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val store = ThumbnailStore(context)
+        repeat(20) { round ->
+            // Undispatched: the save is asked for before the sweep starts, then both compete for the lock.
+            val late = listOf("closed$round", "kept").map { id ->
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    store.save(id, Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))
+                }
+            }
+            assertTrue(store.deleteExcept(setOf("kept")))
+            late.forEach { it.join() }
+
+            assertFalse(File(context.cacheDir, "thumbnails/closed$round.webp").exists())
+            assertNull(store.load("closed$round"))
+            assertTrue(File(context.cacheDir, "thumbnails/kept.webp").exists())
+        }
+    }
+
+    @Test
+    fun sweep_forgetsThePictureButLetsALaterSaveThrough() = runTest {
+        val store = ThumbnailStore(ApplicationProvider.getApplicationContext<Application>())
+        store.save("tab", Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))
+
+        store.deleteExcept(emptySet())
+        assertNull(store.load("tab"))
+        assertFalse(store.versions.value.containsKey("tab"))
+
+        store.save("tab", Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))
+        assertNotNull(store.load("tab"))
     }
 
     @Test

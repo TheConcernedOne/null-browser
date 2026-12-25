@@ -25,6 +25,9 @@ import java.io.File
  * when the user last left it (opening the tray or switching tabs), so it can be stale but never blank. Kept in a
  * memory cache and in the app's cache folder, which Android may clear; a missing one falls back to the tab's
  * letter avatar.
+ *
+ * One instance per process ([app.zen.browser.ZenBrowserApp.thumbnails]): a second one would not see the first one's
+ * lock and deletions, so a picture saved during a clear would stay on disk.
  */
 class ThumbnailStore(
     context: Context,
@@ -34,6 +37,9 @@ class ThumbnailStore(
     private val operations = Mutex()
     // A capture already in flight must never recreate a permanently deleted tab's picture.
     private val deleted = mutableSetOf<String>()
+    /** The last [deleteExcept]; a new object each time, so a save can tell whether one ran while it waited. */
+    private class Sweep(val kept: Set<String>)
+    @Volatile private var lastSweep: Sweep? = null
     private val memory = object : LruCache<String, ImageBitmap>(MEMORY_BYTES) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }
@@ -42,20 +48,25 @@ class ThumbnailStore(
     private val _versions = MutableStateFlow<Map<String, Long>>(emptyMap())
     val versions: StateFlow<Map<String, Long>> = _versions.asStateFlow()
 
-    suspend fun save(tabId: String, page: Bitmap) = withContext(Dispatchers.IO) {
-        operations.withLock {
-            if (tabId in deleted) return@withLock
-            val scaled = scaleToWidth(page, WIDTH_PX)
-            // The full-size capture is only needed to make the small copy; free its pixels now, not at the next GC.
-            if (scaled !== page) page.recycle()
-            memory.put(tabId, scaled.asImageBitmap())
-            runCatching {
-                dir.mkdirs()
-                val tmp = File(dir, "$tabId.tmp")
-                tmp.outputStream().use { scaled.compress(Bitmap.CompressFormat.WEBP_LOSSY, QUALITY, it) }
-                tmp.renameTo(fileFor(tabId))
+    suspend fun save(tabId: String, page: Bitmap) {
+        val sweepBefore = lastSweep // read before waiting: a save asked for after a sweep is a new picture and stays
+        withContext(Dispatchers.IO) {
+            operations.withLock {
+                if (tabId in deleted) return@withLock
+                val sweep = lastSweep
+                if (sweep != null && sweep !== sweepBefore && tabId !in sweep.kept) return@withLock
+                val scaled = scaleToWidth(page, WIDTH_PX)
+                // The full-size capture is only needed to make the small copy; free its pixels now, not at the next GC.
+                if (scaled !== page) page.recycle()
+                memory.put(tabId, scaled.asImageBitmap())
+                runCatching {
+                    dir.mkdirs()
+                    val tmp = File(dir, "$tabId.tmp")
+                    tmp.outputStream().use { scaled.compress(Bitmap.CompressFormat.WEBP_LOSSY, QUALITY, it) }
+                    tmp.renameTo(fileFor(tabId))
+                }
+                _versions.update { it + (tabId to System.nanoTime()) }
             }
-            _versions.update { it + (tabId to System.nanoTime()) }
         }
     }
 
@@ -90,9 +101,15 @@ class ThumbnailStore(
         }
     }
 
-    /** Deletes every picture that belongs to none of [tabIds], such as those of closed tabs. False when one is left. */
+    /**
+     * Deletes every picture that belongs to none of [tabIds], such as those of closed tabs, and refuses the saves
+     * that were already waiting for them. False when one is left.
+     */
     suspend fun deleteExcept(tabIds: Set<String>): Boolean = withContext(Dispatchers.IO) {
         operations.withLock {
+            lastSweep = Sweep(tabIds)
+            memory.snapshot().keys.filter { it !in tabIds }.forEach { memory.remove(it) }
+            _versions.update { versions -> versions.filterKeys { it in tabIds } }
             dir.listFiles().orEmpty().filter { it.nameWithoutExtension !in tabIds }.map { it.delete() }.all { it }
         }
     }

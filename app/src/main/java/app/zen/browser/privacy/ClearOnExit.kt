@@ -122,6 +122,8 @@ class ExitClear(
     private val context: Context,
     private val database: ZenDatabase,
     private val prefs: PreferencesRepository,
+    /** The browser's own store, so a picture it is still saving cannot outlive the clear. */
+    private val thumbnails: ThumbnailStore,
     /** Deletes the shared targets and returns the ones that failed ([clearBrowsingData]). */
     private val clearData: suspend (Set<ClearTarget>) -> List<ClearTarget>,
 ) {
@@ -163,7 +165,6 @@ class ExitClear(
             ok = try {
                 withContext(Dispatchers.IO) {
                     val dao = database.tabDao()
-                    val thumbnails = ThumbnailStore(context)
                     if (openTabs) dao.allTabs().filter { !it.isIncognito && !it.isEssential && !it.isPinned }.forEach {
                         // The page picture goes first; if it cannot be deleted its tab row stays, so the retry still finds it.
                         if (thumbnails.delete(it.id)) dao.deleteTab(it.id) else ok = false

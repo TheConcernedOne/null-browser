@@ -12,6 +12,7 @@ import app.zen.browser.db.ZenDatabase
 import app.zen.browser.model.Tab
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
+import app.zen.browser.ui.main.ThumbnailStore
 import app.zen.browser.ui.settings.SettingsViewModel.ClearTarget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -59,7 +60,7 @@ class ExitClearTest {
         // Real time with runBlocking: a virtual clock would run into the start cap while Room is still working.
         Dispatchers.setMain(Dispatchers.Unconfined)
         database = Room.inMemoryDatabaseBuilder(context, ZenDatabase::class.java).allowMainThreadQueries().build()
-        exit = ExitClear(context, database, prefs) { engine(++calls) }
+        exit = ExitClear(context, database, prefs, ThumbnailStore(context)) { engine(++calls) }
     }
 
     @After fun close() {

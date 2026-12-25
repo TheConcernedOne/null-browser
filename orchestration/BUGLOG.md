@@ -375,3 +375,11 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-24 (branch `fix/audit-data`): the tab row stays and the clear counts as failed, so the pending flag makes the next start retry. Test: `ExitClearTest.aThumbnailThatCannotBeDeletedKeepsItsTabForTheRetry`. The ship audit then found that pictures of tabs closed earlier also stayed; `ThumbnailStore.deleteExcept` removes every picture without a live tab. Test: `ExitClearTest.picturesOfClosedTabsGoAndThoseOfKeptTabsStay`.
 - tried and failed: none.
 - tags: privacy, clear-on-exit, thumbnails
+
+## BUG-040: A page thumbnail saved during a clear stayed on disk
+- symptom: none visible; a picture of a closed page could remain in the cache folder after Clear on exit (open privacy finding of v1.1.0).
+- where: `ui/main/ThumbnailStore.kt`, `privacy/ClearOnExit.kt` (`clear`), `ui/main/MainViewModel.kt`.
+- root cause: the browser and the clear each made their own `ThumbnailStore`, so neither saw the other's lock or deleted ids; `deleteExcept` also did not refuse a save that was already waiting.
+- fix: 2026-12-25 (branch `release/v1.2.0`): one store per process, `ZenBrowserApp.thumbnails`; a sweep refuses the saves asked for before it. Test: `ThumbnailDeletionTest.saveRacingTheSweep_leavesNoFile`.
+- tried and failed: none.
+- tags: privacy, clear-on-exit, thumbnails, race

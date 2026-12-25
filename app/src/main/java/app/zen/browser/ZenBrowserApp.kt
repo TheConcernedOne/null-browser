@@ -42,8 +42,11 @@ class ZenBrowserApp : Application(), Configuration.Provider {
 
     @Inject lateinit var database: app.zen.browser.db.ZenDatabase
 
+    /** The one store of page pictures: the browser and Clear on exit must share its lock. */
+    val thumbnails by lazy { app.zen.browser.ui.main.ThumbnailStore(this) }
+
     /** Clear on exit (small wins). */
-    val exitClear by lazy { app.zen.browser.privacy.ExitClear(this, database, preferencesRepository) {
+    val exitClear by lazy { app.zen.browser.privacy.ExitClear(this, database, preferencesRepository, thumbnails) {
         app.zen.browser.privacy.clearBrowsingData(geckoRuntime, database, it)
     } }
 
