@@ -153,18 +153,23 @@ class SettingsActivity : ComponentActivity() {
         const val EXTRA_SECTION = "section"
         const val SECTION_TABS = "TABS"
         const val EXTRA_CLOSE_ALL_TABS = "close_all_normal_tabs"
+        /** A locked tab group is open in the browser, so Settings may mention that there are any. */
+        const val EXTRA_LOCKED_GROUPS_OPEN = "locked_groups_open"
     }
 
     private val viewModel: SettingsViewModel by viewModels()
+    private val backup: BackupViewModel by viewModels()
     @Inject lateinit var preferences: PreferencesRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_LOCKED_GROUPS_OPEN, false)) backup.lockedGroupsAreOpen()
         setContent {
             ZenTheme {
                 ExtensionPromptUi(viewModel.extensionManager)
                 SettingsScreen(
                     viewModel = viewModel,
+                    backup = backup,
                     onClose = ::finish,
                     initialSection = intent.getStringExtra(EXTRA_SECTION),
                     onDeleteOpenTabs = {
@@ -217,6 +222,7 @@ private fun Section?.parent(): Section? = when (this) {
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
+    backup: BackupViewModel,
     onClose: () -> Unit,
     initialSection: String? = null,
     onDeleteOpenTabs: () -> Unit,
@@ -232,6 +238,13 @@ fun SettingsScreen(
     val context = LocalContext.current
     BackHandler(enabled = deleting || (section != null && deepLinked == null)) {
         if (!deleting) section = section.parent()
+    }
+    // Here and not on the General page: a backup may finish after the person has moved on.
+    LaunchedEffect(backup) {
+        backup.messages.collect { message ->
+            snackbar.currentSnackbarData?.dismiss()
+            launch { snackbar.showSnackbar(message) }
+        }
     }
     LaunchedEffect(clearResult) {
         clearResult?.let { result ->
@@ -304,7 +317,7 @@ fun SettingsScreen(
                 // key(): each page gets its own scroll state, so a text page opens at its top.
                 else -> key(current) { Column(content.verticalScroll(rememberScrollState()).padding(pagePadding)) {
                     when (current) {
-                        Section.GENERAL -> GeneralSettings(viewModel, onLanguages = { section = Section.TRANSLATIONS })
+                        Section.GENERAL -> GeneralSettings(viewModel, backup, onLanguages = { section = Section.TRANSLATIONS })
                         Section.TRANSLATIONS -> TranslationSettings(viewModel)
                         Section.TABS -> TabsSettings(viewModel)
                         Section.APPEARANCE -> AppearanceSettings(viewModel, onMods = { section = Section.MODS })
@@ -344,7 +357,7 @@ fun SettingsScreen(
 // -------------------------------------------------------------------------------------------------------------
 
 @Composable
-private fun GeneralSettings(viewModel: SettingsViewModel, onLanguages: () -> Unit) {
+private fun GeneralSettings(viewModel: SettingsViewModel, backup: BackupViewModel, onLanguages: () -> Unit) {
     val context = LocalContext.current
     val backgroundMedia by viewModel.playMediaInBackground.collectAsStateWithLifecycle()
     val enginePref by viewModel.searchEngine.collectAsStateWithLifecycle()
@@ -364,6 +377,7 @@ private fun GeneralSettings(viewModel: SettingsViewModel, onLanguages: () -> Uni
             runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
         }
     }
+    BackupSettings(backup)
     Group {
         SwitchRow("Play media in background", backgroundMedia, { viewModel.set(PrefKeys.PLAY_MEDIA_IN_BACKGROUND, it) })
         if (translationsSupported) {

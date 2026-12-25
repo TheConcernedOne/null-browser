@@ -587,7 +587,11 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     }
 
     fun openSettings(section: String? = null) = settingsLauncher.launch(
-        Intent(context, SettingsActivity::class.java).apply { section?.let { putExtra(SettingsActivity.EXTRA_SECTION, it) } }
+        Intent(context, SettingsActivity::class.java).apply {
+            section?.let { putExtra(SettingsActivity.EXTRA_SECTION, it) }
+            val locks = viewModel.lockState.value
+            putExtra(SettingsActivity.EXTRA_LOCKED_GROUPS_OPEN, locks.lockedGroupIds.orEmpty().any { it in locks.open })
+        }
     )
 
     fun openExternal(event: BrowserEvent.OpenExternal) {
