@@ -30,6 +30,13 @@ fun pdfFileName(title: String?, host: String?): String {
     return "${cut.trim().ifEmpty { "page" }}.pdf"
 }
 
+/** A save in progress. [tabId] is the page being turned into a PDF. */
+data class PdfSaving(val tabId: String, val fileName: String)
+
+/** The save belongs to a page that is no longer on screen or is closing: nobody is waiting for it. */
+fun shouldCancelPdf(savingTabId: String?, shownTabId: String?, closing: Set<String> = emptySet()): Boolean =
+    savingTabId != null && (savingTabId in closing || savingTabId != shownTabId)
+
 /** Waits for a Gecko result; cancelling the coroutine cancels the Gecko work. */
 suspend fun <T> GeckoResult<T>.await(): T? = suspendCancellableCoroutine { continuation ->
     accept(

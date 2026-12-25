@@ -356,6 +356,11 @@ class MainViewModel @Inject constructor(
     private val _glance = MutableStateFlow<GlanceState?>(null)
     val glance: StateFlow<GlanceState?> = _glance.asStateFlow()
     private var glanceSession: ZenGeckoSession? = null
+    /** The id its tab will have if "Open in tab" keeps the page. */
+    private var glanceTabId: String? = null
+    /** A Glance page on its way to the tab that adopts it in [sessionFor]. */
+    private class AdoptedGlance(val session: ZenGeckoSession, val progress: Int?)
+    private val adoptedGlances = HashMap<String, AdoptedGlance>()
     private val _glanceSession = MutableStateFlow<ZenGeckoSession?>(null)
     val glanceSessionFlow: StateFlow<ZenGeckoSession?> = _glanceSession.asStateFlow()
 
@@ -372,10 +377,11 @@ class MainViewModel @Inject constructor(
         closeGlance()
         if (_findOpen.value) closeFind() // its Back handler would otherwise act behind the card
         val private = tab.isIncognito
-        val id = "glance-" + UUID.randomUUID()
+        val id = UUID.randomUUID().toString()
         val session = ZenGeckoSession(
             context = getApplication(), tabId = id, isIncognito = private, allowExtensionInstall = false,
             historyRecorder = historyRecorder.takeIf { glanceRecordsHistory(private) },
+            sitePermissions = sitePermissions.getOrPut(id) { SitePermissionState() },
         )
         fun update(change: (GlanceState) -> GlanceState) { if (glanceSession === session) _glance.update { it?.let(change) } }
         session.navigationListener = object : ZenGeckoSession.NavigationListener {
@@ -410,6 +416,7 @@ class MainViewModel @Inject constructor(
         session.setBrowserVisible(browserVisible)
         session.setVisible(true)
         glanceSession = session
+        glanceTabId = id
         _glanceSession.value = session
         _glance.value = GlanceState(url, private)
         refreshPagePrompt()
@@ -422,7 +429,9 @@ class MainViewModel @Inject constructor(
 
     fun closeGlance() {
         val session = glanceSession ?: return
+        glanceTabId?.let { sitePermissions.remove(it) }
         glanceSession = null
+        glanceTabId = null
         _glanceSession.value = null
         _glance.value = null
         refreshPagePrompt()
@@ -437,11 +446,32 @@ class MainViewModel @Inject constructor(
         if (glanceBackClosesCard(state.canGoBack)) closeGlance() else glanceSession?.goBack()
     }
 
-    /** Reload version: the new tab loads the card's current page afresh. */
+    /** The new tab takes over the card's live page, scroll position and history; a card with no page shown loads the address instead. */
     fun glanceToTab() {
         val state = _glance.value ?: return
-        closeGlance()
-        createNewTab(state.url, select = true, isPrivate = state.isPrivate)
+        val session = glanceSession ?: return
+        val id = glanceTabId
+        // Where createNewTab puts it: next to the tab the card was opened from, in its group, or among its private tabs.
+        val after = _currentTabId.value
+        if (id == null || !glanceCanAdopt(state, session.crashed)) {
+            closeGlance()
+            createNewTab(state.url, select = true, isPrivate = state.isPrivate, afterTabId = after)
+            return
+        }
+        // Take the card down without destroying the page: showTab closes whatever card it finds.
+        glanceSession = null
+        glanceTabId = null
+        _glanceSession.value = null
+        _glance.value = null
+        refreshPagePrompt()
+        session.detachFromView() // the page view of the new tab attaches it next
+        adoptedGlances[id] = AdoptedGlance(session, state.progress)
+        createNewTab(state.url, select = true, isPrivate = state.isPrivate, afterTabId = after, tabId = id)
+    }
+
+    /** A session that no tab took over (the tab was refused or stayed hidden) is closed. */
+    private fun discardAdoptedGlance(tabId: String) {
+        adoptedGlances.remove(tabId)?.let { it.session.destroy(); sitePermissions.remove(tabId) }
     }
     fun downloadContextUrl(url: String) { _currentSession.value?.download(url) }
 
@@ -572,9 +602,13 @@ class MainViewModel @Inject constructor(
     }
 
     private var lastClosed: List<Pair<Tab, GeckoSession.SessionState?>> = emptyList()
-    private val _recentlyClosed = RecentlyClosedStore.tabs
-    val recentlyClosed: StateFlow<List<Tab>> = _recentlyClosed.asStateFlow()
-    private val recentlyClosedStates = RecentlyClosedStore.states
+    private val recentlyClosedStore = RecentlyClosedStore(db.recentlyClosedDao())
+    /** Main.immediate takes this in call order, so an Undo cannot overtake the close it undoes. */
+    private val closedListWrites = Mutex()
+    /** Kept in Room; a group that was locked after its tab closed does not list it. */
+    val recentlyClosed: StateFlow<List<Tab>> = combine(recentlyClosedStore.tabs, locks.state) { list, state ->
+        list.filter { state.keyOf(it) == null }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     // Only tabs created here can be download-only: restored tabs may already have displayed a page.
     private val downloadTabCandidates = mutableSetOf<String>()
     private val previousTabs = mutableMapOf<String, String?>()
@@ -638,6 +672,17 @@ class MainViewModel @Inject constructor(
                     val ids = inactiveTabIds(list, _currentTabId.value, CloseInactiveTabs.fromPref(value), System.currentTimeMillis()) - playingSessionIds()
                     closeTabsInternal(ids, normalTabs = splitEssentials(list).normal, inactive = true)?.join()
                 }
+        }
+        viewModelScope.launch {
+            startup.join()
+            // Closed tabs older than 30 days go, and with them any page picture that no tab or list entry owns
+            // (a history clear leaves some behind).
+            try {
+                recentlyClosedStore.prune()
+                thumbnails.deleteExcept(tabDao.allTabs().mapTo(HashSet()) { it.id } + recentlyClosedStore.ids())
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+            }
         }
         viewModelScope.launch {
             // If the selected tab disappears from the database (closed elsewhere) or into a hidden group, fall back to another one.
@@ -733,13 +778,15 @@ class MainViewModel @Inject constructor(
         announce: Boolean = false,
         afterTabId: String? = null,
         lockedPrivate: Boolean? = null,
+        /** The id for the new tab: a Glance page keeps the one it was opened with. */
+        tabId: String? = null,
         onCreated: () -> Unit = {},
     ) {
         val locked = isPrivate && (lockedPrivate
             ?: (anyTab(afterTabId ?: _currentTabId.value)?.let { locks.state.value.keyOf(it) } == PRIVATE_LOCK))
         viewModelScope.launch {
             startup.join()
-            if (isPrivate && locks.state.value.isPrivateHidden(locked)) return@launch
+            if (isPrivate && locks.state.value.isPrivateHidden(locked)) { tabId?.let(::discardAdoptedGlance); return@launch }
             val tab = tabWrites.withLock {
                 val list = if (isPrivate) _privateTabs.value
                 else tabDao.getTabsByWorkspace(DEFAULT_WORKSPACE_ID).first().filterNot { it.isEssential }
@@ -747,7 +794,7 @@ class MainViewModel @Inject constructor(
                 val insertion = anchor?.let { list.indexOf(it) + 1 } ?: list.size
                 val newTab = Tab(
                     // The first load from the page without a tab takes over the session opened for it.
-                    id = earlySession.tabId.takeIf { _currentTabId.value == null && !isPrivate && select && url != NEW_TAB_URL }
+                    id = tabId ?: earlySession.tabId.takeIf { _currentTabId.value == null && !isPrivate && select && url != NEW_TAB_URL }
                         ?: UUID.randomUUID().toString(),
                     workspaceId = DEFAULT_WORKSPACE_ID,
                     parentId = anchor?.parentId,
@@ -774,6 +821,7 @@ class MainViewModel @Inject constructor(
                 showTab(tab)
                 if (url == NEW_TAB_URL) _events.tryEmit(BrowserEvent.FocusAddress)
             }
+            discardAdoptedGlance(tab.id)
             if (announce && !isHidden(tab)) _events.tryEmit(BrowserEvent.TabOpened(tab.id, isPrivate))
             onCreated()
         }
@@ -805,7 +853,7 @@ class MainViewModel @Inject constructor(
             showTab(null)
             return
         }
-        if (_currentTabId.value != tab?.id) { closeFind(); dismissLinkContext(); closeGlance() }
+        if (_currentTabId.value != tab?.id) { closeFind(); dismissLinkContext(); closeGlance(); cancelPdf() }
         earlySession.keepOnly(tab?.id)
         val previous = _currentTabId.value?.let { sessions[it] }
         val next = tab?.let { t ->
@@ -840,20 +888,18 @@ class MainViewModel @Inject constructor(
      */
     fun deleteAllNormalTabs(onDone: (Boolean) -> Unit) {
         // Invalidate Undo immediately, including a previous batch whose rows have already been deleted.
-        val pendingThumbnails = (lastClosed.map { it.first } + _recentlyClosed.value)
-            .filterNot { it.isIncognito }.map { it.id }
+        val pendingThumbnails = lastClosed.map { it.first }.filterNot { it.isIncognito }.map { it.id }
         lastClosed = emptyList()
-        _recentlyClosed.value = emptyList()
-        recentlyClosedStates.clear()
         viewModelScope.launch {
             val success = try {
                 startup.join()
+                val closedIds = recentlyClosedStore.clear()
                 val (kept, closing) = db.withTransaction {
                     tabDao.allTabs().filterNot { it.isIncognito }.partition { locks.state.value.keyOf(it) != null }
                         .also { (_, closing) -> closing.forEach { tabDao.deleteTab(it.id) } }
                 }
                 val keptIds = (_privateTabs.value + kept).mapTo(HashSet()) { it.id }
-                val ids = (closing.map { it.id } + sessions.keys + savedStates.keys + pendingThumbnails)
+                val ids = (closing.map { it.id } + sessions.keys + savedStates.keys + pendingThumbnails + closedIds)
                     .filterNot { it in keptIds }.toSet()
                 // Always return to the empty normal new-tab page, even if a private tab was selected.
                 showTab(null)
@@ -911,15 +957,20 @@ class MainViewModel @Inject constructor(
         val next = previous ?: tabAfterClosing(normal, visiblePrivate, currentId, ids,
             !returnToPrevious && closeBehavior.value == "select_next")
         if (rememberClosed) {
-            val old = lastClosed.map { it.first } + _recentlyClosed.value
+            val previousUndo = lastClosed.filterNot { it.first.isIncognito }.mapTo(HashSet()) { it.first.id }
             lastClosed = closing.map { tab -> tab to (sessions[tab.id]?.saveState() ?: savedStates[tab.id]) }
-            _recentlyClosed.value = recentlyClosedTabs(_recentlyClosed.value, closing)
-            val retained = _recentlyClosed.value.mapTo(HashSet()) { it.id }
-            recentlyClosedStates.keys.retainAll(retained)
-            lastClosed.filter { it.first.id in retained }.forEach { (tab, state) -> recentlyClosedStates[tab.id] = state }
             val undoIds = lastClosed.mapTo(HashSet()) { it.first.id }
-            old.distinctBy { it.id }.filter { !it.isIncognito && it.id !in retained && it.id !in undoIds }.forEach { tab ->
-                viewModelScope.launch { thumbnails.delete(tab.id) }
+            val remembered = tabsToRemember(closing) { tab -> locks.state.value.keyOf(tab) != null }.mapTo(HashSet()) { it.id }
+            val remember = lastClosed.filter { it.first.id in remembered }
+            viewModelScope.launch {
+                val change = closedListWrites.withLock {
+                    val rows = withContext(Dispatchers.Default) { remember.map { (tab, state) -> tab to state?.toString() } }
+                    try { recentlyClosedStore.add(rows) } catch (error: Exception) {
+                        if (error is CancellationException) throw error
+                        null // the tabs are closed either way; a list that could not be saved only costs the restart
+                    }
+                } ?: return@launch
+                closedPicturesToDelete(change.before, previousUndo, change.after, undoIds).forEach { thumbnails.delete(it) }
             }
         }
         val remainingPrivate = privateList.filterNot { it.id in ids }
@@ -941,6 +992,7 @@ class MainViewModel @Inject constructor(
             privateCookieKeeper = null
         }
         runtime.update { it - ids }
+        if (shouldCancelPdf(_pdfSaving.value?.tabId, currentId, ids)) cancelPdf()
 
         if (currentId != null && currentId in ids) {
             showTab(next)
@@ -959,14 +1011,17 @@ class MainViewModel @Inject constructor(
 
     /** Restore a chosen recent normal tab, or Undo the last batch (including private tabs). */
     fun restoreClosedTab(tabId: String? = null) {
-        val batch = if (tabId == null) lastClosed else _recentlyClosed.value.firstOrNull { it.id == tabId }
-            ?.let { listOf(it to recentlyClosedStates[it.id]) }.orEmpty()
-        if (batch.isEmpty()) return
-        val ids = batch.mapTo(HashSet()) { it.first.id }
-        lastClosed = lastClosed.filterNot { it.first.id in ids }
-        _recentlyClosed.update { list -> list.filterNot { it.id in ids } }
-        ids.forEach { recentlyClosedStates.remove(it) }
+        // Undo takes the last batch at once, so a second tap finds nothing; a chosen tab is read from the list in Room.
+        val undo = if (tabId == null) lastClosed else emptyList()
+        if (tabId == null) lastClosed = emptyList()
         viewModelScope.launch {
+            val batch = closedListWrites.withLock {
+                if (tabId == null) undo.also { recentlyClosedStore.remove(it.map { (tab, _) -> tab.id }) }
+                else recentlyClosedStore.take(tabId)?.let { row -> listOf(row.toTab() to parseSessionState(row.sessionState)) }.orEmpty()
+            }
+            if (batch.isEmpty()) return@launch
+            val ids = batch.mapTo(HashSet()) { it.first.id }
+            lastClosed = lastClosed.filterNot { it.first.id in ids }
             val restored = batch.map { (tab, state) ->
                 state?.let { savedStates[tab.id] = it }
                 tab.copy(workspaceId = DEFAULT_WORKSPACE_ID)
@@ -1336,24 +1391,42 @@ class MainViewModel @Inject constructor(
     suspend fun createBookmarkFolder(name: String): BookmarkFolder? =
         bookmarkWrites.withLock { bookmarkDao.createFolder(name, System.currentTimeMillis()) }
 
+    private val _pdfSaving = MutableStateFlow<PdfSaving?>(null)
+    /** Set from the tap on Save as PDF until the page's PDF is handed to the download service, which has its own Cancel. */
+    val pdfSaving: StateFlow<PdfSaving?> = _pdfSaving.asStateFlow()
+    private var pdfJob: Job? = null
+
+    /** Stops the PDF being made. Nothing is written to disk before the hand-over, so there is nothing to delete. */
+    fun cancelPdf() {
+        pdfJob?.cancel()
+        pdfJob = null
+        _pdfSaving.value = null
+    }
+
     /** Saves the page as a PDF through the download service. Not for private tabs. */
     fun savePdf() {
+        if (_pdfSaving.value != null) return
         val tab = currentTab() ?: return
         val session = sessions[tab.id] ?: return
         val url = currentUrl() ?: return
         val state = runtime.value[tab.id]
         if (!canSavePdf(true, tab.isIncognito, state?.crashed == true || state?.failed == true, isPdfUrl(url), state?.isLoading == true)) return
         val name = pdfFileName(tab.title, displayHost(url))
-        _events.tryEmit(BrowserEvent.Message("Saving PDF…"))
-        viewModelScope.launch {
-            val stream = try {
-                withTimeoutOrNull(PDF_SAVE_TIMEOUT_MS) { session.saveAsPdf().await() }
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                null
+        val saving = PdfSaving(tab.id, name)
+        _pdfSaving.value = saving
+        pdfJob = viewModelScope.launch {
+            try {
+                val stream = try {
+                    withTimeoutOrNull(PDF_SAVE_TIMEOUT_MS) { session.saveAsPdf().await() }
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    null
+                }
+                if (stream == null) Downloads.report(DownloadResult.Failed(name))
+                else Downloads.start(getApplication<ZenBrowserApp>(), DownloadOffer(Downloads.newId(), name, "application/pdf", null, stream))
+            } finally {
+                if (_pdfSaving.value === saving) _pdfSaving.value = null
             }
-            if (stream == null) Downloads.report(DownloadResult.Failed(name))
-            else Downloads.start(getApplication<ZenBrowserApp>(), DownloadOffer(Downloads.newId(), name, "application/pdf", null, stream))
         }
     }
 
@@ -1387,15 +1460,15 @@ class MainViewModel @Inject constructor(
         if (desired != session.isDesktopMode()) session.setDesktopMode(desired, reload = false)
     }
 
-    /** Before a top-level load: the site's remembered layout, so the first request already uses it. */
+    /** Before a top-level load, and when a page's location is reported (back/forward cache): the site's remembered layout. */
     private fun applyDesktopFor(tabId: String, url: String, session: ZenGeckoSession? = sessions[tabId]) {
         if (session == null) return
         val host = siteKey(url) ?: return
         val override = privateDesktop[tabId]?.takeIf { it.first == host }?.second
         val desired = desiredDesktop(parseDesktopSites(desktopSites.value), host, override)
-        if (desired == session.isDesktopMode()) return
-        session.setDesktopMode(desired, reload = false)
-        updateRuntime(tabId) { it.copy(desktopMode = desired) }
+        val change = desktopAfterLocation(desired, session.isDesktopMode()) ?: return
+        session.setDesktopMode(change, reload = false)
+        updateRuntime(tabId) { it.copy(desktopMode = change) }
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -1413,14 +1486,45 @@ class MainViewModel @Inject constructor(
 
     private fun sessionFor(tab: Tab): ZenGeckoSession {
         sessions[tab.id]?.let { return it }
-        val session = earlySession.take(tab.id) ?: newSession(tab)
+        val adopted = adoptedGlances.remove(tab.id)
+        val session = adopted?.session ?: earlySession.take(tab.id) ?: newSession(tab)
         session.setBrowserVisible(browserVisible)
         if (tab.isIncognito) {
             // The new private session is open before the temporary cookie keeper closes.
             privateCookieKeeper?.destroy()
             privateCookieKeeper = null
         }
-        session.navigationListener = listenerFor(tab)
+        val navigation = wireSession(tab, session)
+        sessions[tab.id] = session
+        if (adopted != null) {
+            // The page is already showing: no load, no restore. The new listeners start from what the card knew.
+            session.allowExtensionInstall = !isHidden(tab)
+            session.onKilled = null
+            updateRuntime(tab.id) {
+                it.copy(
+                    progress = adopted.progress, canGoBack = session.canGoBack(), canGoForward = session.canGoForward(),
+                    security = session.security, trackersBlocked = session.trackerCount,
+                    desktopMode = session.isDesktopMode(), hasShownPage = true,
+                )
+            }
+            session.getUrl()?.let(navigation::onLocationChange)
+            session.getTitle()?.let(navigation::onTitleChange)
+            return session
+        }
+        val saved = savedStates.remove(tab.id)
+        // A restored or recovered session starts mobile; give the site its remembered layout before it loads.
+        if (tab.url != NEW_TAB_URL) applyDesktopFor(tab.id, tab.url, session)
+        when {
+            saved != null -> session.restoreState(saved)
+            tab.url != NEW_TAB_URL -> session.loadUrl(tab.url)
+        }
+        return session
+    }
+
+    /** Every listener a tab's session needs, for a new session and for a Glance page a tab takes over. */
+    private fun wireSession(tab: Tab, session: ZenGeckoSession): ZenGeckoSession.NavigationListener {
+        val navigation = listenerFor(tab)
+        session.navigationListener = navigation
         session.selectionSearchListener = { text ->
             if (_currentTabId.value == tab.id) {
                 selectionSearchUrl(text, searchEngine.value, searchCustomTemplate.value)?.let { url ->
@@ -1477,15 +1581,7 @@ class MainViewModel @Inject constructor(
                 offerDownload(tab, session, request, fromNavigation)
             }
         }
-        sessions[tab.id] = session
-        val saved = savedStates.remove(tab.id)
-        // A restored or recovered session starts mobile; give the site its remembered layout before it loads.
-        if (tab.url != NEW_TAB_URL) applyDesktopFor(tab.id, tab.url, session)
-        when {
-            saved != null -> session.restoreState(saved)
-            tab.url != NEW_TAB_URL -> session.loadUrl(tab.url)
-        }
-        return session
+        return navigation
     }
 
     // Capture the mode too: late callbacks after a private tab closes must never fall through to Room.
@@ -1495,6 +1591,7 @@ class MainViewModel @Inject constructor(
 
         override fun onLocationChange(url: String) {
             lastUrl = url
+            applyDesktopFor(tabId, url)
             val now = System.currentTimeMillis()
             if (tab.isIncognito) updatePrivateTab(tabId) { it.copy(url = url, lastAccessed = now) }
             else viewModelScope.launch { tabDao.setTabUrl(tabId, url, now) }
@@ -1730,3 +1827,7 @@ fun reorderedTabs(list: List<Tab>, dragged: Tab, target: Tab): List<Tab> {
     val others = if (dragged.isPinned) list.filter { !it.isPinned } else section
     return pinned + others
 }
+
+/** A page history string from Room; a damaged one gives null, and the tab reopens at its address. */
+internal fun parseSessionState(value: String?): GeckoSession.SessionState? =
+    if (value == null) null else try { GeckoSession.SessionState.fromString(value) } catch (_: Exception) { null }
