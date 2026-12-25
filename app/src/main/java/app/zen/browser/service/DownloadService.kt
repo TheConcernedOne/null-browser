@@ -170,7 +170,11 @@ internal class SecretDownloads {
 internal suspend fun recoverJobs(dao: DownloadJobDao, files: PartialFiles, hasPasscode: Boolean): List<DownloadJob> {
     val locked = if (hasPasscode) dao.idsInLockedGroups() else emptyList()
     return dao.observeAll().first().mapNotNull { job ->
-        val size = if (job.id in locked) null else files.size(job.destinationUri)
+        val size = when {
+            job.id in locked -> null
+            job.destinationUri.isEmpty() && job.bytesDone == 0L -> 0L // stopped before it had a file: starts from zero
+            else -> files.size(job.destinationUri)
+        }
         if (size == null) dao.delete(job.id)
         size?.let { job.copy(bytesDone = minOf(job.bytesDone, it)) }
     }
@@ -262,15 +266,18 @@ object Downloads {
     /** Keeps a stopped download, across a restart too if [keep] and [SecretDownloads.toStore] allows it. */
     internal fun stopped(context: Context, download: Download, keep: Boolean = true) {
         show(download.copy(running = false))
-        if (keep) store(context) { dao -> secrets.toStore(download.job)?.let { dao.upsert(it) } }
+        if (keep) storeStopped(context, download.job)
     }
+
+    /** Stores [job] if [SecretDownloads.toStore] allows it. */
+    internal fun storeStopped(context: Context, job: DownloadJob) = store(context) { dao -> secrets.toStore(job)?.let { dao.upsert(it) } }
 
     /** Call when a lock or a tab's group changed: what is locked now loses its stored job and its name. Main thread. */
     fun conceal(context: Context, current: (Tab) -> Tab?, hides: (Tab) -> Boolean) {
         val restored = restore(context)
         // The stored downloads are still being read: again when they are known.
         if (!restored.isCompleted) restored.invokeOnCompletion { scope.launch(Dispatchers.Main) { conceal(context, current, hides) } }
-        for (id in secrets.conceal(current, { id, group -> store(context) { it.setSourceGroup(id, group) } }, hides)) {
+        for (id in secrets.conceal(current, { _, _ -> store(context) { it.keepSourceGroups() } }, hides)) {
             store(context) { it.delete(id) }
             _active.update { list -> list.map { if (it.job.id == id) it.copy(secret = true) else it } }
             DownloadService.cancelNotification(context, id)
@@ -431,6 +438,8 @@ class DownloadService : Service() {
             var lastUpdate = 0L
             try {
                 val job = transfer(run.download.job, run.body, files, run.signal, { job, offset -> fetch(job, offset, run.download.fetchFlags) }) { job ->
+                    // The stored row must know the new file, or a finished one would look like a download without a file.
+                    if (run.body == null && run.download.job.destinationUri.isEmpty()) Downloads.storeStopped(applicationContext, job)
                     run.download = run.download.copy(job = job)
                     val now = System.currentTimeMillis()
                     if (now - lastUpdate > PROGRESS_INTERVAL_MS) {

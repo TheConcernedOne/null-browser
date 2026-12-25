@@ -143,10 +143,12 @@ internal fun PasscodeField(
     )
 }
 
+internal const val WRONG_PASSCODE = "Wrong passcode"
+
 /** Spoken at once, because the field is empty again. */
 @Composable
-internal fun WrongPasscode(modifier: Modifier = Modifier) = Text(
-    "Wrong passcode",
+internal fun WrongPasscode(modifier: Modifier = Modifier, text: String = WRONG_PASSCODE) = Text(
+    text,
     modifier.semantics { liveRegion = LiveRegionMode.Assertive },
     color = MaterialTheme.colorScheme.error,
     style = MaterialTheme.typography.labelLarge,

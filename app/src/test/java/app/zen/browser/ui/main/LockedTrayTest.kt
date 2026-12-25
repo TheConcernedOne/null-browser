@@ -22,7 +22,7 @@ class LockedTrayTest {
     private val state = LockState(hasPasscode = true, lockedGroupIds = setOf("w"))
 
     private fun locks(state: LockState) = TrayLocks(
-        state, listOf(work), { true }, { _, _ -> true }, { _, _ -> true }, { _, _ -> true }, {}, { true }, {}, {}, {},
+        state, listOf(work), { true }, { _, _ -> true }, { _, _ -> RemoveLockResult.REMOVED }, { _, _ -> true }, {}, { true }, {}, {}, {},
     )
 
     @Test fun aHiddenGroupIsACardAfterThePinnedTabs() {
@@ -38,6 +38,11 @@ class LockedTrayTest {
         assertTrue(open.isOpenLocked(work))
         assertFalse(locks(state).isOpenLocked(work))
         assertFalse("no passcode, no lock", locks(LockState()).isOpenLocked(work))
+    }
+
+    /** A failed write closed the sheet as if the lock was gone. */
+    @Test fun onlyARemovedLockClosesThePasscodeSheet() {
+        assertEquals(listOf(null, "Wrong passcode", REMOVE_LOCK_FAILED), RemoveLockResult.entries.map { it.sheetError() })
     }
 
     @Test fun searchNeverAnswersForAHiddenGroup() {

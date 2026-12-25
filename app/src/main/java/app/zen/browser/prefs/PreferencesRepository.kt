@@ -28,6 +28,9 @@ interface PreferencesRepository {
      */
     suspend fun <T> update(key: String, value: T)
 
+    /** [update], but a value that could not be stored throws, for a caller that must not go on as if it was. */
+    suspend fun <T> updateOrThrow(key: String, value: T) = update(key, value)
+
     /** Reads the current value once (for start-up configuration that must not wait for an observer). */
     suspend fun <T> get(key: String, defaultValue: T): T
 

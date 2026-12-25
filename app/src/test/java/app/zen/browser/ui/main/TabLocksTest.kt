@@ -73,6 +73,18 @@ class TabLocksTest {
         assertEquals(listOf("plain", "in-ordinary", "private", "locked-private"), locks.shown())
     }
 
+    /** Opening the lock also opened the way to a browser-wide install. */
+    @Test fun aLockedPrivateTabNeverStartsAnInstall() = runTest {
+        val locks = newLocks()
+        fun installers() = all.filter { locks.state.value.mayInstallFrom(it) }.map { it.id }
+        assertEquals(listOf("plain", "in-ordinary", "private"), installers())
+        locks.unlock("a", "1234")
+        locks.unlock(PRIVATE_LOCK, "1234")
+        assertEquals(listOf("plain", "in-ordinary", "in-a", "private"), installers())
+        locks.setLockAllPrivate(true)
+        assertEquals(listOf("plain", "in-ordinary", "in-a"), installers())
+    }
+
     @Test fun lockAllClosesEverything() = runTest {
         val locks = newLocks()
         listOf("a", "b", PRIVATE_LOCK).forEach { locks.unlock(it, "1234") }

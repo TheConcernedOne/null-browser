@@ -4,6 +4,7 @@
 
 package app.zen.browser.ui.main
 
+import app.zen.browser.db.FolderDao
 import app.zen.browser.model.Tab
 import app.zen.browser.model.TabFolder
 import app.zen.browser.prefs.PASSCODE_UNREADABLE
@@ -75,6 +76,9 @@ data class LockState(
 
     fun isHidden(tab: Tab): Boolean = keyOf(tab)?.let { it !in open } ?: false
 
+    /** Whether a page of [tab] may start an add-on install, which is browser-wide. Never a locked private tab, open or not. */
+    fun mayInstallFrom(tab: Tab): Boolean = !isHidden(tab) && keyOf(tab) != PRIVATE_LOCK
+
     /** [tabs] without the hidden ones. */
     fun visible(tabs: List<Tab>): List<Tab> = if (tabs.none { isHidden(it) }) tabs else tabs.filterNot { isHidden(it) }
 
@@ -91,6 +95,9 @@ data class LockState(
     /** Something locked is open, so its tabs can be on screen: the window must refuse screenshots. */
     val contentOpen: Boolean get() = open.isNotEmpty()
 }
+
+/** What became of "Remove lock". */
+enum class RemoveLockResult { REMOVED, NOT_OPENED, NOT_STORED }
 
 /** What became of a typed passcode. */
 enum class PasscodeResult {
@@ -241,6 +248,12 @@ internal suspend fun <T> storeLockChange(store: suspend () -> T, apply: (T) -> U
     val stored = try { store() } catch (_: Exception) { return@withContext false }
     apply(stored)
     true
+}
+
+/** Makes an open locked group an ordinary one. A group whose row is gone was not changed either. */
+internal suspend fun removeGroupLock(groupId: String, folders: FolderDao, locks: TabLocks): RemoveLockResult {
+    val stored = storeLockChange({ check(folders.setFolderLocked(groupId, false) > 0) }) { locks.forgetGroupLock(groupId) }
+    return if (stored) RemoveLockResult.REMOVED else RemoveLockResult.NOT_STORED
 }
 
 /** How many private tabs are open in each set, and whether the locked ones may be shown. */

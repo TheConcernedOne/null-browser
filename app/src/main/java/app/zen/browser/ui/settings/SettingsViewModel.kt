@@ -39,6 +39,7 @@ import app.zen.browser.ui.main.NewTabChoice
 import app.zen.browser.ui.main.desktopSitesWith
 import app.zen.browser.ui.main.lockedGroupIds
 import app.zen.browser.ui.main.parseDesktopSites
+import app.zen.browser.ui.main.storeLockChange
 import app.zen.browser.ui.main.SearchEngine
 import app.zen.browser.ui.main.ToolbarPosition
 import app.zen.browser.ui.theme.ThemeMode
@@ -47,8 +48,8 @@ import app.zen.browser.ui.theme.saveQuickPick
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -56,11 +57,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import org.mozilla.geckoview.StorageController
 import javax.inject.Inject
 import kotlin.coroutines.resume
@@ -277,13 +278,18 @@ class SettingsViewModel @Inject constructor(
     val deleting = _deleting.asStateFlow()
     private val _clearResult = MutableStateFlow<ClearResult?>(null)
     val clearResult = _clearResult.asStateFlow()
+    private val _messages = Channel<String>(Channel.BUFFERED)
+    val messages = _messages.receiveAsFlow()
 
     fun <T> set(key: String, value: T) {
         viewModelScope.launch { prefs.update(key, value) }
     }
 
     fun savePasscode(hash: String) {
-        viewModelScope.launch { storePasscode(prefs, database.folderDao(), hash) }
+        viewModelScope.launch {
+            if (!storePasscode(prefs, database.folderDao(), hash))
+                _messages.send(if (hash.isEmpty()) "Couldn't turn off the passcode. Try again." else "Couldn't save the passcode. Try again.")
+        }
     }
 
     /** Tab deletion is handed back to MainActivity only after the other selected operations succeed. */
@@ -334,12 +340,19 @@ class SettingsViewModel @Inject constructor(
 /**
  * Stores [hash], or turns the passcode off when it is empty: the groups become ordinary ones, and a later passcode does
  * not lock them again. Groups first: if the app dies in between, the passcode is still on and turning it off again
- * finishes the job. Closing the screen cancels neither write.
+ * finishes the job. Closing the screen cancels neither write. False when it could not be stored: the old passcode stays,
+ * and so do the locks of the groups.
  */
-internal suspend fun storePasscode(prefs: PreferencesRepository, folders: FolderDao, hash: String) = withContext(NonCancellable) {
+internal suspend fun storePasscode(prefs: PreferencesRepository, folders: FolderDao, hash: String): Boolean = storeLockChange({
+    val locked = if (hash.isEmpty()) folders.lockedFolderIds() else emptyList()
     if (hash.isEmpty()) folders.unlockAllFolders()
-    prefs.savePasscode(hash)
-}
+    try {
+        prefs.savePasscode(hash)
+    } catch (error: Exception) {
+        locked.forEach { folders.setFolderLocked(it, true) }
+        throw error
+    }
+}) { }
 
 internal fun browsingDataFlags(targets: Set<SettingsViewModel.ClearTarget>): Long =
     targets.fold(0L) { flags, target -> flags or target.flags }
