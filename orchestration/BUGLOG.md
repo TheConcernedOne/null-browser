@@ -869,3 +869,33 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-25: a lock without an id is freed after a minute.
 - test: checked by hand on a separate lock name.
 - tags: build, windows
+
+## BUG-097: a file picker or share chooser opened from a locked tab could answer into it after the lock
+- status: FIXED (v1.2.0, before the release).
+- symptom: none seen. A file picked after the app had locked still reached the page of the hidden tab.
+- where: `ui/main/MainViewModel.kt` (`locksChanged`, `pagePromptById`), `ui/main/PagePromptUi.kt`.
+- found by: the second release audit.
+- root cause: locking hid the tab but left its page prompts waiting, and picker results were looked up without asking whether the tab is hidden.
+- fix: 2026-12-25: a lock cancels every prompt of the tabs it hides, and a result for a hidden tab is dropped. The launched prompt is remembered until its picker returns, so a late file cannot go to another prompt. Known effect: the system picker sends the app to the background, which locks, so uploading from a locked tab ends in a cancel.
+- test: `HiddenTabPromptsTest`.
+- tags: privacy, locks, prompts, upload
+
+## BUG-098: closing the sheet could cut "Remove lock" or the first passcode short
+- status: FIXED (v1.2.0, before the release).
+- symptom: none seen. Closing the sheet while it was saving could store the change without applying it, or skip the lock that was asked for; a failed write was not handled.
+- where: `ui/main/MainViewModel.kt` (`removeLock`, `setFirstPasscode`), `ui/main/TabLocks.kt` (`storeLockChange`).
+- found by: the second release audit.
+- root cause: the writes ran in the sheet's own coroutine scope, without `NonCancellable` or error handling, unlike `lockGroup`.
+- fix: 2026-12-25: store and apply are one step that closing the sheet cannot cancel; a failed write changes nothing and shows a message.
+- test: `TabLocksTest.aLockChangeFinishesWhenItsSheetCloses`, `aLockChangeThatCannotBeStoredIsNotApplied`.
+- tags: locks, passcode, coroutines
+
+## BUG-099: Recently closed kept showing an entry that turned 30 days old while the list was open
+- status: FIXED (v1.2.0, before the release).
+- symptom: the entry stayed in the open list and tapping it did nothing.
+- where: `ui/main/RecentlyClosedStore.kt` (`tabs`).
+- found by: the second release audit.
+- root cause: the age was checked only when the database emitted, but reopening checks the current time.
+- fix: 2026-12-25: the list is computed again at the next expiry, and at least every minute, because `delay()` stands still while the phone sleeps.
+- test: `RecentlyClosedStoreTest.anEntryLeavesTheOpenListWhenItExpires`.
+- tags: recently-closed, privacy, flow
