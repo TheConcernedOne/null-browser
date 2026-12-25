@@ -20,6 +20,8 @@ android {
 
     defaultConfig {
         applicationId = "app.zen.browser"
+        // Test copy that installs beside the real app: -PappIdSuffix=.test (its launcher shortcuts still open the real app)
+        applicationIdSuffix = providers.gradleProperty("appIdSuffix").orNull
         minSdk = 26
         targetSdk = 37
         versionCode = releaseParts[0] * 10000 + releaseParts[1] * 100 + releaseParts[2]
