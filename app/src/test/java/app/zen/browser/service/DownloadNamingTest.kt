@@ -113,4 +113,15 @@ class DownloadNamingTest {
         assertEquals("2.1 MB", formatFileSize(2_200_000))
         assertEquals("15 MB", formatFileSize(15L * 1024 * 1024))
     }
+
+    /** The group can be locked while the file still downloads. */
+    @Test fun aLockedTabsDownloadStopsNamingItsFile() {
+        var locked = false
+        val offer = DownloadOffer(1, "secret.pdf", "application/pdf", null, ByteArray(0).inputStream()) { locked }
+        assertEquals("secret.pdf", offer.label())
+        assertEquals("secret (1).pdf", offer.label("secret (1).pdf"))
+        locked = true
+        assertEquals(PRIVATE_FILE_LABEL, offer.label())
+        assertEquals(PRIVATE_FILE_LABEL, offer.label("secret (1).pdf"))
+    }
 }

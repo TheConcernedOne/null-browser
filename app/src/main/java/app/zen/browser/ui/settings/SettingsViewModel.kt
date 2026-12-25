@@ -28,6 +28,7 @@ import app.zen.browser.prefs.CloseInactiveTabs
 import app.zen.browser.prefs.OpenLinksInApps
 import app.zen.browser.prefs.PASSCODE_UNREADABLE
 import app.zen.browser.prefs.readPasscodeFailClosed
+import app.zen.browser.prefs.savePasscode
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.privacy.clearBrowsingData
 import app.zen.browser.privacy.clearTargetsFor
@@ -227,6 +228,14 @@ class SettingsViewModel @Inject constructor(
     val privateTabsPasscode = prefs.observe(PrefKeys.PRIVATE_TABS_PASSCODE, "").asFlow()
         .filter { it.isNotEmpty() || initialPasscode != PASSCODE_UNREADABLE }
         .stateIn(viewModelScope, SharingStarted.Eagerly, initialPasscode)
+    /** No effect without a passcode. */
+    val lockAllPrivateTabs = state(PrefKeys.LOCK_ALL_PRIVATE_TABS, true)
+    val privateSummary = getApplication<ZenBrowserApp>().privateSummary.asStateFlow()
+
+    /** Moves the open private tabs into the locked set, or makes them ordinary. Only while the locked ones are open. */
+    fun setLockAllPrivateTabs(on: Boolean) {
+        if (privateSummary.value.open) set(PrefKeys.LOCK_ALL_PRIVATE_TABS, on)
+    }
     val savePasswords = state(PrefKeys.SAVE_PASSWORDS, true)
     val autofillLogins = state(PrefKeys.AUTOFILL_LOGINS, true)
     val androidAutofill = state(PrefKeys.ANDROID_AUTOFILL, false)
@@ -259,6 +268,14 @@ class SettingsViewModel @Inject constructor(
 
     fun <T> set(key: String, value: T) {
         viewModelScope.launch { prefs.update(key, value) }
+    }
+
+    fun savePasscode(hash: String) {
+        viewModelScope.launch {
+            prefs.savePasscode(hash)
+            // Turned off: the groups become ordinary ones, and a later passcode does not lock them again.
+            if (hash.isEmpty()) database.folderDao().unlockAllFolders()
+        }
     }
 
     /** Tab deletion is handed back to MainActivity only after the other selected operations succeed. */
