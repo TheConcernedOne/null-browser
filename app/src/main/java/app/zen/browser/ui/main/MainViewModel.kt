@@ -1522,6 +1522,13 @@ class MainViewModel @Inject constructor(
         combine(bookmarkDao.observeAll(), bookmarkFolders, newTabFolder) { all, folders, chosen -> newTabBookmarks(all, folders, chosen) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    // Settings > Tabs > New tab page
+    val newTabChoice: StateFlow<NewTabChoice> = prefs.observe(PrefKeys.NEW_TAB_PAGE, NewTabChoice.ESSENTIALS.pref).asFlow()
+        .map(NewTabChoice::fromPref).stateIn(viewModelScope, SharingStarted.Eagerly, NewTabChoice.ESSENTIALS)
+    val newTabBookmarksPage: StateFlow<NewTabBookmarksData?> =
+        combine(bookmarkDao.observeAll(), bookmarkFolders, newTabFolder) { all, folders, chosen -> bookmarksPage(all, folders, chosen) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BookmarksPageLoading)
+
     fun editBookmark(url: String, title: String, folderId: String?, isPrivate: Boolean) {
         viewModelScope.launch { bookmarkWrites.withLock { bookmarkActions.edit(url, title, folderId, isPrivate) } }
     }

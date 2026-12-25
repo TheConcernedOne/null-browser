@@ -56,6 +56,16 @@ class BookmarkNewTabTest {
 
     @Test fun noBookmarksNoBlock() = assertNull(newTabBookmarks(emptyList(), listOf(reading), "r"))
 
+    /** Settings > Tabs > New tab page > Bookmarks. */
+    @Test fun theBookmarksPageShowsTheNewestFive() {
+        assertNull(bookmarksPage(emptyList(), listOf(reading), "r"))
+        val all = (9 downTo 1).map { bm(it, folder = if (it % 2 == 0) "r" else null) }
+        assertEquals(NewTabBookmarksData("Bookmarks", all.take(5)), bookmarksPage(all, listOf(reading), ""))
+        assertEquals(NewTabBookmarksData("Reading", all.filter { it.folderId == "r" }), bookmarksPage(all, listOf(reading), "r"))
+        assertEquals("gone folder", "Bookmarks", bookmarksPage(all, emptyList(), "r")!!.folderName)
+        assertEquals(NewTabChoice.ESSENTIALS, NewTabChoice.fromPref("later"))
+    }
+
     @Test fun noFolderChosenIsTheSingleRow() {
         val data = newTabBookmarks(listOf(bm(1)), listOf(reading), "")!!
         assertNull(data.folderName); assertTrue(data.rows.isEmpty())

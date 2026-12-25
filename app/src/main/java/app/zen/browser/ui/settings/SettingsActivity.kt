@@ -53,7 +53,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -89,10 +88,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -104,8 +99,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -115,11 +108,9 @@ import app.zen.browser.gecko.TrackingProtection
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.ToolbarMode
 import app.zen.browser.ui.main.rememberTouchExploration
-import app.zen.browser.prefs.hashPasscode
-import app.zen.browser.prefs.isValidPasscode
-import app.zen.browser.prefs.passcodeMatches
 import app.zen.browser.prefs.CloseInactiveTabs
 import app.zen.browser.prefs.OpenLinksInApps
+import app.zen.browser.ui.main.NewTabChoice
 import app.zen.browser.ui.main.SearchEngine
 import app.zen.browser.ui.main.ToolbarPosition
 import app.zen.browser.ui.main.isValidCustomTemplate
@@ -417,6 +408,14 @@ private fun TabsSettings(viewModel: SettingsViewModel) {
             onSelect = { viewModel.set(PrefKeys.TAB_VIEW, it) },
         )
     }
+    val newTab by viewModel.newTabPage.collectAsStateWithLifecycle()
+    Group("New tab page") {
+        SegmentedGroup(
+            options = NewTabChoice.entries.map { it.pref to it.label },
+            selected = NewTabChoice.fromPref(newTab).pref,
+            onSelect = { viewModel.set(PrefKeys.NEW_TAB_PAGE, it) },
+        )
+    }
     Group("After closing the current tab, show") {
         RadioGroup(
             options = listOf(
@@ -486,8 +485,6 @@ private fun PrivacySettings(viewModel: SettingsViewModel, onPasswords: () -> Uni
     val cookies by viewModel.cookiePolicy.collectAsStateWithLifecycle()
     val httpsOnly by viewModel.httpsOnly.collectAsStateWithLifecycle()
     val gpc by viewModel.globalPrivacyControl.collectAsStateWithLifecycle()
-    val privatePasscode by viewModel.privateTabsPasscode.collectAsStateWithLifecycle()
-    var passcodeDialog by remember { mutableStateOf(false) }
     Group {
         NavRow(icon = null, title = "Passwords", value = null, onClick = onPasswords)
         NavRow(null, "Site settings", null) { onSiteSettings() }
@@ -519,23 +516,9 @@ private fun PrivacySettings(viewModel: SettingsViewModel, onPasswords: () -> Uni
             onChange = { viewModel.set(PrefKeys.GLOBAL_PRIVACY_CONTROL, it) },
             info = "Sends the Global Privacy Control signal. Sites decide whether to honour it.",
         )
-        NavRow(
-            icon = null,
-            title = "Hide private tabs with a passcode",
-            value = if (privatePasscode.isEmpty()) "Off" else "On",
-            onClick = { passcodeDialog = true },
-            info = "Type the passcode in the address bar to show private tabs.",
-        )
+        LockRows(viewModel)
     }
     ClearOnExitGroup(viewModel)
-    if (passcodeDialog) PrivatePasscodeDialog(
-        stored = privatePasscode,
-        onDismiss = { passcodeDialog = false },
-        onSave = { hash ->
-            viewModel.savePasscode(hash)
-            passcodeDialog = false
-        },
-    )
 }
 
 @Composable
@@ -630,82 +613,6 @@ private fun ExtensionsSettings(viewModel: SettingsViewModel) {
             dismissButton = { TextButton(onClick = { removeId = null }) { Text("Cancel") } },
         )
     }
-}
-
-@Composable
-private fun PrivatePasscodeDialog(stored: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var changing by remember(stored) { mutableStateOf(stored.isEmpty()) }
-    var current by remember(stored) { mutableStateOf("") }
-    var passcode by remember(stored) { mutableStateOf("") }
-    var confirm by remember(stored) { mutableStateOf("") }
-    var wrong by remember(stored) { mutableStateOf(false) }
-    // PBKDF2 runs off the main thread; the scope dies with the dialog, so dismissing mid-hash drops the result.
-    val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    fun hashing(block: suspend () -> Unit) {
-        if (busy) return
-        busy = true
-        scope.launch { try { block() } finally { busy = false } }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Hide private tabs with a passcode") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {
-                if (changing) {
-                    PasscodeField("Passcode", passcode, { passcode = it }, enabled = !busy)
-                    PasscodeField("Confirm", confirm, { confirm = it }, enabled = !busy)
-                    Text("Use at least 4 characters. Letters, digits and symbols are allowed.",
-                        style = MaterialTheme.typography.bodyMedium)
-                } else {
-                    PasscodeField("Current passcode", current, { current = it; wrong = false }, isError = wrong, enabled = !busy)
-                    if (wrong) Text("Wrong passcode", color = MaterialTheme.colorScheme.error)
-                }
-            }
-        },
-        confirmButton = {
-            if (changing) {
-                TextButton(
-                    enabled = !busy && isValidPasscode(passcode) && passcode.trim() == confirm.trim(),
-                    onClick = { hashing { onSave(withContext(Dispatchers.Default) { hashPasscode(passcode) }) } },
-                ) { Text(if (busy) "Saving…" else "Save") }
-            } else {
-                Row {
-                    TextButton(enabled = !busy, onClick = {
-                        hashing {
-                            if (withContext(Dispatchers.Default) { passcodeMatches(current, stored) }) {
-                                changing = true
-                                current = ""
-                                wrong = false
-                            } else wrong = true
-                        }
-                    }) { Text(if (busy) "Checking…" else "Change") }
-                    TextButton(enabled = !busy, onClick = {
-                        hashing {
-                            if (withContext(Dispatchers.Default) { passcodeMatches(current, stored) }) onSave("") else wrong = true
-                        }
-                    }) { Text("Turn off") }
-                }
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-@Composable
-private fun PasscodeField(label: String, value: String, onChange: (String) -> Unit, isError: Boolean = false, enabled: Boolean = true) {
-    ZenTextField(
-        value = value,
-        enabled = enabled,
-        onValueChange = onChange,
-        label = label,
-        singleLine = true,
-        isError = isError,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        modifier = Modifier.fillMaxWidth(),
-    )
 }
 
 @Composable

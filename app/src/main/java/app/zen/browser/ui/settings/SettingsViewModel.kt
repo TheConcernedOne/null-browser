@@ -34,6 +34,7 @@ import app.zen.browser.privacy.clearBrowsingData
 import app.zen.browser.privacy.clearTargetsFor
 import app.zen.browser.privacy.itemsToEnable
 import app.zen.browser.ui.main.DEFAULT_WORKSPACE_ID
+import app.zen.browser.ui.main.NewTabChoice
 import app.zen.browser.ui.main.desktopSitesWith
 import app.zen.browser.ui.main.lockedGroupIds
 import app.zen.browser.ui.main.parseDesktopSites
@@ -205,6 +206,7 @@ class SettingsViewModel @Inject constructor(
     // Tabs and workspaces
     val closeTabBehavior = state(PrefKeys.CLOSE_TAB_BEHAVIOR, CLOSE_SELECT_PREVIOUS)
     val tabView = state(PrefKeys.TAB_VIEW, TAB_VIEW_GRID)
+    val newTabPage = state(PrefKeys.NEW_TAB_PAGE, NewTabChoice.ESSENTIALS.pref)
     val closeInactiveTabs = state(PrefKeys.CLOSE_INACTIVE_TABS, CloseInactiveTabs.NEVER.pref)
 
     // Appearance
@@ -235,6 +237,10 @@ class SettingsViewModel @Inject constructor(
     /** No effect without a passcode. */
     val lockAllPrivateTabs = state(PrefKeys.LOCK_ALL_PRIVATE_TABS, true)
     val privateSummary = getApplication<ZenBrowserApp>().privateSummary.asStateFlow()
+
+    /** Whether turning the passcode off would show a group again. */
+    val hasLockedGroups = database.folderDao().getAllFolders(DEFAULT_WORKSPACE_ID).map { groups -> groups.any { it.isLocked } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** Moves the open private tabs into the locked set, or makes them ordinary. Only while the locked ones are open. */
     fun setLockAllPrivateTabs(on: Boolean) {
