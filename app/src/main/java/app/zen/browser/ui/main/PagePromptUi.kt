@@ -112,6 +112,19 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneOffset
 
+/** Prompts of hidden tabs, by tab id: the page gets a cancel. Dismissing one takes it out of [queue], so this works on a copy. */
+internal fun dismissHiddenPrompts(queue: Map<String, List<PagePrompt>>, isHidden: (String) -> Boolean) =
+    queue.filterKeys(isHidden).values.flatten().forEach { it.dismiss() }
+
+/** The prompt a picker or chooser may answer now. One of a hidden tab is cancelled instead. */
+internal fun answerablePrompt(queue: Map<String, List<PagePrompt>>, id: String, isHidden: (String) -> Boolean): PagePrompt? {
+    val (tabId, prompts) = queue.entries.firstOrNull { (_, prompts) -> prompts.any { it.id == id } } ?: return null
+    val prompt = prompts.first { it.id == id }
+    if (!isHidden(tabId)) return prompt
+    prompt.dismiss()
+    return null
+}
+
 /** Keep the launchers registered while no prompt is visible: results may arrive for another tab. */
 @Composable
 fun PagePromptUi(prompt: PagePrompt?, launchedPrompt: PagePrompt?, onLaunch: (PagePrompt) -> Unit, onReturn: (String) -> Unit, findPrompt: (String) -> PagePrompt?, onPasswordSaved: () -> Unit = {}) {

@@ -11,6 +11,9 @@ import app.zen.browser.db.RecentlyClosedDao
 import app.zen.browser.db.ZenDatabase
 import app.zen.browser.model.Tab
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -65,6 +68,16 @@ class RecentlyClosedStoreTest {
         now += 1
         assertEquals(emptyList<String>(), ids())
         assertNull(store.get("old"))
+    }
+
+    @Test fun anEntryLeavesTheOpenListWhenItExpires() = runTest {
+        store.add(listOf(tab("old") to null))
+        now += DAY
+        store.add(listOf(tab("new") to null))
+        now += 29 * DAY
+        // Nothing is written: only the clock moves on, past the 30 days of "old".
+        val lists = store.tabs.onEach { now += 1 }.take(2).toList()
+        assertEquals(listOf(listOf("new", "old"), listOf("new")), lists.map { list -> list.map { it.id } })
     }
 
     @Test fun aClosedTabJoinsTheListInTheSameWrite() = runTest {
