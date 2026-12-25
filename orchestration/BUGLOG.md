@@ -599,3 +599,12 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-25 (branch `fix/logic-1.2.0`): `newTabOpensKeyboard`: not for an ordinary blank tab, unless it comes from the home screen. Test: `NewTabKeyboardTest`.
 - tried and failed: none.
 - tags: tabs, new-tab-page, keyboard
+
+## BUG-068: A cleared download was stored again
+- symptom: a download still running when its history was cleared came back in the stored downloads after its next progress write.
+- where: `service/DownloadService.kt` (`Downloads.forget`, `Downloads.stopped`).
+- root cause: `forget` deleted the stored job, but the running download kept writing its progress and upserted the row again.
+- fix: 2026-12-25 (branch `fix/logic-1.2.0`): a `forgotten` set holds the ids of running downloads whose history was cleared; `stopped` skips them, and `remove` drops the id.
+- tried and failed: none.
+- no automated test: none in `app/src/test` covers `Downloads.forget` (grep, 2026-12-25).
+- tags: downloads, history, privacy
