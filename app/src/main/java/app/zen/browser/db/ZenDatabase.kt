@@ -14,10 +14,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import app.zen.browser.model.Boost
 import app.zen.browser.model.Bookmark
 import app.zen.browser.model.BookmarkFolder
+import app.zen.browser.model.DownloadJob
 import app.zen.browser.model.Extension
 import app.zen.browser.model.HistoryEntry
 import app.zen.browser.model.LiveFolderSource
 import app.zen.browser.model.Mod
+import app.zen.browser.model.RecentlyClosedTab
 import app.zen.browser.model.SpaceRoutingRule
 import app.zen.browser.model.SplitPane
 import app.zen.browser.model.SplitViewState
@@ -44,8 +46,10 @@ import kotlinx.serialization.json.Json
         BookmarkFolder::class,
         app.zen.browser.model.SavedLogin::class,
         app.zen.browser.model.LoginException::class,
+        RecentlyClosedTab::class,
+        DownloadJob::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -61,6 +65,8 @@ abstract class ZenDatabase : RoomDatabase() {
     abstract fun historyDao(): HistoryDao
     abstract fun bookmarkDao(): BookmarkDao
     abstract fun loginDao(): LoginDao
+    abstract fun recentlyClosedDao(): RecentlyClosedDao
+    abstract fun downloadJobDao(): DownloadJobDao
 
     companion object {
         @Volatile private var INSTANCE: ZenDatabase? = null
@@ -72,10 +78,26 @@ abstract class ZenDatabase : RoomDatabase() {
                     ZenDatabase::class.java,
                     "zen_browser.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .build()
                 INSTANCE = instance
                 instance
+            }
+        }
+
+        internal val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE `tab_folders` ADD COLUMN `isLocked` INTEGER NOT NULL DEFAULT 0")
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `recently_closed` (`id` TEXT NOT NULL, `parentId` TEXT, `title` TEXT NOT NULL, " +
+                        "`url` TEXT NOT NULL, `userAgent` TEXT, `sortOrder` INTEGER NOT NULL, `lastAccessed` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, `closedAt` INTEGER NOT NULL, `sessionState` TEXT, PRIMARY KEY(`id`))"
+                )
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `download_jobs` (`id` TEXT NOT NULL, `url` TEXT NOT NULL, `fileName` TEXT NOT NULL, " +
+                        "`mimeType` TEXT NOT NULL, `destinationUri` TEXT NOT NULL, `totalBytes` INTEGER, `bytesDone` INTEGER NOT NULL, " +
+                        "`validator` TEXT, `state` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
             }
         }
 

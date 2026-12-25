@@ -1,0 +1,43 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package app.zen.browser.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import app.zen.browser.model.RecentlyClosedTab
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface RecentlyClosedDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(tabs: List<RecentlyClosedTab>)
+
+    /** Newest close first; within one batch, the most recently used tab first. */
+    @Query("SELECT * FROM recently_closed ORDER BY closedAt DESC, lastAccessed DESC, id ASC")
+    fun observeAll(): Flow<List<RecentlyClosedTab>>
+
+    @Query("DELETE FROM recently_closed WHERE id = :id")
+    suspend fun delete(id: String): Int
+
+    /** Keeps the newest [limit] rows closed at [olderThan] or later. */
+    @Query("""
+        DELETE FROM recently_closed WHERE closedAt < :olderThan OR id NOT IN
+            (SELECT id FROM recently_closed ORDER BY closedAt DESC, lastAccessed DESC, id ASC LIMIT :limit)
+    """)
+    suspend fun prune(limit: Int, olderThan: Long): Int
+
+    /** With one page deleted from history. */
+    @Query("DELETE FROM recently_closed WHERE url = :url")
+    suspend fun deleteUrl(url: String): Int
+
+    /** With a time range deleted from history. A tab is closed after its last visit, so [since] covers both. */
+    @Query("DELETE FROM recently_closed WHERE closedAt >= :since")
+    suspend fun deleteSince(since: Long): Int
+
+    @Query("DELETE FROM recently_closed")
+    suspend fun clear(): Int
+}
