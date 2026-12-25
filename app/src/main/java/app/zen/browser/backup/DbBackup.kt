@@ -18,6 +18,9 @@ import app.zen.browser.prefs.PASSCODE_UNREADABLE
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.ui.main.lockedGroupIds
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -74,36 +77,84 @@ object DbBackup {
     }
 
     /**
-     * Moves `<restoreDir>/<dbName>` over the database in [databaseDir] and drops the old WAL files.
-     * Also restores pending settings into [filesDir], independently of whether a DB is pending.
-     * Must run before Room or DataStore opens. Every copy goes to a temp file first, so a failed copy leaves both
-     * current files untouched. A kill during the moves is finished by the next start: a pending file goes last.
+     * Moves `<restoreDir>/<dbName>` over the database in [databaseDir] (its old WAL files go) and the pending settings
+     * into [filesDir]; either may be missing. Must run before Room or DataStore opens. Both are replaced or neither:
+     * the originals are only moved aside, and a marker file says so until the last replacement is in place. An error
+     * puts them back at once, a kill at the next call, which then starts over because the pending files go last.
+     * [onRestored] runs before those go, so it is repeated too. [step] runs before each change on disk, for tests.
      * Returns true when either file was restored.
      */
-    fun restorePending(databaseDir: File, restoreDir: File, dbName: String = DB_NAME, filesDir: File? = null): Boolean {
+    fun restorePending(
+        databaseDir: File, restoreDir: File, dbName: String = DB_NAME, filesDir: File? = null,
+        onRestored: () -> Unit = {}, step: () -> Unit = {},
+    ): Boolean {
+        rollBack(databaseDir, dbName, filesDir, step)
         val files = buildList {
             add(File(restoreDir, dbName) to File(databaseDir, dbName))
             if (filesDir != null) add(File(restoreDir, PREFERENCES_NAME) to File(filesDir, PREFERENCES_PATH))
         }.filter { (pending, _) -> pending.isFile }
-        fun temp(target: File) = File(target.parentFile, "${target.name}.restore-tmp")
+        if (files.isEmpty()) return false
+        val originals = replaceable(databaseDir, dbName, filesDir)
+            .filter { file -> files.any { (_, target) -> (target.name == PREFERENCES_NAME) == (file.name == PREFERENCES_NAME) } }
+        val marker = marker(databaseDir, dbName)
         try {
             for ((pending, target) in files) {
+                step()
                 target.parentFile?.mkdirs()
-                pending.copyTo(temp(target), overwrite = true)
+                FileOutputStream(temp(target)).use { out ->
+                    pending.inputStream().use { it.copyTo(out) }
+                    out.fd.sync() // the originals are deleted on the strength of this copy
+                }
             }
-        } catch (error: Exception) {
-            files.forEach { (_, target) -> temp(target).delete() }
+            step()
+            databaseDir.mkdirs()
+            temp(marker).writeText(originals.joinToString("\n") { "${it.isFile} ${it.name}" })
+            step()
+            move(temp(marker), marker)
+            for (original in originals) if (original.isFile) { step(); move(original, aside(original)) }
+            for ((_, target) in files) { step(); move(temp(target), target) }
+            step()
+            check(marker.delete()) { "Could not finish the restore" }
+        } catch (error: Throwable) {
+            runCatching { rollBack(databaseDir, dbName, filesDir, step) }.onFailure { error.addSuppressed(it) }
             throw error
         }
-        for ((pending, target) in files) {
-            if (target.name == dbName) databaseFiles(dbName).drop(1).forEach { File(databaseDir, it).delete() }
-            if (!temp(target).renameTo(target)) {
-                target.delete()
-                check(temp(target).renameTo(target)) { "Could not move restored ${target.name} into place" }
+        step()
+        onRestored()
+        for ((pending, _) in files) { step(); pending.delete() }
+        for (original in originals) { step(); aside(original).delete() }
+        return true
+    }
+
+    /** Everything a restore replaces: the database with each file SQLite may keep beside it, and the settings. */
+    private fun replaceable(databaseDir: File, dbName: String, filesDir: File?): List<File> =
+        (databaseFiles(dbName) + "$dbName-journal").map { File(databaseDir, it) } + listOfNotNull(filesDir?.let { File(it, PREFERENCES_PATH) })
+
+    private fun temp(target: File) = File(target.parentFile, "${target.name}.restore-tmp")
+    private fun aside(original: File) = File(original.parentFile, "${original.name}.restore-old")
+    /** There while a restore is under way. One line for each file it replaces: whether there was one, and its name. */
+    private fun marker(databaseDir: File, dbName: String) = File(databaseDir, "$dbName.restore-marker")
+    /** Within one folder, so a single rename that replaces [to]. */
+    private fun move(from: File, to: File) { Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE) }
+
+    /** Undoes a restore that did not finish and removes what any restore left behind. Can itself be repeated after a kill. */
+    private fun rollBack(databaseDir: File, dbName: String, filesDir: File?, step: () -> Unit) {
+        val files = replaceable(databaseDir, dbName, filesDir)
+        val marker = marker(databaseDir, dbName)
+        if (marker.isFile) {
+            val byName = files.associateBy { it.name }
+            for (line in marker.readLines()) {
+                val (existed, name) = line.split(' ', limit = 2)
+                val file = byName.getValue(name)
+                step()
+                // No copy aside: this one was not moved yet, or is back already.
+                if (existed == "false") file.delete() else if (aside(file).isFile) move(aside(file), file)
             }
-            pending.delete()
+            step()
+            check(marker.delete()) { "Could not undo the unfinished restore" }
         }
-        return files.isNotEmpty()
+        // A copy left aside would pass for the original of the next restore.
+        for (file in files.flatMap { listOf(temp(it), aside(it)) } + temp(marker)) check(file.delete() || !file.exists()) { "Could not delete ${file.name}" }
     }
 
     /**
@@ -262,9 +313,9 @@ object DbBackup {
         for (restoreDir in listOfNotNull(runCatching { restoreDir(context) }.getOrNull(), own)) {
             runCatching {
                 val databaseDir = context.getDatabasePath(DB_NAME).parentFile ?: return@runCatching
-                if (restorePending(databaseDir, restoreDir, filesDir = context.filesDir)) {
-                    // Clear on exit still owed for the replaced data would delete what was just restored.
-                    File(context.noBackupFilesDir, "clear_pending").delete()
+                // Clear on exit still owed for the replaced data would delete what was just restored.
+                val forgetClear: () -> Unit = { File(context.noBackupFilesDir, "clear_pending").delete() }
+                if (restorePending(databaseDir, restoreDir, filesDir = context.filesDir, onRestored = forgetClear)) {
                     Log.i(TAG, "Restored database or settings from ${restoreDir.path}")
                 }
             }.onFailure { Log.e(TAG, "Database/settings restore failed", it) }

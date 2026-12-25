@@ -23,9 +23,11 @@ import app.zen.browser.model.LoginException
 import app.zen.browser.model.SavedLogin
 import app.zen.browser.model.Tab
 import app.zen.browser.model.TabFolder
+import app.zen.browser.model.toRecentlyClosed
 import app.zen.browser.prefs.PASSCODE_UNREADABLE
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
+import app.zen.browser.ui.main.PRIVATE_LOCK
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -120,7 +122,7 @@ class BackupRestoreTest {
             made.tabDao().insertTab(Tab(id = "blank"))
             made.bookmarkDao().createFolder("Reading", 5)
             made.bookmarkDao().add(Bookmark("https://example.com/a", "A", 5, made.bookmarkDao().folders().single().id))
-        })
+        }, prefs = FakePrefs(mapOf(PrefKeys.PRIVATE_TABS_PASSCODE to "mine")))
         assertEquals(listOf("https://example.com/", "about:blank"), column(restored, "SELECT url FROM tabs ORDER BY title DESC"))
         assertEquals(listOf("https://example.com/home"), column(restored, "SELECT homeUrl FROM tabs WHERE id = 't'"))
         assertEquals(listOf("Work"), column(restored, "SELECT f.title FROM tabs t JOIN tab_folders f ON f.id = t.parentId AND f.isLocked = 1"))
@@ -235,5 +237,53 @@ class BackupRestoreTest {
         for (grain in listOf(-1, 101)) assertFalse(BackupRestore.isRestorable(PrefKeys.COLOUR_GRAIN, grain))
         for (font in listOf(50, 200)) assertTrue(BackupRestore.isRestorable(PrefKeys.FONT_SCALE_PERCENT, font))
         for (font in listOf(49, 201, 0)) assertFalse(BackupRestore.isRestorable(PrefKeys.FONT_SCALE_PERCENT, font))
+    }
+
+    /** A tab's id names its picture file, and a group's id names its lock. */
+    @Test fun rowsWithIdsTheAppNeverMakesAreDropped() = runTest {
+        val uuid = "0b5e2c1a-7d3f-4a52-9c1e-8f6a2b3c4d5e"
+        val hostile = listOf("../../databases/zen_browser", "a/b", "a\\b", "..", "", "a b", "x".repeat(65))
+        val restored = restore(database { made ->
+            for (id in hostile + uuid) {
+                made.tabDao().insertTab(Tab(id = id))
+                made.tabDao().insertTab(Tab(id = "in${hostile.indexOf(id)}", parentId = id))
+                made.folderDao().insertFolder(TabFolder(id = id, title = "g"))
+                made.recentlyClosedDao().insert(listOf(Tab(id = id, url = "https://example.com/").toRecentlyClosed(1, null)!!))
+            }
+            made.folderDao().insertFolder(TabFolder(id = PRIVATE_LOCK, title = "g"))
+        })
+        assertEquals(listOf(uuid), column(restored, "SELECT id FROM tab_folders"))
+        assertEquals(listOf(uuid), column(restored, "SELECT id FROM recently_closed"))
+        // An empty group id reads as no group; a tab of any other dropped group goes with it.
+        assertEquals(setOf(uuid, "in-1", "in${hostile.indexOf("")}"), column(restored, "SELECT id FROM tabs").toSet())
+    }
+
+    @Test fun lockedGroupsAreLeftOutWhereNothingWouldLockThem() = runTest {
+        suspend fun backup() = database { made ->
+            made.folderDao().insertFolder(TabFolder(id = "secret", title = "Secret", isLocked = true))
+            made.folderDao().insertFolder(TabFolder(id = "open", title = "Open"))
+            made.tabDao().insertTab(Tab(id = "s", parentId = "secret", url = "https://secret.example/"))
+            made.tabDao().insertTab(Tab(id = "o", parentId = "open"))
+            made.tabDao().insertTab(Tab(id = "none"))
+            made.recentlyClosedDao().insert(listOf(Tab(id = "c", parentId = "secret", url = "https://secret.example/c").toRecentlyClosed(1, null)!!))
+        }
+        val unlocked = restore(backup())
+        assertEquals(listOf("open"), column(unlocked, "SELECT id FROM tab_folders"))
+        assertEquals(listOf("none", "o"), column(unlocked, "SELECT id FROM tabs ORDER BY id"))
+        assertEquals(emptyList<String>(), column(unlocked, "SELECT id FROM recently_closed"))
+        assertFalse("nor in free pages", unlocked.readBytes().toString(Charsets.ISO_8859_1).contains("secret.example"))
+
+        val locked = restore(backup(), prefs = FakePrefs(mapOf(PrefKeys.PRIVATE_TABS_PASSCODE to "mine")))
+        assertEquals(listOf("open", "secret"), column(locked, "SELECT id FROM tab_folders ORDER BY id"))
+        assertEquals(listOf("none", "o", "s"), column(locked, "SELECT id FROM tabs ORDER BY id"))
+        assertEquals(listOf("c"), column(locked, "SELECT id FROM recently_closed"))
+    }
+
+    /** For the line in the confirm dialog. */
+    @Test fun lockedGroupsAreNoticedBeforeTheRestore() = runTest {
+        BackupRestore.checkDatabase(context, database { it.folderDao().insertFolder(TabFolder(id = "g", title = "Open")) }, live)
+        assertFalse(BackupRestore.hasLockedGroups(context))
+        BackupRestore.checkDatabase(context, database { it.folderDao().insertFolder(TabFolder(id = "g", title = "Secret", isLocked = true)) }, live)
+        assertTrue(BackupRestore.hasLockedGroups(context))
     }
 }

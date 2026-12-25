@@ -161,4 +161,26 @@ class ThumbnailDeletionTest {
             assertNotNull(store.load(id))
         }
     }
+
+    /** A restored backup may hold any text as an id. */
+    @Test
+    fun anIdThatLeavesTheFolderTouchesNoFile() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        var decoded = 0
+        val store = ThumbnailStore(context) { decoded++; Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888) }
+        val outside = File(context.cacheDir, "outside.webp").apply { writeText("not a thumbnail") }
+        for (id in listOf("../outside", "sub/../../outside")) {
+            File(context.cacheDir, "thumbnails/sub").mkdirs()
+            store.save(id, Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))
+            assertNull(store.load(id))
+            assertTrue(store.delete(id))
+            assertTrue(store.forget(setOf(id)))
+            assertEquals("not a thumbnail", outside.readText())
+        }
+        assertEquals(0, decoded)
+
+        val uuid = "0b5e2c1a-7d3f-4a52-9c1e-8f6a2b3c4d5e"
+        store.save(uuid, Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))
+        assertTrue("the name of existing pictures stays", File(context.cacheDir, "thumbnails/$uuid.webp").isFile)
+    }
 }

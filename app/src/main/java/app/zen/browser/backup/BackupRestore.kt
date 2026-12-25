@@ -21,6 +21,7 @@ import app.zen.browser.prefs.PASSCODE_UNREADABLE
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.prefs.readPasscodeFailClosed
+import app.zen.browser.ui.main.PRIVATE_LOCK
 import java.io.DataInputStream
 import java.io.File
 import kotlinx.coroutines.flow.first
@@ -44,18 +45,24 @@ object BackupRestore {
     private fun web(column: String) =
         "((`$column` LIKE 'http://%' OR `$column` LIKE 'https://%') AND length(`$column`) <= $MAX_TEXT)"
 
+    /** The app only makes UUIDs. Ids name files (thumbnails) and locks, so a row with any other text is not taken over. */
+    private fun plainId(column: String) = "CAST(`$column` AS TEXT)".let { "(length($it) BETWEEN 1 AND 64 AND $it NOT GLOB '*[^A-Za-z0-9-]*')" }
+
+    /** A tab of a group that is not taken over goes with it. */
+    private val PLAIN_TAB_IDS = "${plainId("id")} AND (coalesce(parentId, '') = '' OR ${plainId("parentId")})"
+
     /**
      * What a backup brings back, with the rows that are allowed. The other tables are not copied: `logins` and
      * `download_jobs` belong to this phone, and nothing writes the rest yet (add a table here once a feature uses it).
      * Only web addresses: a tab may otherwise open this app's own files.
      */
     internal val TABLES = mapOf(
-        "tab_folders" to "1",
-        "tabs" to "CAST(isIncognito AS INTEGER) = 0 AND (${web("url")} OR url IN ('', 'about:blank'))",
-        "bookmark_folders" to "1",
+        "tab_folders" to "${plainId("id")} AND CAST(id AS TEXT) != '$PRIVATE_LOCK'",
+        "tabs" to "$PLAIN_TAB_IDS AND CAST(isIncognito AS INTEGER) = 0 AND (${web("url")} OR url IN ('', 'about:blank'))",
+        "bookmark_folders" to plainId("id"),
         "bookmarks" to web("url"),
         "history" to web("url"),
-        "recently_closed" to web("url"),
+        "recently_closed" to "$PLAIN_TAB_IDS AND ${web("url")}",
         "login_exceptions" to web("origin"),
     )
     /** A saved page history can name any address with any rights, so a closed tab reopens at its address instead. */
@@ -115,6 +122,11 @@ object BackupRestore {
         }
     }
 
+    /** Whether what [checkDatabase] left has locked groups. Without a passcode here [prepare] leaves them out: nothing would lock them. */
+    fun hasLockedGroups(context: Context): Boolean = openRaw(context.getDatabasePath(SOURCE)).use { db ->
+        db.rawQuery("SELECT 1 FROM tab_folders WHERE CAST(isLocked AS INTEGER) != 0 LIMIT 1", null).use { it.moveToFirst() }
+    }
+
     /**
      * Builds the new database and settings from what [checkDatabase] left and the unpacked [settings], and hands them to
      * the next start. This phone keeps its saved passwords, "never save" sites, stopped downloads, passcode and
@@ -126,14 +138,14 @@ object BackupRestore {
         val passcode = prefs.readPasscodeFailClosed()
         check(passcode != PASSCODE_UNREADABLE) { "The current passcode cannot be read" }
         buildSettings(settings, File(ready, DbBackup.PREFERENCES_NAME), passcode, prefs.get(PrefKeys.LOCK_ALL_PRIVATE_TABS, true))
-        buildDatabase(context, live, File(ready, DbBackup.DB_NAME))
+        buildDatabase(context, live, File(ready, DbBackup.DB_NAME), passcode)
         val pending = DbBackup.ownRestoreDir(context)
         pending.deleteRecursively()
         // One rename, so the next start sees both files or none.
         check(ready.renameTo(pending)) { "Could not hand over the restore" }
     }
 
-    private suspend fun buildDatabase(context: Context, live: ZenDatabase, target: File) {
+    private suspend fun buildDatabase(context: Context, live: ZenDatabase, target: File, passcode: String) {
         context.deleteDatabase(FRESH)
         val fresh = open(context, FRESH)
         try {
@@ -148,6 +160,12 @@ object BackupRestore {
         openRaw(file).use { db ->
             db.execSQL("ATTACH DATABASE ? AS source", arrayOf(context.getDatabasePath(SOURCE).path))
             for ((table, allowed) in TABLES) copyTable(db, table, allowed)
+            if (passcode.isEmpty()) {
+                val locked = "SELECT id FROM main.tab_folders WHERE isLocked != 0"
+                for (table in listOf("tabs", "recently_closed")) db.execSQL("DELETE FROM main.`$table` WHERE parentId IN ($locked)")
+                db.execSQL("DELETE FROM main.tab_folders WHERE isLocked != 0")
+                db.execSQL("VACUUM") // nothing deleted lingers in free pages
+            }
             for (table in listOf("tabs", "tab_folders", "bookmark_folders")) {
                 db.rawQuery("SELECT COUNT(*) FROM main.`$table`", null).use { if (it.moveToFirst() && it.getInt(0) > MAX_LISTED) damaged() }
             }

@@ -51,6 +51,7 @@ class BackupFormTest {
             Locale.setDefault(Locale.UK)
             TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
             assertTrue(replaceText(1_766_275_200_000).contains("(made 21 Dec 2025). Pocket Zen restarts."))
+            assertTrue(replaceText(0, lockedLeftOut = true).endsWith("\n\nLocked groups are left out: this phone has no passcode."))
         } finally {
             Locale.setDefault(locale)
             TimeZone.setDefault(zone)
