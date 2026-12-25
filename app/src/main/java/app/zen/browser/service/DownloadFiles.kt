@@ -22,24 +22,42 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.OutputStream
 
-/** Ending of a partly written file on Android 8-9, where nothing else hides it from the list. */
-internal const val PARTIAL_SUFFIX = ".zenpart"
+/**
+ * Downloads as plain files in [dir] (Android 8-9). Partly written ones are in a folder of their own, not marked by an
+ * ending: a site can give a finished file any ending, but not this folder's name ([sanitizeFileName] removes the dot).
+ */
+internal class DownloadFolder(private val dir: File) {
+    private val partial = File(dir, ".partial")
+
+    fun create(name: String): File {
+        partial.mkdirs()
+        val file = File(partial, uniqueFileName(name) { File(partial, it).exists() })
+        if (!file.createNewFile()) throw IOException("Could not create the file")
+        return file
+    }
+
+    fun publish(file: File, name: String): File {
+        val target = File(dir, uniqueFileName(name) { File(dir, it).exists() })
+        if (!file.renameTo(target)) throw IOException("Could not move the finished file")
+        return target
+    }
+
+    fun finished(): List<File> = dir.listFiles().orEmpty().filter { it.isFile }
+
+    fun deleteOrphans(keep: Collection<File>) = partial.listFiles().orEmpty().filter { it !in keep }.forEach { it.delete() }
+}
 
 /**
  * The files behind downloads. Android 10+: a pending MediaStore row, which only this app sees and Android removes after
- * 7 days. Android 8-9: a `.zenpart` file in the app's own Downloads folder, renamed when it is complete.
+ * 7 days. Android 8-9: a file in the app's own Downloads folder ([DownloadFolder]).
  */
 internal class DownloadFiles(private val context: Context) : PartialFiles {
     private val resolver get() = context.contentResolver
     private val mediaStore = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+    private val folder get() = DownloadFolder(downloadDir(context))
 
     override fun create(job: DownloadJob): String {
-        if (!mediaStore) {
-            val dir = downloadDir(context).apply { mkdirs() }
-            val file = File(dir, uniqueFileName(job.fileName + PARTIAL_SUFFIX) { File(dir, it).exists() })
-            if (!file.createNewFile()) throw IOException("Could not create the file")
-            return Uri.fromFile(file).toString()
-        }
+        if (!mediaStore) return Uri.fromFile(folder.create(job.fileName)).toString()
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, job.fileName)
             put(MediaStore.MediaColumns.MIME_TYPE, job.mimeType)
@@ -74,10 +92,7 @@ internal class DownloadFiles(private val context: Context) : PartialFiles {
     fun publish(job: DownloadJob): Pair<String, Uri> {
         val uri = Uri.parse(job.destinationUri)
         if (!mediaStore) {
-            val partial = File(uri.path.orEmpty())
-            val dir = partial.parentFile ?: throw IOException("No download folder")
-            val file = File(dir, uniqueFileName(job.fileName) { File(dir, it).exists() })
-            if (!partial.renameTo(file)) throw IOException("Could not rename the finished file")
+            val file = folder.publish(File(uri.path.orEmpty()), job.fileName)
             return file.name to FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         }
         val updated = resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
@@ -100,8 +115,7 @@ internal class DownloadFiles(private val context: Context) : PartialFiles {
     /** Deletes the partial files that belong to none of the addresses in [keep]. Only while no download runs. */
     fun deleteOrphans(keep: Collection<String>) {
         if (mediaStore) return deletePendingRows(keep.mapNotNull { Uri.parse(it).lastPathSegment }.toSet())
-        val kept = keep.map { Uri.parse(it).path }
-        downloadDir(context).listFiles().orEmpty().filter { it.name.endsWith(PARTIAL_SUFFIX) && it.path !in kept }.forEach { it.delete() }
+        folder.deleteOrphans(keep.map { File(Uri.parse(it).path.orEmpty()) })
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)

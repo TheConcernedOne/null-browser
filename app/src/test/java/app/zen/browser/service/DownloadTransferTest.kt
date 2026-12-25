@@ -57,7 +57,8 @@ class DownloadTransferTest {
             Triple(200, mapOf("ETag" to "\"v2\"", "Content-Length" to "100"), changed),
             Triple(200, mapOf("Content-Length" to "120"), changed),
             Triple(200, mapOf("Content-Type" to "text/html; charset=utf-8"), refused),
-            Triple(416, mapOf("Content-Range" to "bytes */40"), ResumeStep.Complete),
+            Triple(416, mapOf("Content-Range" to "bytes */40"), changed),
+            Triple(416, mapOf("Content-Range" to "bytes */100"), changed),
             Triple(416, mapOf("Content-Range" to "bytes */120"), changed),
             Triple(416, emptyMap(), ResumeStep.Refetch),
             Triple(403, emptyMap(), refused),
@@ -66,6 +67,15 @@ class DownloadTransferTest {
             Triple(0, emptyMap(), refused),
         )
         for ((status, headers, expected) in table) assertEquals("$status $headers", expected, resumeStep(status, headers, 40, job))
+    }
+
+    @Test fun aFileIsOnlyCompleteAtItsRecordedLength() {
+        val end = mapOf("Content-Range" to "bytes */40")
+        for (total in listOf(40L, null)) {
+            assertEquals(ResumeStep.Complete, resumeStep(416, end, 40, job.copy(totalBytes = total)))
+            assertEquals(ResumeStep.Complete, resumeStep(416, end + ("ETag" to etag), 40, job.copy(totalBytes = total)))
+            assertEquals(fail(DownloadJobState.FILE_CHANGED), resumeStep(416, end + ("ETag" to "\"v2\""), 40, job.copy(totalBytes = total)))
+        }
     }
 
     @Test fun aRequestForTheWholeFileTakesOnlyTheWholeFile() {
@@ -181,6 +191,11 @@ class DownloadTransferTest {
         assertEquals(content.size.toLong(), done.bytesDone)
     }
 
+    @Test fun aFileThatGotShorterIsNotPublished() = runTest {
+        assertEquals(DownloadJobState.FILE_CHANGED,
+            failure { run(partial(70_000)) { _, offset -> Reply(416, mapOf("Content-Range" to "bytes */$offset"), null) } })
+    }
+
     @Test fun aStreamThatEndsEarlyIsALostConnection() = runTest {
         var last: DownloadJob? = null
         val reason = failure { run(partial(0).copy(validator = null), onJob = { last = it }) { _, _ ->
@@ -262,7 +277,4 @@ class DownloadTransferTest {
         assertEquals(listOf(DownloadAction.RESUME, DownloadAction.CANCEL), Download(job, running = false).actions())
         for (reason in DownloadJobState.entries.drop(1)) assertEquals(listOf(DownloadAction.RETRY), Download(job.failed(reason), running = false).actions())
     }
-
-    @Test fun partialFilesOnOldAndroidKeepTheirEnding() =
-        assertEquals("a.pdf (1)$PARTIAL_SUFFIX", uniqueFileName("a.pdf$PARTIAL_SUFFIX") { it == "a.pdf$PARTIAL_SUFFIX" })
 }

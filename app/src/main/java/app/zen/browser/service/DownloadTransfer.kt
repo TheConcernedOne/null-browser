@@ -81,10 +81,14 @@ internal fun resumeStep(status: Int, headers: Map<String, String>, offset: Long,
                 else -> ResumeStep.Append(total ?: job.totalBytes)
             }
         }
-        status == 416 -> when (header(headers, "Content-Range")?.let(UNSATISFIED::matchEntire)?.groupValues?.get(1)?.toLongOrNull()) {
-            null -> ResumeStep.Refetch
-            offset -> if (changed) fileChanged else ResumeStep.Complete
-            else -> fileChanged
+        status == 416 -> {
+            val length = header(headers, "Content-Range")?.let(UNSATISFIED::matchEntire)?.groupValues?.get(1)?.toLongOrNull()
+            when {
+                length == null -> ResumeStep.Refetch
+                // Our part can be as long as a file that got shorter since: then it is not that file.
+                changed || length != offset || (job.totalBytes != null && length != job.totalBytes) -> fileChanged
+                else -> ResumeStep.Complete
+            }
         }
         else -> ResumeStep.Fail(DownloadJobState.SERVER_REFUSED)
     }

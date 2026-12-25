@@ -52,7 +52,7 @@ object DownloadList {
                 }
             }
         } else {
-            downloadDir(context).listFiles().orEmpty().filter { it.isFile && !it.name.endsWith(PARTIAL_SUFFIX) }.map { file ->
+            DownloadFolder(downloadDir(context)).finished().map { file ->
                 DownloadItem(
                     uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file).toString(),
                     name = file.name, size = file.length(), dateMillis = file.lastModified(),
