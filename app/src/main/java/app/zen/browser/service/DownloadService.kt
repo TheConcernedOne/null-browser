@@ -9,23 +9,30 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.provider.MediaStore
 import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
+import app.zen.browser.ZenBrowserApp
+import app.zen.browser.db.DownloadJobDao
+import app.zen.browser.db.ZenDatabase
+import app.zen.browser.model.DownloadJob
+import app.zen.browser.model.DownloadJobState
+import app.zen.browser.ui.downloads.DownloadsActivity
+import app.zen.browser.ui.main.await
+import java.io.IOException
+import java.io.InputStream
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -33,28 +40,34 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.File
-import java.io.FileOutputStream
-import java.io.IOException
-import java.io.InputStream
-import java.io.OutputStream
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.mozilla.geckoview.GeckoWebExecutor
+import org.mozilla.geckoview.WebRequest
 
 /** A download Gecko handed over, waiting for the user's OK or for the service. Owns [body] until it is saved or discarded. */
 class DownloadOffer(
-    val id: Int,
+    val id: String,
     val fileName: String,
     val mimeType: String,
     val size: Long?,
     val body: InputStream,
     /** From a private tab: never offered or started while private tabs are locked. */
     val isPrivate: Boolean = false,
+    /** From a tab of a locked group. */
+    val isLocked: Boolean = false,
+    /** Where the rest can be asked for; empty for a file made on the phone. */
+    val url: String = "",
+    /** [downloadValidator] of the answer. */
+    val validator: String? = null,
 ) {
     fun discard() {
         try {
@@ -64,6 +77,19 @@ class DownloadOffer(
     }
 }
 
+/** A download that runs or can go on. */
+data class Download(
+    val job: DownloadJob,
+    val running: Boolean,
+    /** Asks for the rest with the private cookies. */
+    val isPrivate: Boolean = false,
+    /** From a private tab or a locked group: never stored, and its notification does not say what it is. */
+    val secret: Boolean = false,
+) {
+    /** A blob:, data: or PDF download cannot be asked for again. */
+    val canPause: Boolean get() = job.url.startsWith("https://", ignoreCase = true) || job.url.startsWith("http://", ignoreCase = true)
+}
+
 sealed interface DownloadResult {
     val fileName: String
 
@@ -71,12 +97,24 @@ sealed interface DownloadResult {
     data class Failed(override val fileName: String) : DownloadResult
 }
 
-/** Hands offers to [DownloadService] (same process: the response stream can't go in an Intent) and reports results to the UI. */
+/**
+ * Every download that is not finished, and the way to act on it. Hands offers to [DownloadService] (same process: the
+ * response stream can't go in an Intent) and reports results to the UI.
+ */
 object Downloads {
-    private val nextId = AtomicInteger(1)
-    private val handedOver = ConcurrentHashMap<Int, DownloadOffer>()
+    private val handedOver = ConcurrentHashMap<String, DownloadOffer>()
     private val _results = MutableSharedFlow<DownloadResult>(extraBufferCapacity = 8)
     val results: SharedFlow<DownloadResult> = _results
+    private val _active = MutableStateFlow<List<Download>>(emptyList())
+    /** Running and stopped downloads, newest first. */
+    val active = _active.asStateFlow()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** First come, first served, so a job's rows are written in the order things happened. */
+    private val rows = Mutex()
+    private var restoring: Job? = null
+    /** Set while the service lives. Main thread. */
+    internal var stopRunning: (() -> Unit)? = null
 
     /** MimeTypeMap first, then the built-in table. */
     val mimeLookup = object : MimeLookup {
@@ -87,49 +125,142 @@ object Downloads {
             MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: BuiltInMimes.mimeFor(extension)
     }
 
-    fun newId() = nextId.getAndIncrement()
+    fun newId(): String = UUID.randomUUID().toString()
 
     fun start(context: Context, offer: DownloadOffer) {
         handedOver[offer.id] = offer
-        val intent = Intent(context, DownloadService::class.java).putExtra(DownloadService.EXTRA_ID, offer.id)
-        try {
-            ContextCompat.startForegroundService(context, intent)
-        } catch (error: IllegalStateException) {
-            // Not allowed to start a foreground service right now (app in the background).
-            Log.w("Downloads", "Could not start the download service", error)
+        if (!send(context, null, offer.id)) {
             handedOver.remove(offer.id)?.discard()
             _results.tryEmit(DownloadResult.Failed(offer.fileName))
         }
     }
 
-    internal fun take(id: Int): DownloadOffer? = handedOver.remove(id)
+    internal fun take(id: String): DownloadOffer? = handedOver.remove(id)
+
+    fun act(context: Context, action: DownloadAction, id: String) {
+        // Needs no service, so it also works where Android refuses to start one.
+        if (action == DownloadAction.CANCEL && find(id)?.running == false) discard(context, id)
+        else send(context, action, id)
+    }
+
+    private fun send(context: Context, action: DownloadAction?, id: String): Boolean = try {
+        ContextCompat.startForegroundService(context, DownloadService.intent(context, action, id))
+        true
+    } catch (error: IllegalStateException) {
+        // Not allowed to start a foreground service right now (app in the background).
+        Log.w(TAG, "Could not start the download service", error)
+        false
+    }
 
     internal fun report(result: DownloadResult) {
         _results.tryEmit(result)
     }
 
+    internal fun find(id: String): Download? = _active.value.firstOrNull { it.job.id == id }
+
+    internal fun show(download: Download) = _active.update { list ->
+        (list.filterNot { it.job.id == download.job.id } + download).sortedByDescending { it.job.createdAt }
+    }
+
+    /** Runs [block] after every earlier change to the stored jobs. */
+    private fun store(context: Context, block: suspend (DownloadJobDao) -> Unit) =
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            rows.withLock {
+                try {
+                    withContext(Dispatchers.IO) { block(ZenDatabase.getInstance(context).downloadJobDao()) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.w(TAG, "Could not update a stopped download: ${error.javaClass.simpleName}")
+                }
+            }
+        }
+
+    /** Keeps a stopped download, across a restart too unless it is secret. */
+    internal fun stopped(context: Context, download: Download) {
+        show(download.copy(running = false))
+        if (!download.secret) store(context) { it.upsert(download.job) }
+    }
+
+    /** It is finished or gone; the file is not touched. */
+    internal fun remove(context: Context, id: String) {
+        _active.update { list -> list.filterNot { it.job.id == id } }
+        store(context) { it.delete(id) }
+    }
+
+    /** Drops a stopped download with its partial file. */
+    internal fun discard(context: Context, id: String) {
+        val download = find(id)?.takeUnless { it.running } ?: return
+        DownloadService.cancelNotification(context, id)
+        remove(context, id)
+        scope.launch { DownloadFiles(context).delete(download.job.destinationUri) }
+    }
+
+    /**
+     * Once per process, before any download is made: brings back the stopped ones, and clears what a killed process
+     * left behind (partial files nobody knows, notifications of private downloads).
+     */
+    @Synchronized
+    fun restore(context: Context): Job = restoring ?: store(context) { dao ->
+        val files = DownloadFiles(context)
+        val jobs = dao.observeAll().first().mapNotNull { job ->
+            val size = files.size(job.destinationUri)
+            if (size == null) dao.delete(job.id)
+            size?.let { job.copy(bytesDone = minOf(job.bytesDone, it)) }
+        }
+        jobs.forEach { show(Download(it, running = false)) }
+        DownloadService.cancelNotificationsExcept(context, jobs.map { it.id }.toSet())
+        files.deleteOrphans(jobs.map { it.destinationUri })
+    }.also { restoring = it }
+
+    /** Stops everything that runs and waits until it is stored. For a planned restart of the app. */
+    suspend fun pauseAll() {
+        withContext(Dispatchers.Main) { stopRunning?.invoke() }
+        rows.withLock { }
+    }
+
+    /**
+     * A stopped download keeps an address, so it goes where history goes: the job, its partial file and its
+     * notification. A running one goes on, but nothing of it stays stored.
+     */
+    suspend fun forget(context: Context, matches: (DownloadJob) -> Boolean) {
+        restore(context).join()
+        for (download in _active.value.filter { !it.isPrivate && matches(it.job) }) {
+            if (download.running) store(context) { it.delete(download.job.id) } else discard(context, download.job.id)
+        }
+        rows.withLock { }
+    }
+
     fun openIntent(uri: Uri, mimeType: String): Intent = Intent(Intent.ACTION_VIEW)
         .setDataAndType(uri, mimeType)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    private const val TAG = "Downloads"
 }
 
 /**
  * Saves downloads by streaming the response Gecko already has (cookies, POST results and blob:/data: URLs
- * all work, unlike re-requesting the URL). A `dataSync` foreground service, so a download continues when
- * the user leaves the app. Android 10+: MediaStore Downloads (shows in Files, no storage permission);
- * Android 8–9: the app's own external Downloads folder, opened through the FileProvider (DECISIONS 2026-12-14).
+ * all work, unlike re-requesting the URL); only the rest of a stopped download is asked for again. A `dataSync`
+ * foreground service, so a download continues when the user leaves the app. Where the files go: [DownloadFiles].
  */
 class DownloadService : Service() {
 
-    private class Running(val offer: DownloadOffer) {
-        lateinit var job: Job
-        @Volatile var bytes = 0L
+    /** One stretch of a download, from start or resume to its end or stop. */
+    private class Run(@Volatile var download: Download, val body: InputStream?) {
+        val signal = StopSignal()
+        var task: Job? = null
+
+        init { body?.let(signal::hold) }
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val main = Handler(Looper.getMainLooper())
-    private val running = ConcurrentHashMap<Int, Running>()
+    /** Main thread only. */
+    private val runs = LinkedHashMap<String, Run>()
+    /** Commands that wait for [Downloads.restore]. */
+    private var waiting = 0
     private var lastStartId = 0
+    private val files by lazy { DownloadFiles(applicationContext) }
     private lateinit var notifications: NotificationManager
 
     override fun onCreate() {
@@ -141,87 +272,154 @@ class DownloadService : Service() {
         notifications.createNotificationChannel(
             NotificationChannel(CHANNEL_DONE, "Finished downloads", NotificationManager.IMPORTANCE_DEFAULT)
         )
+        Downloads.stopRunning = ::pauseAll
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
-        val id = intent?.getIntExtra(EXTRA_ID, -1) ?: -1
-        if (intent?.action == ACTION_CANCEL) {
-            running[id]?.let { cancel(it) }
+        val id = intent?.data?.schemeSpecificPart.orEmpty()
+        val action = DownloadAction.entries.firstOrNull { it.name == intent?.action }
+        val offer = if (action == null) Downloads.take(id) else null
+        try {
+            // Always, even with nothing to do: a service started with startForegroundService must call it.
+            ServiceCompat.startForeground(
+                this, FOREGROUND_ID, foregroundNotification(),
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0,
+            )
+        } catch (error: IllegalStateException) {
+            // Android 15+: the daily time for downloads in the background is used up.
+            Log.w(TAG, "Not allowed to run in the foreground", error)
+            offer?.discard()
+            (offer?.fileName ?: Downloads.find(id)?.job?.fileName)?.let { Downloads.report(DownloadResult.Failed(it)) }
+            pauseAll()
+            stopSelf()
             return START_NOT_STICKY
         }
-        val offer = Downloads.take(id)
-        if (offer != null) running[offer.id] = Running(offer)
-        // Always, even with nothing to do: a service started with startForegroundService must call it.
-        ServiceCompat.startForeground(
-            this, FOREGROUND_ID, foregroundNotification(),
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0,
-        )
-        if (offer == null) {
-            stopIfIdle()
-            return START_NOT_STICKY
-        }
-        val run = running.getValue(offer.id)
-        run.job = scope.launch(start = CoroutineStart.LAZY) { save(run) }
-        run.job.invokeOnCompletion { main.post { finished(offer.id) } }
-        run.job.start()
+        waiting++
+        scope.launch(Dispatchers.Main) {
+            Downloads.restore(applicationContext).join()
+            waiting--
+            if (offer != null) begin(offer) else when (action) {
+                DownloadAction.PAUSE -> runs[id]?.let(::pause)
+                DownloadAction.CANCEL -> runs[id]?.let(::drop) ?: Downloads.discard(applicationContext, id)
+                DownloadAction.RESUME, DownloadAction.RETRY -> resume(id)
+                null -> Unit
+            }
+            if (!stopIfIdle()) updateForeground()
+        }.invokeOnCompletion { if (it != null) offer?.discard() }
         return START_NOT_STICKY
     }
 
-    private suspend fun save(run: Running) {
-        val offer = run.offer
-        var target: Target? = null
-        try {
-            val opened = openTarget(offer.fileName, offer.mimeType)
-            target = opened
+    private fun begin(offer: DownloadOffer) = launchRun(Run(
+        Download(
+            DownloadJob(
+                id = offer.id, url = offer.url, fileName = offer.fileName, mimeType = offer.mimeType, destinationUri = "",
+                totalBytes = offer.size, bytesDone = 0, validator = offer.validator, state = DownloadJobState.PAUSED,
+            ),
+            running = true, isPrivate = offer.isPrivate, secret = offer.isPrivate || offer.isLocked,
+        ),
+        offer.body,
+    ))
+
+    private fun resume(id: String) {
+        val stopped = Downloads.find(id)?.takeUnless { it.running } ?: return
+        cancelNotification(this, id)
+        launchRun(Run(stopped.copy(running = true), null))
+    }
+
+    private fun launchRun(run: Run) {
+        val id = run.download.job.id
+        runs[id] = run
+        Downloads.show(run.download)
+        run.task = scope.launch {
             var lastUpdate = 0L
-            offer.body.use { input ->
-                opened.output.use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        coroutineContext.ensureActive()
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        output.write(buffer, 0, read)
-                        run.bytes += read
-                        val now = System.currentTimeMillis()
-                        if (now - lastUpdate > PROGRESS_INTERVAL_MS) {
-                            lastUpdate = now
-                            main.post { updateForeground() }
-                        }
+            try {
+                val job = transfer(run.download.job, run.body, files, run.signal, { job, offset -> fetch(job, offset, run.download.isPrivate) }) { job ->
+                    run.download = run.download.copy(job = job)
+                    val now = System.currentTimeMillis()
+                    if (now - lastUpdate > PROGRESS_INTERVAL_MS) {
+                        lastUpdate = now
+                        Downloads.show(run.download)
+                        main.post { updateForeground() }
                     }
                 }
+                val (name, uri) = files.publish(job)
+                main.post { finished(run, name, uri) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                // No name and no address: the log is not the place for what was downloaded.
+                Log.w(TAG, "Download stopped: ${error.javaClass.simpleName}, ${failureOf(error)}")
+                run.signal.stop()
+                main.post { failed(run, failureOf(error)) }
             }
-            coroutineContext.ensureActive()
-            val name = opened.publish()
-            notifyDone(offer.id, name, opened.uri, offer.mimeType)
-            Downloads.report(DownloadResult.Saved(name, opened.uri, offer.mimeType))
-        } catch (cancelled: CancellationException) {
-            target?.abort()
-            throw cancelled
-        } catch (error: Exception) {
-            Log.w(TAG, "Download failed: ${offer.fileName}", error)
-            target?.abort()
-            offer.discard()
-            notifyFailed(offer.id, offer.fileName)
-            Downloads.report(DownloadResult.Failed(offer.fileName))
         }
     }
 
-    private fun cancel(run: Running) {
-        run.job.cancel()
-        // A blocking read only returns once the stream is closed.
-        run.offer.discard()
+    /** Asks Gecko for [job]'s file from [offset], with the cookies the first request had. */
+    private suspend fun fetch(job: DownloadJob, offset: Long, isPrivate: Boolean): Reply = withContext(Dispatchers.Main) {
+        val request = WebRequest.Builder(job.url).cacheMode(WebRequest.CACHE_MODE_NO_STORE).addHeader("Accept-Encoding", "identity")
+        if (offset > 0) request.addHeader("Range", "bytes=$offset-").addHeader("If-Range", job.validator.orEmpty())
+        val result = GeckoWebExecutor((application as ZenBrowserApp).geckoRuntime).fetch(
+            request.build(), if (isPrivate) GeckoWebExecutor.FETCH_FLAGS_PRIVATE else GeckoWebExecutor.FETCH_FLAGS_NONE,
+        )
+        val response = try {
+            result.await()
+        } catch (cancelled: CancellationException) {
+            result.accept({ late -> runCatching { late?.body?.close() } }, { }) // an answer that still comes has no reader
+            throw cancelled
+        }
+        Reply(response?.statusCode ?: 0, response?.headers.orEmpty(), response?.body)
     }
 
-    private fun finished(id: Int) {
-        running.remove(id)
+    /** Ends [run] now, whatever its thread is waiting for. Null when the file is already complete. */
+    private fun stop(run: Run): Download? {
+        if (!run.signal.stop()) return null
+        run.task?.cancel()
+        runs.remove(run.download.job.id)
+        return run.download
+    }
+
+    private fun pause(run: Run) {
+        if (!run.download.canPause) return drop(run)
+        val download = stop(run) ?: return
+        val stopped = download.copy(running = false, job = download.job.copy(state = DownloadJobState.PAUSED))
+        Downloads.stopped(applicationContext, stopped)
+        notifyStopped(stopped)
+    }
+
+    private fun drop(run: Run) {
+        val download = stop(run) ?: return
+        Downloads.stopped(applicationContext, download.copy(secret = true)) // not stored: it goes at once
+        Downloads.discard(applicationContext, download.job.id)
+    }
+
+    private fun pauseAll() = runs.values.toList().forEach(::pause)
+
+    private fun finished(run: Run, name: String, uri: Uri) {
+        val job = run.download.job
+        runs.remove(job.id)
+        Downloads.remove(applicationContext, job.id)
+        notifyDone(run.download, name, uri)
+        Downloads.report(DownloadResult.Saved(name, uri, job.mimeType))
+        if (!stopIfIdle()) updateForeground()
+    }
+
+    private fun failed(run: Run, reason: DownloadJobState) {
+        val job = run.download.job
+        if (runs[job.id] !== run) return // paused or cancelled just before
+        runs.remove(job.id)
+        val stopped = run.download.copy(running = false, job = job.failed(reason))
+        Downloads.stopped(applicationContext, if (stopped.canPause) stopped else stopped.copy(secret = true))
+        if (!stopped.canPause) Downloads.discard(applicationContext, job.id)
+        notifyStopped(stopped)
+        Downloads.report(DownloadResult.Failed(job.fileName))
         if (!stopIfIdle()) updateForeground()
     }
 
     /** True when nothing is left and the service stopped. */
     private fun stopIfIdle(): Boolean {
-        if (running.isNotEmpty()) return false
+        if (runs.isNotEmpty() || waiting > 0) return false
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         // Only if no newer start is queued: that one brings its own download.
         stopSelfResult(lastStartId)
@@ -229,55 +427,64 @@ class DownloadService : Service() {
     }
 
     private fun updateForeground() {
-        if (running.isEmpty()) return
+        if (runs.isEmpty()) return
         notifications.notify(FOREGROUND_ID, foregroundNotification())
     }
 
     private fun foregroundNotification(): Notification {
-        val builder = NotificationCompat.Builder(this, CHANNEL_PROGRESS)
+        val single = runs.values.singleOrNull()
+        if (single != null) return statusNotification(single.download).setOngoing(true).setCategory(NotificationCompat.CATEGORY_PROGRESS).build()
+        return NotificationCompat.Builder(this, CHANNEL_PROGRESS)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-        val runs = running.values.toList()
-        val single = runs.singleOrNull()
-        if (single == null) {
-            builder.setContentTitle(if (runs.isEmpty()) "Starting download" else "Downloading ${runs.size} files")
-                .setProgress(0, 0, true)
-        } else {
-            val total = single.offer.size
-            builder.setContentTitle(single.offer.fileName)
-                .setContentText(
-                    if (total != null && total > 0) "${formatFileSize(single.bytes)} of ${formatFileSize(total)}"
-                    else formatFileSize(single.bytes)
-                )
-                .addAction(0, "Cancel", cancelIntent(single.offer.id))
-            if (total != null && total > 0) {
-                builder.setProgress(1000, (single.bytes * 1000 / total).toInt().coerceIn(0, 1000), false)
-            } else {
-                builder.setProgress(0, 0, true)
-            }
-        }
-        return builder.build()
+            .setContentIntent(openDownloads())
+            .setContentTitle(if (runs.isEmpty()) "Starting download" else "Downloading ${runs.size} files")
+            .setProgress(0, 0, true)
+            .build()
     }
 
-    private fun cancelIntent(id: Int) = PendingIntent.getService(
-        this, id,
-        Intent(this, DownloadService::class.java).setAction(ACTION_CANCEL).putExtra(EXTRA_ID, id),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
+    /** The same text and buttons as the row in Downloads. */
+    private fun statusNotification(download: Download): NotificationCompat.Builder {
+        val job = download.job
+        val failed = !download.running && job.state != DownloadJobState.PAUSED
+        val builder = NotificationCompat.Builder(this, CHANNEL_PROGRESS)
+            .setSmallIcon(
+                when {
+                    download.running -> android.R.drawable.stat_sys_download
+                    failed -> android.R.drawable.stat_notify_error
+                    else -> android.R.drawable.ic_media_pause
+                },
+            )
+            .setOnlyAlertOnce(true)
+            .setContentTitle(notificationTitle(download, job.fileName))
+            .setContentText(job.statusText(download.running))
+            .setContentIntent(openDownloads())
+        if (!failed) builder.setProgress(1000, job.permille ?: 0, download.running && job.permille == null)
+        // A dropped download has nothing left to act on.
+        if (download.running || download.canPause) for (action in download.actions()) {
+            builder.addAction(0, action.label, PendingIntent.getForegroundService(this, 0, intent(this, action, job.id), PendingIntent.FLAG_IMMUTABLE))
+        }
+        return builder
+    }
 
-    private fun notifyDone(id: Int, name: String, uri: Uri, mimeType: String) {
+    private fun notifyStopped(download: Download) {
+        if (!notifications.areNotificationsEnabled()) return
+        notifications.notify(download.job.id, STOPPED_ID, statusNotification(download).setAutoCancel(!download.canPause).build())
+    }
+
+    private fun notifyDone(download: Download, name: String, uri: Uri) {
         if (!notifications.areNotificationsEnabled()) return
         val open = PendingIntent.getActivity(
-            this, id, Downloads.openIntent(uri, mimeType),
+            this, 0, Downloads.openIntent(uri, download.job.mimeType),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         notifications.notify(
-            DONE_ID_BASE + id,
+            download.job.id, DONE_ID,
             NotificationCompat.Builder(this, CHANNEL_DONE)
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
-                .setContentTitle(name)
+                .setContentTitle(notificationTitle(download, name))
                 .setContentText("Download complete · Tap to open")
                 .setContentIntent(open)
                 .setAutoCancel(true)
@@ -285,92 +492,19 @@ class DownloadService : Service() {
         )
     }
 
-    private fun notifyFailed(id: Int, name: String) {
-        if (!notifications.areNotificationsEnabled()) return
-        notifications.notify(
-            DONE_ID_BASE + id,
-            NotificationCompat.Builder(this, CHANNEL_DONE)
-                .setSmallIcon(android.R.drawable.stat_notify_error)
-                .setContentTitle(name)
-                .setContentText("Download failed")
-                .setAutoCancel(true)
-                .build(),
-        )
-    }
-
-    /** Where a download is written; [publish] makes it visible and returns its final name. */
-    private class Target(
-        val uri: Uri,
-        val output: OutputStream,
-        val publish: () -> String,
-        val abort: () -> Unit,
+    private fun openDownloads() = PendingIntent.getActivity(
+        this, 0, Intent(this, DownloadsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE,
     )
-
-    private fun openTarget(fileName: String, mimeType: String): Target =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) openMediaStoreTarget(fileName, mimeType) else openFileTarget(fileName)
-
-    private fun openMediaStoreTarget(fileName: String, mimeType: String): Target {
-        val resolver = contentResolver
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
-        }
-        // MediaStore adds " (1)" itself when the name is taken.
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: throw IOException("MediaStore refused $fileName")
-        val output = try {
-            resolver.openOutputStream(uri) ?: throw IOException("No output stream for $uri")
-        } catch (error: Exception) {
-            resolver.delete(uri, null, null)
-            throw error
-        }
-        return Target(
-            uri = uri,
-            output = output,
-            publish = {
-                resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-                resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getString(0) else null
-                } ?: fileName
-            },
-            abort = {
-                try {
-                    output.close()
-                } catch (_: IOException) {
-                }
-                resolver.delete(uri, null, null)
-            },
-        )
-    }
-
-    private fun openFileTarget(fileName: String): Target {
-        val dir = (getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: File(filesDir, "Download")).apply { mkdirs() }
-        val file = File(dir, uniqueFileName(fileName) { File(dir, it).exists() })
-        val output = FileOutputStream(file)
-        return Target(
-            uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file),
-            output = output,
-            publish = { file.name },
-            abort = {
-                try {
-                    output.close()
-                } catch (_: IOException) {
-                }
-                file.delete()
-            },
-        )
-    }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
         // Android 15+ caps dataSync services at 6 hours a day.
-        running.values.forEach(::cancel)
+        pauseAll()
         stopSelf()
     }
 
     override fun onDestroy() {
-        running.values.forEach(::cancel)
+        Downloads.stopRunning = null
+        pauseAll()
         scope.cancel()
         super.onDestroy()
     }
@@ -378,13 +512,28 @@ class DownloadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        const val EXTRA_ID = "app.zen.browser.download.ID"
-        private const val ACTION_CANCEL = "app.zen.browser.download.CANCEL"
         private const val CHANNEL_PROGRESS = "downloads_progress"
         private const val CHANNEL_DONE = "downloads_done"
         private const val FOREGROUND_ID = 4100
-        private const val DONE_ID_BASE = 4200
+        /** Tagged with the download's id. */
+        private const val DONE_ID = 4200
+        private const val STOPPED_ID = 4201
         private const val PROGRESS_INTERVAL_MS = 500L
         private const val TAG = "DownloadService"
+
+        /** The id is the address, so each download and action gets its own PendingIntent. */
+        internal fun intent(context: Context, action: DownloadAction?, id: String): Intent =
+            Intent(context, DownloadService::class.java).setAction(action?.name).setData(Uri.fromParts("download", id, null))
+
+        internal fun cancelNotification(context: Context, id: String) =
+            context.getSystemService(NotificationManager::class.java).cancel(id, STOPPED_ID)
+
+        internal fun cancelNotificationsExcept(context: Context, ids: Set<String>) {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.activeNotifications.filter { it.id == STOPPED_ID && it.tag !in ids }.forEach { manager.cancel(it.tag, it.id) }
+        }
     }
 }
+
+/** Notifications show on the lock screen, so a private or locked download does not say what it is there. */
+internal fun notificationTitle(download: Download, fileName: String): String = if (download.secret) "Private download" else fileName

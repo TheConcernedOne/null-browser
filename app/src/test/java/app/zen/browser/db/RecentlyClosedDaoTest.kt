@@ -85,7 +85,7 @@ class RecentlyClosedDaoTest {
             destinationUri = "content://downloads/1", totalBytes = null, bytesDone = 1, validator = null,
             state = DownloadJobState.PAUSED)
         jobs.upsert(job)
-        val later = job.copy(totalBytes = 9, bytesDone = 5, validator = "etag", state = DownloadJobState.FAILED)
+        val later = job.copy(totalBytes = 9, bytesDone = 5, validator = "etag", state = DownloadJobState.CONNECTION_LOST)
         jobs.upsert(later)
 
         assertEquals(later, jobs.get("j"))

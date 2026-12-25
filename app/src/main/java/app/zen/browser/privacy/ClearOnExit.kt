@@ -6,10 +6,12 @@ package app.zen.browser.privacy
 
 import android.content.Context
 import android.util.Log
+import app.zen.browser.ZenBrowserApp
 import app.zen.browser.db.ZenDatabase
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.prefs.readPasscodeFailClosed
+import app.zen.browser.service.Downloads
 import app.zen.browser.ui.main.DEFAULT_WORKSPACE_ID
 import app.zen.browser.ui.main.ThumbnailStore
 import app.zen.browser.ui.main.lockedGroupIds
@@ -82,6 +84,7 @@ suspend fun clearBrowsingData(runtime: GeckoRuntime, database: ZenDatabase, sele
     if (ClearTarget.HISTORY in selected) {
         try {
             withContext(Dispatchers.IO) { database.historyDao().deleteAll(); database.recentlyClosedDao().clear() }
+            Downloads.forget(ZenBrowserApp.getInstance()) { true }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

@@ -46,6 +46,8 @@ import app.zen.browser.prefs.readPasscodeFailClosed
 import app.zen.browser.service.DownloadOffer
 import app.zen.browser.service.DownloadResult
 import app.zen.browser.service.Downloads
+import app.zen.browser.service.downloadSize
+import app.zen.browser.service.downloadValidator
 import app.zen.browser.service.resolveDownloadName
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
@@ -1423,7 +1425,8 @@ class MainViewModel @Inject constructor(
                     null
                 }
                 if (stream == null) Downloads.report(DownloadResult.Failed(name))
-                else Downloads.start(getApplication<ZenBrowserApp>(), DownloadOffer(Downloads.newId(), name, "application/pdf", null, stream))
+                else Downloads.start(getApplication<ZenBrowserApp>(), DownloadOffer(Downloads.newId(), name, "application/pdf", null, stream,
+                    isLocked = locks.state.value.keyOf(tab) != null))
             } finally {
                 if (_pdfSaving.value === saving) _pdfSaving.value = null
             }
@@ -1741,8 +1744,10 @@ class MainViewModel @Inject constructor(
         val headers = response.headers
         fun header(name: String) = headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
         val name = resolveDownloadName(response.uri, header("Content-Disposition"), header("Content-Type"), Downloads.mimeLookup)
-        val size = header("Content-Length")?.trim()?.toLongOrNull()?.takeIf { it >= 0 }
-        val offer = DownloadOffer(Downloads.newId(), name.fileName, name.mimeType, size, body, tab.isIncognito)
+        val offer = DownloadOffer(
+            Downloads.newId(), name.fileName, name.mimeType, downloadSize(headers), body, tab.isIncognito,
+            isLocked = locks.state.value.keyOf(tab) != null, url = response.uri, validator = downloadValidator(headers),
+        )
         // A newer download replaces an unanswered prompt; the old response is dropped.
         _downloadOffer.getAndUpdate { offer }?.discard()
         downloadOfferTab = tab

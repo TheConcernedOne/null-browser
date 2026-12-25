@@ -7,7 +7,7 @@ package app.zen.browser.model
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
-/** A stopped download that can go on after a restart. Never written for a download from a private tab. */
+/** A stopped download that can go on after a restart. Never written for a download from a private tab or a locked group. */
 @Entity(tableName = "download_jobs")
 data class DownloadJob(
     @PrimaryKey val id: String = java.util.UUID.randomUUID().toString(),
@@ -25,4 +25,5 @@ data class DownloadJob(
     val createdAt: Long = System.currentTimeMillis(),
 )
 
-enum class DownloadJobState { PAUSED, FAILED }
+/** Paused, or why it failed. Stored by name. */
+enum class DownloadJobState { PAUSED, CONNECTION_LOST, STORAGE_FULL, SERVER_REFUSED, FILE_CHANGED }
