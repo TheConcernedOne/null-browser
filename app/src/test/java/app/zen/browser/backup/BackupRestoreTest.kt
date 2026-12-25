@@ -145,7 +145,7 @@ class BackupRestoreTest {
                 "UPDATE tabs SET title = x'00FF', sortOrder = 'many' WHERE id = 'web'",
                 "INSERT INTO recently_closed VALUES ('c', NULL, 'closed', 'https://c.example/', NULL, 0, 1, 1, 1, '{\"evil\":1}')",
                 "INSERT INTO logins VALUES ('evil', 'https://bank.example', NULL, NULL, 'x', 'y', 1, 1, 1, 1)",
-                "INSERT INTO download_jobs VALUES ('evil', 'https://e.example/', 'f', 'm', 'file:///x', 1, 1, NULL, 'PAUSED', 1)",
+                "INSERT INTO download_jobs VALUES ('evil', 'https://e.example/', 'f', 'm', 'file:///x', 1, 1, NULL, 'PAUSED', 1, NULL, NULL)",
             ),
         ) { it.tabDao().insertTab(Tab(id = "ok", url = "https://ok.example/")) }
         val restored = restore(file)

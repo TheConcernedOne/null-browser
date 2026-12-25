@@ -739,7 +739,9 @@ class MainViewModel @Inject constructor(
         }
         // Its own collector: a closed tab has no locked id, but its download can still belong to a group.
         viewModelScope.launch {
-            combine(storedTabs, locks.state) { _, _ -> }.collect { Downloads.conceal(getApplication(), { anyTab(it.id) }, ::hidesDownload) }
+            // Until the groups are known every grouped tab counts as locked, and concealing drops a stored download for good.
+            combine(storedTabs, locks.state) { stored, state -> stored.loaded && state.lockedGroupIds != null }
+                .collect { known -> if (known) Downloads.conceal(getApplication(), { anyTab(it.id) }, ::hidesDownload) }
         }
         viewModelScope.launch {
             locks.state.map { if (it.hasPasscode) it.lockedGroupIds.orEmpty() else emptySet() }.distinctUntilChanged().collect { groups ->
