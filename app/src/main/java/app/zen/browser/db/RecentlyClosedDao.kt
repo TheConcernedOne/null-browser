@@ -8,13 +8,25 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import app.zen.browser.model.RecentlyClosedTab
+import app.zen.browser.model.Tab
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface RecentlyClosedDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(tabs: List<RecentlyClosedTab>)
+
+    /** A row that is still there became an Essential instead of closing, and stays as it is. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun openMissing(tabs: List<Tab>)
+
+    @Transaction
+    suspend fun reopen(tabs: List<Tab>) {
+        openMissing(tabs)
+        deleteIds(tabs.map { it.id })
+    }
 
     /** Newest close first; within one batch, the most recently used tab first. */
     @Query("SELECT * FROM recently_closed ORDER BY closedAt DESC, lastAccessed DESC, id ASC")

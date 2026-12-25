@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,9 +61,34 @@ class RecentlyClosedStoreTest {
         assertEquals(emptySet<String>(), change.before)
         assertEquals(setOf("a", "b", "c"), change.after)
         assertEquals(listOf("b", "c", "a"), ids())
-        assertEquals("s", store.take("b")!!.sessionState)
-        assertNull(store.take("b"))
-        assertEquals(listOf("c", "a"), ids())
+        assertEquals("s", store.get("b")!!.sessionState)
+    }
+
+    /** BUG-061: the row went first, so a kill before the tab was stored lost both. */
+    @Test fun aReopenedTabLeavesTheListInTheSameWrite() = runTest {
+        store.add(listOf(tab("a") to "s", tab("b") to null))
+        val stored = store.get("a")!!.toTab()
+        assertEquals(listOf("b", "a").toSet(), ids().toSet()) // reading it takes nothing away
+        store.reopen(listOf(stored))
+        assertEquals(listOf("b"), ids())
+        assertEquals(listOf(stored), database.tabDao().allTabs())
+        store.reopen(emptyList())
+    }
+
+    @Test fun aFailedReopenKeepsTheRow() = runTest {
+        store.add(listOf(tab("a") to "s"))
+        database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail BEFORE DELETE ON recently_closed BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+        assertTrue(runCatching { store.reopen(listOf(store.get("a")!!.toTab())) }.isFailure)
+        assertEquals(listOf("a"), ids())
+        assertTrue(database.tabDao().allTabs().isEmpty())
+    }
+
+    @Test fun reopeningATabThatBecameAnEssentialLeavesItAlone() = runTest {
+        val essential = tab("a").copy(isEssential = true)
+        database.tabDao().insertTab(essential)
+        store.reopen(listOf(tab("a")))
+        assertEquals(listOf(essential), database.tabDao().allTabs())
     }
 
     @Test fun historyRangeAndAddressReachClosedTabs() = runTest {

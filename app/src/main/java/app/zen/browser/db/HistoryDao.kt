@@ -53,9 +53,12 @@ interface HistoryDao {
     """)
     fun search(query: String): Flow<List<HistoryEntry>>
 
+    /** With [site], a host, only pages of that host and its subdomains. */
     @Query("""
         SELECT * FROM history
-        WHERE instr(lower(url), lower(:query)) > 0 OR instr(lower(coalesce(title, '')), lower(:query)) > 0
+        WHERE (instr(lower(url), lower(:query)) > 0 OR instr(lower(coalesce(title, '')), lower(:query)) > 0)
+            AND (:site = '' OR '.' || lower(substr(url, instr(url, '://') + 3,
+                instr(substr(url, instr(url, '://') + 3) || '/', '/') - 1)) LIKE '%.' || :site)
         ORDER BY CASE WHEN
             instr(lower(substr(url, instr(url, '://') + 3)), lower(:query)) = 1 OR
             (lower(substr(url, instr(url, '://') + 3, 4)) = 'www.' AND
@@ -64,7 +67,7 @@ interface HistoryDao {
             visitCount DESC, lastVisitedAt DESC, url ASC
         LIMIT :limit
     """)
-    suspend fun suggest(query: String, limit: Int): List<HistoryEntry>
+    suspend fun suggest(query: String, limit: Int, site: String = ""): List<HistoryEntry>
 
     @Query("DELETE FROM history WHERE url = :url")
     suspend fun delete(url: String)

@@ -307,7 +307,7 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch {
                 onboardingViewModel.awaitDecision()
                 when (request) {
-                    ShortcutRequest.NewTab -> viewModel.createNewTab()
+                    ShortcutRequest.NewTab -> viewModel.createNewTab(fromLauncher = true)
                     ShortcutRequest.NewPrivateTab -> viewModel.requestPrivateTab()
                     else -> {
                         viewModel.awaitStartup()
@@ -777,10 +777,12 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         onHidePrivate = viewModel::relockPrivate,
         onNewLockedTab = { viewModel.newLockedPrivateTab(onCreated = ::closeTray) },
     )
+    val shownTabId = currentTabId // the tab the field was drawn for, not a newer one it does not show yet
     val toolbarActions = ToolbarActions(
-        onNavigate = viewModel::loadUrl,
+        addressLoader = { viewModel.addressLoader(shownTabId) },
         onPrivatePasscode = { input ->
-            if (viewModel.tryUnlockPrivate(input)) {
+            val result = viewModel.tryUnlockPrivate(input)
+            if (result == PasscodeResult.OPENED) {
                 if (viewModel.privateTabPending) {
                     viewModel.privateTabPending = false
                     viewModel.createNewTab(isPrivate = true)
@@ -788,8 +790,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                     trayStartPrivate = true
                     trayOpen = true
                 }
-                true
-            } else false
+            }
+            result != PasscodeResult.WRONG
         },
         onBack = { viewModel.goBack() },
         onForward = { viewModel.goForward() },
@@ -882,6 +884,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                         onFocusChange = { addressFocused = it },
                         actions = toolbarActions,
                         suggest = viewModel::suggestAddress,
+                        lockState = lockState,
                         onSwitchTab = viewModel::selectTab,
                         isBookmarked = isBookmarked,
                         privateHidden = privateHidden,

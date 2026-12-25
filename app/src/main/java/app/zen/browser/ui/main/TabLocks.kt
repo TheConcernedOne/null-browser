@@ -76,8 +76,10 @@ data class LockState(
     /** [tabs] without the hidden ones. */
     fun visible(tabs: List<Tab>): List<Tab> = if (tabs.none { isHidden(it) }) tabs else tabs.filterNot { isHidden(it) }
 
-    /** From the stored row, so a group's name is never shown before [lockedGroupIds] is known. */
-    fun isGroupHidden(group: TabFolder): Boolean = hasPasscode && group.isLocked && group.id !in open
+    /** From the stored row too, so a group's name is never shown before [lockedGroupIds] is known. */
+    fun isGroupLocked(group: TabFolder): Boolean = hasPasscode && (group.isLocked || group.id in lockedGroupIds.orEmpty())
+
+    fun isGroupHidden(group: TabFolder): Boolean = isGroupLocked(group) && group.id !in open
 
     val hiddenGroupIds: Set<String> get() = if (hasPasscode) lockedGroupIds.orEmpty() - open else emptySet()
 
@@ -87,6 +89,17 @@ data class LockState(
     /** Something locked is open, so its tabs can be on screen: the window must refuse screenshots. */
     val contentOpen: Boolean get() = open.isNotEmpty()
 }
+
+/** What became of a typed passcode. */
+enum class PasscodeResult {
+    WRONG,
+    /** It is the passcode, so it must not be used as ordinary text, but something was locked while it was checked: it opens nothing. */
+    LATE,
+    OPENED,
+}
+
+/** The tab an address was typed in and, if that tab is locked, which lock and how often one had closed by then. */
+internal data class AddressOrigin(val tabId: String?, val lock: String?, val lockings: Int)
 
 /**
  * Owns the lock state of tab groups and private tabs. One passcode opens them, each on its own. Main thread only.
@@ -102,8 +115,12 @@ class TabLocks(
         private set
     private val startedUnreadable = storedPasscode == PASSCODE_UNREADABLE
     private var lockAllSetting = lockAllPrivate
-    /** Counts [lockAll] calls, so a passcode check that was still running cannot open anything after one. */
+    /** Counts [lock] and [lockAll] calls, so a passcode check that was still running cannot open anything after one. */
     private var lockings = 0
+    /** Null until the database has answered. */
+    private var storedLockedGroups: Set<String>? = null
+    /** Groups the user locked whose stored rows do not say so yet. */
+    private var lockingGroups = emptySet<String>()
 
     private val _state = MutableStateFlow(withSettings(LockState()))
     val state: StateFlow<LockState> = _state.asStateFlow()
@@ -144,8 +161,28 @@ class TabLocks(
 
     /** The stored groups changed. A lock that is gone is no longer open either. */
     fun setGroups(groups: List<TabFolder>) {
-        val locked = groups.filter { it.isLocked }.mapTo(HashSet()) { it.id }
+        val (locked, unlocked) = groups.partition { it.isLocked }
+        storedLockedGroups = locked.mapTo(HashSet()) { it.id }
+        lockingGroups = lockingGroups intersect unlocked.map { it.id }.toSet()
+        applyGroups()
+    }
+
+    private fun applyGroups() {
+        val locked = storedLockedGroups?.plus(lockingGroups) ?: return
         set(_state.value.let { it.copy(lockedGroupIds = locked, open = it.open.filterTo(HashSet()) { key -> key == PRIVATE_LOCK || key in locked }) })
+    }
+
+    /** Holds from now on, whatever an older answer of the database still says. The caller stores it. */
+    fun lockGroup(id: String) {
+        lockingGroups = lockingGroups + id
+        lock(id)
+        applyGroups()
+    }
+
+    /** The lock could not be stored, or was removed again: only the stored rows count. */
+    fun forgetGroupLock(id: String) {
+        lockingGroups = lockingGroups - id
+        applyGroups()
     }
 
     /** Only marks them. The view model also moves open tabs to the other cookie jar. */
@@ -156,24 +193,37 @@ class TabLocks(
     fun unlockPrivateTabs(ids: Collection<String>) =
         set(_state.value.let { it.copy(lockedPrivateIds = it.lockedPrivateIds - ids.toSet()) })
 
-    /**
-     * True when [input] is the passcode; then [key] is open, unless everything was locked while the check ran. Such an
-     * [input] is still the passcode and must not be used as ordinary text.
-     */
-    suspend fun unlock(key: String, input: String): Boolean {
+    /** Opens [key] if [input] is the passcode and nothing was locked while that was checked. */
+    suspend fun unlock(key: String, input: String): PasscodeResult {
         val stored = passcode
         val before = lockings
-        if (!checker.matches(input, stored)) return false
+        if (!checker.matches(input, stored)) return PasscodeResult.WRONG
         val state = _state.value
         val known = key == PRIVATE_LOCK || key in state.lockedGroupIds.orEmpty()
-        if (known && stored == passcode && before == lockings) set(state.copy(open = state.open + key))
-        return true
+        if (!known || stored != passcode || before != lockings) return PasscodeResult.LATE
+        set(state.copy(open = state.open + key))
+        return PasscodeResult.OPENED
     }
 
     /** Whether [input] is the passcode. Suspends while it is checked; the text must not be searched before that. */
     suspend fun isPasscode(input: String): Boolean = checker.matches(input, passcode)
 
-    fun lock(key: String) = set(_state.value.let { it.copy(open = it.open - key) })
+    /** Compare two of these to know whether a submitted address may still load. */
+    internal fun originOf(tabId: String?, tab: Tab?): AddressOrigin {
+        val lock = tab?.let { _state.value.keyOf(it) }
+        return AddressOrigin(tabId, lock, if (lock == null) 0 else lockings)
+    }
+
+    /** The answer of [work], or null if a lock changed while it ran: it may name what is hidden now. */
+    suspend fun <T : Any> underSameLocks(work: suspend (LockState) -> T): T? {
+        val before = _state.value
+        return work(before).takeIf { _state.value == before }
+    }
+
+    fun lock(key: String) {
+        lockings++
+        set(_state.value.let { it.copy(open = it.open - key) })
+    }
 
     fun lockAll() {
         lockings++
