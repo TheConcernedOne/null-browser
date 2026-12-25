@@ -87,4 +87,19 @@ class ExtensionsTest {
         assertTrue(descriptions.any { it.contains("newCategory") })
         assertTrue(extensionPermissionDescriptions(emptyList(), emptyList(), emptyList()).isEmpty())
     }
+
+    @Test
+    fun hidingTheTabThatAskedCancelsItsInstallOnce() {
+        val source = InstallSource()
+        source.start("tab")
+        assertFalse(source.hide { it == "other" })
+        assertFalse(source.cancelled)
+        assertTrue(source.hide { it == "tab" })
+        assertTrue(source.cancelled)
+        assertFalse(source.hide { true })
+
+        source.start(null) // from Settings: no lock can hide it
+        assertFalse(source.cancelled)
+        assertFalse(source.hide { true })
+    }
 }

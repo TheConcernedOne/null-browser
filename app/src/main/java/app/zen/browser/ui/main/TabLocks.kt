@@ -37,6 +37,40 @@ data class LockState(
         else -> tab.parentId?.takeIf { lockedGroupIds == null || it in lockedGroupIds }
     }
 
+    /**
+     * The ids of [tabs] that belong to a lock, open or not. None until the groups are known, because the caller deletes
+     * what it kept of these tabs.
+     */
+    fun lockedIds(tabs: List<Tab>): Set<String> =
+        if (lockedGroupIds == null) emptySet() else tabs.filter { keyOf(it) != null }.mapTo(HashSet()) { it.id }
+
+    /**
+     * The lock a page opened from [opener] goes into, so nothing leaves a lock by opening a link: the same group, or the
+     * locked private tabs. Null: an ordinary tab.
+     */
+    fun lockForPageFrom(opener: Tab?, isPrivate: Boolean): String? {
+        val key = opener?.let(::keyOf) ?: return null
+        return if (isPrivate) PRIVATE_LOCK else key
+    }
+
+    /** By cookie jar. */
+    internal fun privateSets(privateTabs: List<Tab>): PrivateSets {
+        val (locked, ordinary) = privateTabs.map { it.id }.partition { it in lockedPrivateIds }
+        return PrivateSets(ordinary.toSet(), locked.toSet())
+    }
+
+    /** Something that could be shown in [before] is hidden now: messages and dialogs about it must go. */
+    fun hidesMoreThan(before: LockState): Boolean =
+        !open.containsAll(before.open) ||
+            (before.lockedGroupIds != null && !before.hiddenGroupIds.containsAll(hiddenGroupIds)) ||
+            (isPrivateHidden(locked = false) && !before.isPrivateHidden(locked = false)) ||
+            (isPrivateHidden(locked = true) && !before.lockedPrivateIds.containsAll(lockedPrivateIds))
+
+    /** For Settings, which has no [TabLocks]. */
+    fun privateSummary(privateTabs: List<Tab>): PrivateSummary = privateSets(privateTabs).let {
+        PrivateSummary(open = PRIVATE_LOCK in open, ordinary = it.ordinary.size, locked = it.locked.size)
+    }
+
     fun isHidden(tab: Tab): Boolean = keyOf(tab)?.let { it !in open } ?: false
 
     /** [tabs] without the hidden ones. */
@@ -97,9 +131,15 @@ class TabLocks(
         set(withSettings(_state.value).let { if (keepOpen) it else it.copy(open = emptySet()) })
     }
 
-    fun setLockAllPrivate(on: Boolean) {
+    /**
+     * True when this switched it off while the locked private tabs were open: the caller makes them ordinary ones. If they
+     * were closed they stay locked, so nothing shows without the passcode.
+     */
+    fun setLockAllPrivate(on: Boolean): Boolean {
+        val before = _state.value
         lockAllSetting = on
-        set(withSettings(_state.value))
+        set(withSettings(before))
+        return before.lockAllPrivate && !_state.value.lockAllPrivate && PRIVATE_LOCK in before.open
     }
 
     /** The stored groups changed. A lock that is gone is no longer open either. */
@@ -108,9 +148,13 @@ class TabLocks(
         set(_state.value.let { it.copy(lockedGroupIds = locked, open = it.open.filterTo(HashSet()) { key -> key == PRIVATE_LOCK || key in locked }) })
     }
 
-    /** Makes private tabs locked ones. There is no way back: closing them is. */
+    /** Only marks them. The view model also moves open tabs to the other cookie jar. */
     fun lockPrivateTabs(ids: Collection<String>) =
         set(_state.value.let { it.copy(lockedPrivateIds = it.lockedPrivateIds + ids) })
+
+    /** See [lockPrivateTabs]. */
+    fun unlockPrivateTabs(ids: Collection<String>) =
+        set(_state.value.let { it.copy(lockedPrivateIds = it.lockedPrivateIds - ids.toSet()) })
 
     /**
      * True when [input] is the passcode; then [key] is open, unless everything was locked while the check ran. Such an
@@ -131,12 +175,18 @@ class TabLocks(
 
     fun lock(key: String) = set(_state.value.let { it.copy(open = it.open - key) })
 
-    /** Locks everything, or everything but [except]. */
-    fun lockAll(except: String? = null) {
+    fun lockAll() {
         lockings++
-        set(_state.value.let { it.copy(open = it.open.filterTo(HashSet()) { key -> key == except }) })
+        set(_state.value.copy(open = emptySet()))
     }
 }
+
+/** How many private tabs are open in each set, and whether the locked ones may be shown. */
+data class PrivateSummary(val open: Boolean = false, val ordinary: Int = 0, val locked: Int = 0)
+
+/** Whether an ordinary private tab opens without the passcode, for code that has no [TabLocks]. Null: not read yet. */
+internal fun ordinaryPrivateAllowed(passcode: String?, lockAllPrivate: Boolean?): Boolean =
+    passcode != null && (passcode.isEmpty() || lockAllPrivate == false)
 
 /** The groups [passcode] locks, for code that has no [TabLocks]. It cannot know which are open, so it gets all of them. */
 internal fun lockedGroupIds(groups: List<TabFolder>, passcode: String): Set<String> =

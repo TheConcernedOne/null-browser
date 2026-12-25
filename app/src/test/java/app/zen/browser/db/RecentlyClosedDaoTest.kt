@@ -11,6 +11,7 @@ import app.zen.browser.model.DownloadJob
 import app.zen.browser.model.DownloadJobState
 import app.zen.browser.model.RecentlyClosedTab
 import app.zen.browser.model.Tab
+import app.zen.browser.model.TabFolder
 import app.zen.browser.model.toRecentlyClosed
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -92,5 +93,14 @@ class RecentlyClosedDaoTest {
         assertEquals(listOf(later), jobs.observeAll().first())
         jobs.delete("j")
         assertNull(jobs.get("j"))
+    }
+
+    /** The passcode was switched off: the groups stay and are ordinary ones. */
+    @Test fun unlockAllFoldersKeepsTheGroups() = runTest {
+        val folders = database.folderDao()
+        folders.insertFolder(TabFolder(id = "locked", title = "Locked", workspaceId = "w", isLocked = true))
+        folders.insertFolder(TabFolder(id = "plain", title = "Plain", workspaceId = "w"))
+        assertEquals(1, folders.unlockAllFolders())
+        assertEquals(mapOf("locked" to false, "plain" to false), folders.getAllFolders("w").first().associate { it.id to it.isLocked })
     }
 }

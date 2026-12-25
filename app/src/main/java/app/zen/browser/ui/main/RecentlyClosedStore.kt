@@ -61,6 +61,11 @@ internal class RecentlyClosedStore(private val dao: RecentlyClosedDao, private v
         dao.idsSince(since).toSet().also { dao.deleteIds(it.toList()) }
     }
 
+    /** With the lock of a tab group: a locked tab is never listed. */
+    suspend fun deleteGroups(groupIds: Collection<String>): Set<String> = writes.withLock {
+        dao.idsInGroups(groupIds.toList()).toSet().also { dao.deleteIds(it.toList()) }
+    }
+
     /** History: one address deleted. Returns the ids of the rows that went; rows that only passed through it lose their page history. */
     suspend fun forgetUrl(url: String): Set<String> = writes.withLock {
         val (drop, strip) = rowsForgetting(dao.all(), url)

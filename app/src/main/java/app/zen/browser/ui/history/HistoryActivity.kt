@@ -69,6 +69,7 @@ import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.model.HistoryEntry
 import app.zen.browser.ui.bookmarks.BookmarksActivity
+import app.zen.browser.ui.main.ordinaryPrivateAllowed
 import app.zen.browser.ui.theme.SectionLabel
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenSpacing
@@ -92,11 +93,13 @@ class HistoryActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val passcode = prefs.observe(PrefKeys.PRIVATE_TABS_PASSCODE, "").asFlow()
+        val lockAllPrivate = prefs.observe(PrefKeys.LOCK_ALL_PRIVATE_TABS, true).asFlow()
         setContent {
             ZenTheme {
                 // Hide the action until the preference has loaded as well.
                 val storedPasscode by passcode.collectAsStateWithLifecycle(initialValue = null)
-                HistoryScreen(viewModel, allowPrivate = storedPasscode == "", onClose = ::finish, onOpen = { url, newTab, privateTab ->
+                val storedLockAll by lockAllPrivate.collectAsStateWithLifecycle(initialValue = null)
+                HistoryScreen(viewModel, allowPrivate = ordinaryPrivateAllowed(storedPasscode, storedLockAll), onClose = ::finish, onOpen = { url, newTab, privateTab ->
                     setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_URL, url)
                         .putExtra(BookmarksActivity.EXTRA_NEW_TAB, newTab)
                         .putExtra(EXTRA_PRIVATE_TAB, privateTab))

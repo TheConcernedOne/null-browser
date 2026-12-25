@@ -67,4 +67,11 @@ class MediaPlaybackStateTest {
             assertTrue(ratio <= 239.0 / 100.0)
         }
     }
+
+    @Test fun aLockedTabReportsAsLittleAsAPrivateOne() {
+        val state = MediaPlaybackState("locked", active = true, playing = true, title = "Secret title", artist = "Secret artist",
+            album = "Secret album", url = "https://secret.example/watch")
+        assertEquals(MediaPlaybackState("locked", active = true, playing = true, private = true), withoutMetadata(state))
+        assertEquals(MediaNotificationContent("Private tab", null, null), mediaNotificationContent(withoutMetadata(state)))
+    }
 }

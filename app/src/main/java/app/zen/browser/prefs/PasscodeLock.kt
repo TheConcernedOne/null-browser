@@ -14,3 +14,13 @@ const val PASSCODE_UNREADABLE = "unreadable"
 /** The stored passcode hash, `""` when none is set, or [PASSCODE_UNREADABLE] when the read failed. */
 suspend fun PreferencesRepository.readPasscodeFailClosed(): String =
     getOrNull(PrefKeys.PRIVATE_TABS_PASSCODE, "") ?: PASSCODE_UNREADABLE
+
+/**
+ * The one way to store a passcode ([hash], or `""` to turn it off). The first one leaves private tabs ordinary: "Lock all
+ * private tabs" is on by default only for people who had a passcode before that switch existed. It is written first, so a
+ * passcode never exists with the wrong value.
+ */
+suspend fun PreferencesRepository.savePasscode(hash: String) {
+    if (hash.isNotEmpty() && getOrNull(PrefKeys.PRIVATE_TABS_PASSCODE, "") == "") update(PrefKeys.LOCK_ALL_PRIVATE_TABS, false)
+    update(PrefKeys.PRIVATE_TABS_PASSCODE, hash)
+}

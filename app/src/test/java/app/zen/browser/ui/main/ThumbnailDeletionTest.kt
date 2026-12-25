@@ -140,4 +140,25 @@ class ThumbnailDeletionTest {
 
         assertNull(store.load("trimmed"))
     }
+
+    /** The tab's group was locked: old and waiting pictures go; once the lock is removed new ones are kept. */
+    @Test
+    fun forget_refusesWaitingSavesButNotLaterOnes() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val store = ThumbnailStore(context)
+        repeat(20) { round ->
+            val id = "locked$round"
+            store.save(id, Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))
+            val waiting = launch(start = CoroutineStart.UNDISPATCHED) {
+                store.save(id, Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))
+            }
+            assertTrue(store.forget(setOf(id)))
+            waiting.join()
+            assertNull(store.load(id))
+            assertFalse(File(context.cacheDir, "thumbnails/$id.webp").exists())
+
+            store.save(id, Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))
+            assertNotNull(store.load(id))
+        }
+    }
 }

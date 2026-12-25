@@ -35,6 +35,9 @@ class ZenBrowserApp : Application(), Configuration.Provider {
     var isInBackground = false
         private set
 
+    /** Written by the browser, read by Settings. */
+    val privateSummary = MutableStateFlow(app.zen.browser.ui.main.PrivateSummary())
+
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
 
@@ -47,7 +50,7 @@ class ZenBrowserApp : Application(), Configuration.Provider {
 
     /** Clear on exit (small wins). */
     val exitClear by lazy { app.zen.browser.privacy.ExitClear(this, database, preferencesRepository, thumbnails) {
-        app.zen.browser.privacy.clearBrowsingData(geckoRuntime, database, it)
+        app.zen.browser.privacy.clearBrowsingData(geckoRuntime, database, thumbnails, it)
     } }
 
     override val workManagerConfiguration: Configuration

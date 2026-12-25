@@ -46,6 +46,9 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.coroutineContext
 
+/** Stands for the file name in what a private or locked tab's download shows outside that tab. */
+internal const val PRIVATE_FILE_LABEL = "1 file"
+
 /** A download Gecko handed over, waiting for the user's OK or for the service. Owns [body] until it is saved or discarded. */
 class DownloadOffer(
     val id: Int,
@@ -53,9 +56,12 @@ class DownloadOffer(
     val mimeType: String,
     val size: Long?,
     val body: InputStream,
-    /** From a private tab: never offered or started while private tabs are locked. */
-    val isPrivate: Boolean = false,
+    /** From a private or locked tab. Asked each time: the tab's group can be locked while the file still downloads. */
+    private val isPrivate: () -> Boolean = { false },
 ) {
+    /** For notifications, messages and the log, which outlive the tab on screen. */
+    fun label(name: String = fileName): String = if (isPrivate()) PRIVATE_FILE_LABEL else name
+
     fun discard() {
         try {
             body.close()
@@ -98,7 +104,7 @@ object Downloads {
             // Not allowed to start a foreground service right now (app in the background).
             Log.w("Downloads", "Could not start the download service", error)
             handedOver.remove(offer.id)?.discard()
-            _results.tryEmit(DownloadResult.Failed(offer.fileName))
+            _results.tryEmit(DownloadResult.Failed(offer.label()))
         }
     }
 
@@ -193,18 +199,18 @@ class DownloadService : Service() {
                 }
             }
             coroutineContext.ensureActive()
-            val name = opened.publish()
+            val name = offer.label(opened.publish())
             notifyDone(offer.id, name, opened.uri, offer.mimeType)
             Downloads.report(DownloadResult.Saved(name, opened.uri, offer.mimeType))
         } catch (cancelled: CancellationException) {
             target?.abort()
             throw cancelled
         } catch (error: Exception) {
-            Log.w(TAG, "Download failed: ${offer.fileName}", error)
+            Log.w(TAG, "Download failed: ${offer.label()}", error)
             target?.abort()
             offer.discard()
-            notifyFailed(offer.id, offer.fileName)
-            Downloads.report(DownloadResult.Failed(offer.fileName))
+            notifyFailed(offer.id, offer.label())
+            Downloads.report(DownloadResult.Failed(offer.label()))
         }
     }
 
@@ -246,7 +252,7 @@ class DownloadService : Service() {
                 .setProgress(0, 0, true)
         } else {
             val total = single.offer.size
-            builder.setContentTitle(single.offer.fileName)
+            builder.setContentTitle(single.offer.label())
                 .setContentText(
                     if (total != null && total > 0) "${formatFileSize(single.bytes)} of ${formatFileSize(total)}"
                     else formatFileSize(single.bytes)

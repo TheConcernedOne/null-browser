@@ -69,14 +69,12 @@ class TabLocksTest {
         assertEquals(listOf("plain", "in-ordinary", "private", "locked-private"), locks.shown())
     }
 
-    @Test fun lockAllClosesEverythingButTheException() = runTest {
+    @Test fun lockAllClosesEverything() = runTest {
         val locks = newLocks()
         listOf("a", "b", PRIVATE_LOCK).forEach { locks.unlock(it, "1234") }
         assertEquals(all.map { it.id }, locks.shown())
 
-        locks.lockAll(except = locks.state.value.keyOf(inB))
-        assertEquals(listOf("plain", "in-ordinary", "in-b", "private"), locks.shown())
-        locks.lockAll(except = locks.state.value.keyOf(plain))
+        locks.lockAll()
         assertEquals(listOf("plain", "in-ordinary", "private"), locks.shown())
         assertFalse(locks.state.value.contentOpen)
     }
@@ -182,5 +180,97 @@ class TabLocksTest {
         assertEquals(setOf("a", "b"), lockedGroupIds(groups, "hash"))
         assertEquals(setOf("a", "b"), lockedGroupIds(groups, PASSCODE_UNREADABLE))
         assertEquals(emptySet<String>(), lockedGroupIds(groups, ""))
+    }
+
+    /** What is deleted for a locked tab must wait until the groups are known: before that every group counts as locked. */
+    @Test fun lockedIdsAreEmptyUntilTheGroupsAreKnown() = runTest {
+        val locks = newLocks(loaded = false)
+        assertEquals(emptySet<String>(), locks.state.value.lockedIds(all))
+        locks.setGroups(groups)
+        val locked = setOf("in-a", "in-b", "locked-private")
+        assertEquals(locked, locks.state.value.lockedIds(all))
+        locks.unlock("a", "1234")
+        assertEquals(locked, locks.state.value.lockedIds(all)) // open is still locked
+        locks.setPasscode("")
+        assertEquals(emptySet<String>(), locks.state.value.lockedIds(all))
+    }
+
+    @Test fun aPageOpenedFromALockedTabStaysInThatLock() {
+        val state = newLocks().state.value
+        assertEquals("a", state.lockForPageFrom(inA, isPrivate = false))
+        assertEquals(PRIVATE_LOCK, state.lockForPageFrom(inA, isPrivate = true))
+        assertEquals(PRIVATE_LOCK, state.lockForPageFrom(lockedPrivate, isPrivate = true))
+        assertEquals(PRIVATE_LOCK, state.lockForPageFrom(lockedPrivate, isPrivate = false))
+        listOf(null, plain, inOpenGroup, priv).forEach { assertNull(state.lockForPageFrom(it, isPrivate = true)) }
+    }
+
+    @Test fun lockAllSwitchedOffUnlocksOnlyWhatIsOpen() = runTest {
+        val hidden = newLocks(lockAllPrivate = true)
+        assertFalse(hidden.setLockAllPrivate(false))
+
+        val open = newLocks(lockAllPrivate = true)
+        open.unlock(PRIVATE_LOCK, "1234")
+        assertFalse(open.setLockAllPrivate(true)) // no change
+        assertTrue(open.setLockAllPrivate(false))
+        assertFalse(open.setLockAllPrivate(false))
+
+        open.unlockPrivateTabs(open.state.value.lockedPrivateIds)
+        open.lockAll()
+        assertEquals(listOf("plain", "in-ordinary", "private", "locked-private"), open.shown())
+    }
+
+    @Test fun removingThePasscodeIsNotSwitchingLockAllOff() = runTest {
+        val locks = newLocks(lockAllPrivate = true)
+        locks.unlock(PRIVATE_LOCK, "1234")
+        locks.setPasscode("")
+        assertFalse(locks.setLockAllPrivate(false))
+    }
+
+    @Test fun privateTabsLockAndUnlockOneByOne() = runTest {
+        val locks = newLocks()
+        locks.lockPrivateTabs(listOf("private"))
+        assertEquals(PrivateSets(ordinary = emptySet(), locked = setOf("private", "locked-private")),
+            locks.state.value.privateSets(listOf(priv, lockedPrivate)))
+        assertEquals(PrivateSummary(open = false, ordinary = 0, locked = 2), locks.state.value.privateSummary(listOf(priv, lockedPrivate)))
+
+        locks.unlock(PRIVATE_LOCK, "1234")
+        locks.unlockPrivateTabs(listOf("locked-private"))
+        assertEquals(PrivateSummary(open = true, ordinary = 1, locked = 1), locks.state.value.privateSummary(listOf(priv, lockedPrivate)))
+        locks.lockAll()
+        assertEquals(listOf("plain", "in-ordinary", "locked-private"), locks.shown())
+    }
+
+    /** Messages and dialogs are dismissed then, and only then. */
+    @Test fun hidesMoreThanSeesEveryLockThatCloses() = runTest {
+        val locks = newLocks()
+        var before = locks.state.value
+        fun hides(change: () -> Unit): Boolean {
+            change()
+            return locks.state.value.hidesMoreThan(before).also { before = locks.state.value }
+        }
+        locks.unlock("a", "1234")
+        assertFalse(hides {})
+        assertTrue(hides { locks.lock("a") })
+        assertTrue(hides { locks.lockPrivateTabs(listOf("private")) })
+        assertFalse(hides { locks.unlockPrivateTabs(listOf("private")) })
+        assertTrue(hides { locks.setLockAllPrivate(true) })
+        assertFalse(hides { locks.setLockAllPrivate(false) })
+        assertTrue(hides { locks.setGroups(groups.map { it.copy(isLocked = true) }) })
+        assertFalse(hides { locks.setGroups(groups) })
+        assertFalse(hides { locks.setPasscode("") })
+        assertTrue(hides { locks.setPasscode("5678") })
+
+        val starting = newLocks(loaded = false)
+        val unknown = starting.state.value
+        starting.setGroups(groups)
+        assertFalse(starting.state.value.hidesMoreThan(unknown)) // they were hidden already
+    }
+
+    @Test fun ordinaryPrivateTabsNeedThePasscodeOnlyWithLockAll() {
+        assertTrue(ordinaryPrivateAllowed("", null))
+        assertTrue(ordinaryPrivateAllowed("hash", false))
+        assertFalse(ordinaryPrivateAllowed("hash", true))
+        assertFalse(ordinaryPrivateAllowed("hash", null)) // not read yet
+        assertFalse(ordinaryPrivateAllowed(null, false))
     }
 }
