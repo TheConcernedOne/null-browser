@@ -424,10 +424,10 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - tried and failed: none.
 - tags: essentials, privacy, reddit
 
-## BUG-046: Turning the phone closed the bookmark sheet
-- symptom: the "Change" bookmark sheet (and other sheets) closed when the phone was turned; typed edits were lost.
-- where: `ui/theme/ZenControls.kt` (`ZenBottomSheet`), `ui/main/MainActivity.kt` (`bookmarkEditing`), `ui/main/BookmarkNewTab.kt` (`BookmarkSheet`).
-- root cause: not reproduced (no device in this session). The manifest handles orientation, so the activity is not recreated and `LaunchedEffect(privateHidden)` does not fire; the remaining path is the sheet reporting `onDismissRequest` while its window is resized. Inference, to be confirmed on the phone.
-- fix: 2026-12-26 (branch `feat/small-parts`): a dismissal within 1 s of a window size change is ignored and the sheet is shown again (`dismissFollowsResize`). The sheet's request is also saved across a recreated activity (`BookmarkChangedSaver`, never for a private tab) and its title and folder are `rememberSaveable`. Test: `SheetResizeTest`.
-- tried and failed: none yet; if the phone still closes it, the cause is elsewhere (check `adb logcat` for the activity being recreated).
+## BUG-055: Turning the phone closed the bookmark sheet
+- symptom: the "Change" bookmark sheet closed when the phone was turned; typed edits were lost.
+- where: `ui/main/MainActivity.kt` (`bookmarkEditing`), `ui/main/BookmarkNewTab.kt` (`BookmarkSheet`), maybe `ui/theme/ZenControls.kt` (`ZenBottomSheet`).
+- root cause: not confirmed. The manifest handles orientation, so the activity should not be recreated. Reproduce on the phone and check `adb logcat` for a recreated activity or an `onDismissRequest` during the resize.
+- fix: partial, branch `feat/small-parts`: the sheet's request (`BookmarkChangedSaver`, never for a private tab), title and folder survive a recreated activity. Open until the phone check.
+- tried and dropped: ignoring any dismissal within 1 s of a size change. It was a timing guess that touched every sheet.
 - tags: compose, sheets, rotation

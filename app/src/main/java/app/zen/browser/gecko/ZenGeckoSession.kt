@@ -73,7 +73,6 @@ class ZenGeckoSession(
     @Volatile var generatedPasswordsAllowed: () -> Boolean = { true }
     private fun offerGenerated() = !privateMode && generatedPasswordsAllowed()
 
-
     private val tag = "ZenGeckoSession[${tabId.take(8)}]"
     private val appContext = context.applicationContext
     private val extensions = (appContext as ZenBrowserApp).extensions

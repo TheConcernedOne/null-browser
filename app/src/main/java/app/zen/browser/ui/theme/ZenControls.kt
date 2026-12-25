@@ -58,10 +58,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalConfiguration
-import android.os.SystemClock
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -339,10 +335,6 @@ private object AboveAnchor : PopupPositionProvider {
     }
 }
 
-/** True when a dismissal comes right after the window changed size, so it was the turn and not the user. */
-internal fun dismissFollowsResize(now: Long, resizedAt: Long): Boolean = resizedAt != 0L && now - resizedAt in 0..SHEET_RESIZE_GRACE_MS
-private const val SHEET_RESIZE_GRACE_MS = 1_000L
-
 /** Every bottom sheet: a solid lit surface, because it often lies over a live web page. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -354,18 +346,8 @@ fun ZenBottomSheet(
 ) {
     val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     val surfaces = ZenTheme.chrome.surfaces
-    // A turn of the phone resizes the window and the sheet can report itself dismissed (BUG-046). Within a second of a
-    // size change that is not the user: keep the sheet and put it back up.
-    val config = LocalConfiguration.current
-    val size = config.screenWidthDp * 10_000 + config.screenHeightDp
-    val resized = remember { longArrayOf(0L, size.toLong()) }
-    if (resized[1] != size.toLong()) { resized[1] = size.toLong(); resized[0] = SystemClock.uptimeMillis() }
-    val scope = rememberCoroutineScope()
-    val onDismiss: () -> Unit = {
-        if (dismissFollowsResize(SystemClock.uptimeMillis(), resized[0])) { scope.launch { sheetState.show() } } else onDismissRequest()
-    }
     ModalBottomSheet(
-        onDismiss, modifier, sheetState,
+        onDismissRequest, modifier, sheetState,
         shape = shape,
         containerColor = surfaces.sheetLow,
         contentColor = MaterialTheme.colorScheme.onSurface,
