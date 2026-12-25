@@ -1,5 +1,14 @@
-# SPEC: v1.2.0 look and behaviour (mock waiting for the owner's OK)
+# SPEC: v1.2.0 look and behaviour (approved by the owner 2026-12-26, with the corrections below)
 
+## Corrections (these win over everything below and over the mock)
+
+1. **Widget:** the search bar, + and private buttons share one centre line (the mock draws the buttons too low). Owner request.
+2. **Site search sends nothing while typing.** No suggest endpoints, ever; suggestions with a chip come from local history and bookmarks of that site only. The chip and row use the app's own site icon (`SiteLogo.kt`), no brand logos.
+3. **No 30-second wait** after wrong passcodes; the hash cost is the limit, as in the address bar.
+4. **Lock model:** `ui/main/TabLocks.kt` is the source, not the data notes in sections 1 and 2. "Lock all private tabs" is on for people who already had a passcode, off for a first passcode set from v1.2.0 on. While it is on and hidden, the tray looks and works exactly as in v1.1.0 (no Private side until the passcode); the "always two sides" rule is for when it is off.
+5. **Backup:** tabs of locked groups go into the file only when it has a password; without one the export leaves them out and the sheet says so in one line if there are any and they are open, and says nothing if they are hidden. The readable header of a protected file is authenticated (GCM associated data).
+6. **Downloads and Save as PDF work in locked and private tabs as they do in v1.1.0.** Their notification shows no file name or site, and no job is written to the database.
+7. **Password generator:** saving and filling go through GeckoView's own generated-password option, with the text from `PasswordGenerator`; the site may not have given a user name yet.
 Mock: `index.html` (built by `build.py` from `../backlog-mocks/base.css` plus `lib.py`, `css.py`, `s*.py`). Base: master `08b85a6`. Paths under `app/src/main/java/app/zen/browser/` unless noted. Nothing here was run on a device. Everything is today's screen plus the change; tokens, surfaces and fonts come from `DESIGN.md`. All rules of `AGENTS.md` rule 9 apply: no border lines, no helper text under titles or rows, one lit accent button per screen, targets 48dp or more, text 4.5:1 or better, segmented controls at least 12dp inside each side.
 
 Words used for sheets: **sheet** = `ZenBottomSheet` (28dp top corners, 12dp side padding, 20dp bottom, 8dp above the system bar, rises above the keyboard with `imePadding`). **Dialog** = 28dp corners, 20dp from each side, 24/20/12/20dp padding (top/sides/bottom). Buttons in a sheet or dialog: 56dp high, 16dp corners, label 16sp 600; the lit one is `ZenButton(main = true)`; a pair is two equal columns with 8dp between, the lit one on the right.
