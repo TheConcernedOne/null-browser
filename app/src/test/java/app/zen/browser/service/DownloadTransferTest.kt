@@ -24,6 +24,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.mozilla.geckoview.GeckoWebExecutor
 import org.mozilla.geckoview.WebRequestError
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -45,8 +46,12 @@ class DownloadTransferTest {
         val changed = fail(DownloadJobState.FILE_CHANGED)
         val refused = fail(DownloadJobState.SERVER_REFUSED)
         val table = listOf(
-            Triple(206, mapOf(range, tag), ResumeStep.Append(100)),
-            Triple(206, mapOf("content-range" to "BYTES 40-99/*"), ResumeStep.Append(100)),
+            Triple(206, mapOf(range, tag), ResumeStep.Append(100, 100)),
+            Triple(206, mapOf("content-range" to "BYTES 40-99/*"), ResumeStep.Append(100, 100)),
+            Triple(206, mapOf("Content-Range" to "bytes 40-79/100", tag), ResumeStep.Append(100, 80)),
+            Triple(206, mapOf("Content-Range" to "bytes 40-39/100", tag), ResumeStep.Refetch),
+            Triple(206, mapOf("Content-Range" to "bytes 40-100/100", tag), ResumeStep.Refetch),
+            Triple(206, mapOf("Content-Range" to "bytes 40-100/*", tag), ResumeStep.Refetch),
             Triple(206, mapOf("Content-Range" to "bytes 41-99/100", tag), ResumeStep.Refetch),
             Triple(206, mapOf(tag), ResumeStep.Refetch),
             Triple(206, mapOf(range, "Content-Encoding" to "gzip"), ResumeStep.Refetch),
@@ -154,6 +159,34 @@ class DownloadTransferTest {
             val done = run(start) { _, offset -> assertEquals(expected, offset); rest(offset.toInt()) }
             assertTrue(content.contentEquals(File(done.destinationUri).readBytes()))
         }
+    }
+
+    /** The part from [from], announced up to [to] (not included) but with [sent] bytes in the body. */
+    private fun part(from: Int, to: Int, total: String, sent: Int = to - from) = Reply(206,
+        mapOf("ETag" to etag, "Content-Range" to "bytes $from-${to - 1}/$total"), ByteArrayInputStream(content.copyOfRange(from, from + sent)))
+
+    @Test fun anAnswerThatIsOnlyAPartIsFollowedByTheRest() = runTest {
+        for (total in listOf("${content.size}", "*")) {
+            val offsets = mutableListOf<Long>()
+            val start = partial(70_000).let { if (total == "*") it.copy(totalBytes = null) else it }
+            val done = run(start) { _, offset ->
+                offsets += offset
+                when (offset) {
+                    70_000L -> part(70_000, 90_000, total)
+                    90_000L -> part(90_000, content.size, total)
+                    else -> Reply(416, mapOf("Content-Range" to "bytes */$offset"), null)
+                }
+            }
+            assertEquals(if (total == "*") listOf(70_000L, 90_000L, 200_000L) else listOf(70_000L, 90_000L), offsets)
+            assertTrue(content.contentEquals(File(done.destinationUri).readBytes()))
+            assertEquals(content.size.toLong(), done.totalBytes)
+        }
+    }
+
+    @Test fun aRangeBodyHasExactlyTheAnnouncedLength() = runTest {
+        val start = partial(70_000).copy(totalBytes = null)
+        assertEquals(DownloadJobState.CONNECTION_LOST, failure { run(start) { _, _ -> part(70_000, 90_000, "*", sent = 10_000) } })
+        assertEquals(DownloadJobState.FILE_CHANGED, failure { run(partial(70_000)) { _, _ -> part(70_000, 90_000, "${content.size}", sent = 30_000) } })
     }
 
     @Test fun aServerWithoutRangesStartsOverInTheSameFile() = runTest {
@@ -276,5 +309,14 @@ class DownloadTransferTest {
         assertEquals("a file made on the phone cannot be asked for again", listOf(DownloadAction.CANCEL), Download(job.copy(url = "blob:x"), running = true).actions())
         assertEquals(listOf(DownloadAction.RESUME, DownloadAction.CANCEL), Download(job, running = false).actions())
         for (reason in DownloadJobState.entries.drop(1)) assertEquals(listOf(DownloadAction.RETRY), Download(job.failed(reason), running = false).actions())
+    }
+
+    /** A locked private tab has its own cookies, and the rest could only be asked for without them. */
+    @Test fun aDownloadWithCookiesNobodyElseHasCannotBePaused() {
+        val ordinary = Download(job, running = true, isPrivate = true, fetchFlags = GeckoWebExecutor.FETCH_FLAGS_PRIVATE)
+        assertEquals(listOf(DownloadAction.PAUSE), ordinary.actions())
+        val locked = ordinary.copy(fetchFlags = GeckoWebExecutor.FETCH_FLAGS_PRIVATE or GeckoWebExecutor.FETCH_FLAGS_ANONYMOUS)
+        assertEquals(listOf(DownloadAction.CANCEL), locked.actions())
+        assertFalse("a failed one gets no Retry", locked.canPause)
     }
 }

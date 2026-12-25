@@ -42,8 +42,8 @@ internal fun downloadValidator(headers: Map<String, String>): String? = when {
 
 /** What to do with the answer to a request for the rest of a file. */
 internal sealed interface ResumeStep {
-    /** The body goes after the bytes we have. */
-    data class Append(val total: Long?) : ResumeStep
+    /** The body goes after the bytes we have and brings the file to [end] bytes, which can be less than [total]. */
+    data class Append(val total: Long?, val end: Long) : ResumeStep
     /** The body is the whole file: write it from the start. */
     data object Restart : ResumeStep
     /** Useless answer: ask for the whole file. */
@@ -75,10 +75,13 @@ internal fun resumeStep(status: Int, headers: Map<String, String>, offset: Long,
         status == 206 -> {
             val range = header(headers, "Content-Range")?.let(CONTENT_RANGE::matchEntire)
             val total = range?.groupValues?.get(3)?.toLongOrNull()
+            val size = total ?: job.totalBytes
+            val last = range?.groupValues?.get(2)?.toLongOrNull()
             when {
                 changed || (total != null && job.totalBytes != null && total != job.totalBytes) -> fileChanged
                 range == null || encoded(headers) || range.groupValues[1].toLongOrNull() != offset -> ResumeStep.Refetch
-                else -> ResumeStep.Append(total ?: job.totalBytes)
+                last == null || last < offset || last == Long.MAX_VALUE || (size != null && last >= size) -> ResumeStep.Refetch
+                else -> ResumeStep.Append(size, last + 1)
             }
         }
         status == 416 -> {
@@ -156,7 +159,7 @@ internal interface PartialFiles {
 /**
  * Brings [start] to its last byte and returns it. With [first] (the answer Gecko already has, held by [signal]) from the
  * beginning, else by asking [fetch] for the part after what is in the file; [fetch] gets the job and the offset, 0 for
- * the whole file.
+ * the whole file. An answer that is only a part of that is followed by another request.
  * [onJob] hears of every change, and is never called after [signal] was stopped. Throws [DownloadFailure] or what
  * [failureOf] can read.
  */
@@ -177,42 +180,54 @@ internal suspend fun transfer(
     }
     var body = first
     var offset = if (first != null || job.validator == null) 0 else minOf(job.bytesDone, size ?: 0)
-    while (body == null) {
-        val reply = fetch(job, offset)
-        reply.body?.let(signal::hold)
-        when (val step = resumeStep(reply.status, reply.headers, offset, job)) {
-            is ResumeStep.Append -> {
-                change(job.copy(totalBytes = step.total, bytesDone = offset))
-                body = reply.body ?: throw DownloadFailure(DownloadJobState.CONNECTION_LOST)
+    while (true) {
+        var end: Long? = null
+        while (body == null) {
+            val reply = fetch(job, offset)
+            reply.body?.let(signal::hold)
+            when (val step = resumeStep(reply.status, reply.headers, offset, job)) {
+                is ResumeStep.Append -> {
+                    change(job.copy(totalBytes = step.total, bytesDone = offset))
+                    body = reply.body ?: throw DownloadFailure(DownloadJobState.CONNECTION_LOST)
+                    end = step.end
+                }
+                ResumeStep.Restart -> {
+                    offset = 0
+                    change(job.copy(totalBytes = downloadSize(reply.headers), validator = downloadValidator(reply.headers), bytesDone = 0))
+                    body = reply.body ?: throw DownloadFailure(DownloadJobState.CONNECTION_LOST)
+                }
+                ResumeStep.Refetch -> { reply.body?.close(); offset = 0 } // at most once: only a request with an offset gets this answer
+                ResumeStep.Complete -> {
+                    reply.body?.close()
+                    change(job.copy(totalBytes = offset, bytesDone = offset))
+                    signal.finish()
+                    return job
+                }
+                is ResumeStep.Fail -> { reply.body?.close(); throw DownloadFailure(step.reason) }
             }
-            ResumeStep.Restart -> {
-                offset = 0
-                change(job.copy(totalBytes = downloadSize(reply.headers), validator = downloadValidator(reply.headers), bytesDone = 0))
-                body = reply.body ?: throw DownloadFailure(DownloadJobState.CONNECTION_LOST)
-            }
-            ResumeStep.Refetch -> { reply.body?.close(); offset = 0 } // at most once: only a request with an offset gets this answer
-            ResumeStep.Complete -> {
-                reply.body?.close()
-                change(job.copy(totalBytes = offset, bytesDone = offset))
-                signal.finish()
-                return job
-            }
-            is ResumeStep.Fail -> { reply.body?.close(); throw DownloadFailure(step.reason) }
         }
-    }
-    body.use { input ->
-        signal.guard { files.open(job.destinationUri, offset) }.use { output ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val read = input.read(buffer)
-                if (read < 0) break
-                signal.guard {
-                    output.write(buffer, 0, read)
-                    job = job.copy(bytesDone = job.bytesDone + read)
-                    onJob(job)
+        val limit = end
+        body.use { input ->
+            signal.guard { files.open(job.destinationUri, offset) }.use { output ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    // More than the server announced: nothing says which bytes are right, so Retry starts over.
+                    if (limit != null && job.bytesDone + read > limit) throw DownloadFailure(DownloadJobState.FILE_CHANGED)
+                    signal.guard {
+                        output.write(buffer, 0, read)
+                        job = job.copy(bytesDone = job.bytesDone + read)
+                        onJob(job)
+                    }
                 }
             }
         }
+        if (limit == null) break
+        if (job.bytesDone < limit) throw DownloadFailure(DownloadJobState.CONNECTION_LOST)
+        if (limit == job.totalBytes) break
+        offset = limit
+        body = null
     }
     // Gecko ends the stream the same way when the connection drops.
     if (job.totalBytes.let { it != null && job.bytesDone < it }) throw DownloadFailure(DownloadJobState.CONNECTION_LOST)
