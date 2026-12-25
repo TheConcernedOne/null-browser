@@ -65,6 +65,7 @@ import app.zen.browser.model.Tab
 import app.zen.browser.model.TabFolder
 import app.zen.browser.ui.settings.PasscodeDialog
 import app.zen.browser.ui.settings.PasscodeField
+import app.zen.browser.ui.settings.WRONG_PASSCODE
 import app.zen.browser.ui.settings.WrongPasscode
 import app.zen.browser.ui.settings.rememberPasscode
 import app.zen.browser.ui.theme.ZenBottomSheet
@@ -91,7 +92,7 @@ class TrayLocks(
     /** False without a passcode. Also locks an open group again. */
     val onLockGroup: (String) -> Boolean,
     val onUnlockGroup: suspend (String, String) -> Boolean,
-    val onRemoveLock: suspend (String, String) -> Boolean,
+    val onRemoveLock: suspend (String, String) -> RemoveLockResult,
     val onDeleteGroup: suspend (String, String) -> Boolean,
     val onFirstPasscode: suspend (String) -> Unit,
     /** False without a passcode. */
@@ -135,9 +136,9 @@ internal fun LockPromptUi(prompt: LockPrompt, locks: TrayLocks, onPrompt: (LockP
             check = { input ->
                 val id = prompt.group.id
                 when (prompt.then) {
-                    LockPrompt.Then.OPEN -> locks.onUnlockGroup(id, input)
-                    LockPrompt.Then.REMOVE_LOCK -> locks.onRemoveLock(id, input)
-                    LockPrompt.Then.DELETE -> locks.onDeleteGroup(id, input)
+                    LockPrompt.Then.OPEN -> if (locks.onUnlockGroup(id, input)) null else WRONG_PASSCODE
+                    LockPrompt.Then.REMOVE_LOCK -> locks.onRemoveLock(id, input).sheetError()
+                    LockPrompt.Then.DELETE -> if (locks.onDeleteGroup(id, input)) null else WRONG_PASSCODE
                 }
             },
             onRight = {
@@ -183,10 +184,20 @@ private fun LockSheet(title: String, onDismiss: () -> Unit, content: @Composable
     }
 }
 
+internal const val REMOVE_LOCK_FAILED = "Couldn't remove the lock. Try again."
+
+/** What the passcode sheet says and stays open for; null closes it. */
+internal fun RemoveLockResult.sheetError(): String? = when (this) {
+    RemoveLockResult.REMOVED -> null
+    RemoveLockResult.NOT_OPENED -> WRONG_PASSCODE
+    RemoveLockResult.NOT_STORED -> REMOVE_LOCK_FAILED
+}
+
+/** [check] answers with what went wrong, or null. */
 @Composable
-private fun PasscodeSheet(name: String, check: suspend (String) -> Boolean, onRight: () -> Unit, onDismiss: () -> Unit) {
+private fun PasscodeSheet(name: String, check: suspend (String) -> String?, onRight: () -> Unit, onDismiss: () -> Unit) {
     var input by rememberPasscode()
-    var wrong by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
@@ -194,21 +205,21 @@ private fun PasscodeSheet(name: String, check: suspend (String) -> Boolean, onRi
         if (busy || input.isBlank()) return
         busy = true
         scope.launch {
-            val right = try { check(input) } finally {
+            val failure = try { check(input) } finally {
                 busy = false
                 input = ""
             }
-            if (right) onRight() else wrong = true
+            if (failure == null) onRight() else error = failure
         }
     }
     LockSheet("Passcode for $name", onDismiss) {
         Column {
             // Not disabled during the check, or the keyboard would go away.
             PasscodeField(
-                "Passcode", input, { if (!busy) { input = it; wrong = false } }, Modifier.focusRequester(focus),
-                isError = wrong, onDone = ::submit,
+                "Passcode", input, { if (!busy) { input = it; error = null } }, Modifier.focusRequester(focus),
+                isError = error != null, onDone = ::submit,
             )
-            if (wrong) WrongPasscode(Modifier.padding(start = ZenSpacing.xs, top = ZenSpacing.s))
+            error?.let { WrongPasscode(Modifier.padding(start = ZenSpacing.xs, top = ZenSpacing.s), it) }
         }
         ZenButtonPair("Cancel", onDismiss, "Unlock", ::submit, enabled = !busy && input.isNotBlank())
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }

@@ -91,9 +91,12 @@ class RecentlyClosedDaoTest {
 
         assertEquals(later, jobs.get("j"))
         assertEquals(listOf(later), jobs.observeAll().first())
-        jobs.setSourceGroup("j", "work")
-        jobs.setSourceGroup("not stored", "work")
-        assertEquals(listOf(later.copy(sourceGroupId = "work")), jobs.observeAll().first())
+        jobs.upsert(later.copy(sourceTabId = "t", sourceGroupId = "old"))
+        jobs.keepSourceGroups()
+        assertEquals("a closed tab's download keeps its group", "old", jobs.get("j")?.sourceGroupId)
+        database.tabDao().insertTab(Tab(id = "t", parentId = "work"))
+        jobs.keepSourceGroups()
+        assertEquals("work", jobs.get("j")?.sourceGroupId)
         jobs.delete("j")
         assertNull(jobs.get("j"))
     }

@@ -240,8 +240,8 @@ class MainViewModel @Inject constructor(
         // Undo brings a closed tab back only until its lock closes.
         lastClosed = lastClosed.filterNot { locks.state.value.isHidden(it.first) }
         if (downloadOfferTab?.let(::isHidden) == true) cancelDownload()
-        for ((id, session) in sessions) session.allowExtensionInstall = !isHiddenTab(id)
-        getApplication<ZenBrowserApp>().extensions.cancelInstallFrom(::isHiddenTab)
+        for ((id, session) in sessions) session.allowExtensionInstall = !refusesInstall(id)
+        getApplication<ZenBrowserApp>().extensions.cancelInstallFrom(::refusesInstall)
         // [_launchedPagePrompt] stays until its picker returns, or that late answer could go to the next prompt.
         dismissHiddenPrompts(pendingPagePrompts, ::isHiddenTab)
         // Changing the tab closes its Glance card too.
@@ -850,6 +850,9 @@ class MainViewModel @Inject constructor(
 
     fun isHiddenTab(tabId: String?): Boolean = anyTab(tabId)?.let { locks.state.value.isHidden(it) } == true
 
+    /** See [LockState.mayInstallFrom]. */
+    private fun refusesInstall(tabId: String): Boolean = anyTab(tabId)?.let { !locks.state.value.mayInstallFrom(it) } == true
+
     /** The tab belongs to a lock, open or not. */
     fun isLockedTab(tabId: String?): Boolean = anyTab(tabId)?.let { locks.state.value.keyOf(it) } != null
 
@@ -1051,6 +1054,7 @@ class MainViewModel @Inject constructor(
                 startup.join()
                 val closedIds = recentlyClosedStore.clear()
                 val (kept, closing) = db.withTransaction {
+                    db.downloadJobDao().keepSourceGroups()
                     tabDao.allTabs().filterNot { it.isIncognito }.partition { locks.state.value.keyOf(it) != null }
                         .also { (_, closing) -> closing.forEach { tabDao.deleteTab(it.id) } }
                 }
@@ -1129,7 +1133,7 @@ class MainViewModel @Inject constructor(
                     try { recentlyClosedStore.add(rows, closing = persistent) } catch (error: Exception) {
                         if (error is CancellationException) throw error
                         // The tabs close either way; a list that could not be saved only costs the restart.
-                        db.withTransaction { persistent.forEach { tabDao.closeTab(it) } }
+                        db.withTransaction { db.downloadJobDao().keepSourceGroups(); persistent.forEach { tabDao.closeTab(it) } }
                         null
                     }
                 }
@@ -1480,14 +1484,14 @@ class MainViewModel @Inject constructor(
     }
 
     /**
-     * Makes a locked group an ordinary one. Needs the passcode, unless the group is open; false when that did not open it.
-     * If the change cannot be stored the group stays locked and a message says so.
+     * Makes a locked group an ordinary one. Needs the passcode, unless the group is open. If the change
+     * cannot be stored the group stays locked and a message says so.
      */
-    suspend fun removeLock(groupId: String, input: String = ""): Boolean {
-        if (!opens(groupId, input)) return false
-        val stored = storeLockChange({ folderDao.setFolderLocked(groupId, false) }) { locks.forgetGroupLock(groupId) }
-        if (!stored) _events.tryEmit(BrowserEvent.Message("Couldn't remove the lock. Try again."))
-        return true
+    suspend fun removeLock(groupId: String, input: String = ""): RemoveLockResult {
+        if (!opens(groupId, input)) return RemoveLockResult.NOT_OPENED
+        val result = removeGroupLock(groupId, folderDao, locks)
+        if (result == RemoveLockResult.NOT_STORED) _events.tryEmit(BrowserEvent.Message(REMOVE_LOCK_FAILED))
+        return result
     }
 
     /**
@@ -1723,10 +1727,10 @@ class MainViewModel @Inject constructor(
         val navigation = wireSession(tab, session)
         // No generated password in a locked tab, open or hidden (a private tab is refused by the session itself).
         session.generatedPasswordsAllowed = { anyTab(tab.id)?.let { locks.state.value.keyOf(it) == null } == true }
+        session.allowExtensionInstall = locks.state.value.mayInstallFrom(anyTab(tab.id) ?: tab)
         sessions[tab.id] = session
         if (adopted != null) {
             // The page is already showing: no load, no restore. The new listeners start from what the card knew.
-            session.allowExtensionInstall = !isHidden(tab)
             session.onKilled = null
             updateRuntime(tab.id) {
                 it.copy(

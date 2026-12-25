@@ -11,6 +11,13 @@ import androidx.room.Query
 import app.zen.browser.model.DownloadJob
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * Every stored download gets the group its tab is in now; one whose tab is closed keeps what it has. Belongs in each
+ * write that closes tabs, before they go: locking that group later must still hide the download.
+ */
+internal const val KEEP_SOURCE_GROUPS = "UPDATE download_jobs SET sourceGroupId = " +
+    "(SELECT tabs.parentId FROM tabs WHERE tabs.id = download_jobs.sourceTabId) WHERE sourceTabId IN (SELECT id FROM tabs)"
+
 @Dao
 interface DownloadJobDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -22,9 +29,8 @@ interface DownloadJobDao {
     @Query("SELECT * FROM download_jobs WHERE id = :id")
     suspend fun get(id: String): DownloadJob?
 
-    /** Does nothing for a download that is not stored. */
-    @Query("UPDATE download_jobs SET sourceGroupId = :groupId WHERE id = :id")
-    suspend fun setSourceGroup(id: String, groupId: String?)
+    @Query(KEEP_SOURCE_GROUPS)
+    suspend fun keepSourceGroups()
 
     /** The downloads of locked groups. An open tab's own group counts; a closed tab keeps the group it was last in. */
     @Query("SELECT job.id FROM download_jobs AS job LEFT JOIN tabs AS source ON source.id = job.sourceTabId " +

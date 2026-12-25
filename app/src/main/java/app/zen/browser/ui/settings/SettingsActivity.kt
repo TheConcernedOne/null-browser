@@ -135,6 +135,7 @@ import app.zen.browser.prefs.PreferencesRepository
 import javax.inject.Inject
 import androidx.lifecycle.asFlow
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
@@ -229,9 +230,9 @@ fun SettingsScreen(
     BackHandler(enabled = deleting || (section != null && deepLinked == null)) {
         if (!deleting) section = section.parent()
     }
-    // Here and not on the General page: a backup may finish after the person has moved on.
+    // Here and not on the General page: a backup or a passcode may finish after the person has moved on.
     LaunchedEffect(backup) {
-        backup.messages.collect { message ->
+        merge(backup.messages, viewModel.messages).collect { message ->
             snackbar.currentSnackbarData?.dismiss()
             launch { snackbar.showSnackbar(message) }
         }

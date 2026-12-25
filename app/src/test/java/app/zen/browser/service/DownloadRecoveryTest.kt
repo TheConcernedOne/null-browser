@@ -102,6 +102,34 @@ class DownloadRecoveryTest {
         assertEquals("the others are not stored any more", shown, dao.observeAll().first().map { it.id }.toSet())
     }
 
+    /** Killed before the queued update of the stored download: the close itself must have written the tab's last group. */
+    @Test fun aTabMovedAndClosedJustBeforeTheKillStillHidesItsDownload() = runTest {
+        database.folderDao().insertFolder(TabFolder(id = "old", title = "O"))
+        database.folderDao().insertFolder(TabFolder(id = "new", title = "N"))
+        database.tabDao().insertTab(Tab(id = "t", parentId = "old"))
+        dao.upsert(job.copy(sourceTabId = "t", sourceGroupId = "old"))
+
+        database.tabDao().setTabsParent(listOf("t"), "new")
+        database.recentlyClosedDao().close(emptyList(), listOf("t"), limit = 25, olderThan = 0)
+        database.folderDao().setFolderLocked("new", true)
+
+        assertEquals(emptyList<DownloadJob>(), recoverJobs(dao, files, hasPasscode = true))
+    }
+
+    @Test fun aDownloadPausedBeforeItHadAFileStartsFromZero() = runTest {
+        val early = job.copy(destinationUri = "", bytesDone = 0)
+        dao.upsert(early)
+        assertEquals(listOf(early), recoverJobs(dao, files, hasPasscode = true))
+        assertEquals(early, dao.get(job.id))
+
+        dao.upsert(job.copy(destinationUri = "")) // bytes of a file nobody knows
+        assertEquals(emptyList<DownloadJob>(), recoverJobs(dao, files, hasPasscode = true))
+
+        database.folderDao().insertFolder(TabFolder(id = "locked", title = "L", isLocked = true))
+        dao.upsert(early.copy(sourceTabId = "closed", sourceGroupId = "locked"))
+        assertEquals(emptyList<DownloadJob>(), recoverJobs(dao, files, hasPasscode = true))
+    }
+
     /** One MediaStore row. */
     private class Media(private val file: File) : ContentProvider() {
         var pending = true

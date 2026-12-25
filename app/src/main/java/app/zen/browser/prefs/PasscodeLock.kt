@@ -21,6 +21,6 @@ suspend fun PreferencesRepository.readPasscodeFailClosed(): String =
  * passcode never exists with the wrong value.
  */
 suspend fun PreferencesRepository.savePasscode(hash: String) {
-    if (hash.isNotEmpty() && getOrNull(PrefKeys.PRIVATE_TABS_PASSCODE, "") == "") update(PrefKeys.LOCK_ALL_PRIVATE_TABS, false)
-    update(PrefKeys.PRIVATE_TABS_PASSCODE, hash)
+    if (hash.isNotEmpty() && getOrNull(PrefKeys.PRIVATE_TABS_PASSCODE, "") == "") updateOrThrow(PrefKeys.LOCK_ALL_PRIVATE_TABS, false)
+    updateOrThrow(PrefKeys.PRIVATE_TABS_PASSCODE, hash)
 }

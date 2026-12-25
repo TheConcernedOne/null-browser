@@ -93,6 +93,17 @@ class PreferencesRepositoryImplTest {
         assertEquals(Log.WARN, ShadowLog.getLogsForTag("ZenPrefs").single().type)
     }
 
+    /** Swallowed, the caller went on to lock a group that opened without a passcode after a restart. */
+    @Test fun aPasscodeThatCannotBeStoredThrows() {
+        val failure = IOException("disk full")
+        for (hash in listOf("hash", "")) {
+            val thrown = assertThrows(IOException::class.java) {
+                runTest { PreferencesRepositoryImpl(FailingDataStore(failure)).savePasscode(hash) }
+            }
+            assertEquals("disk full", thrown.message)
+        }
+    }
+
     @Test fun updatePropagatesNonIoFailure() {
         val failure = IllegalStateException("write failed")
         val repository = PreferencesRepositoryImpl(FailingDataStore(failure))

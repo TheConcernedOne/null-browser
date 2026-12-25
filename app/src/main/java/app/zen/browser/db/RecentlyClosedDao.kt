@@ -22,9 +22,14 @@ interface RecentlyClosedDao {
     @Query("DELETE FROM tabs WHERE id = :id AND isEssential = 0")
     suspend fun closeOpen(id: String): Int
 
+    /** As [DownloadJobDao.keepSourceGroups], for the same reason. */
+    @Query(KEEP_SOURCE_GROUPS)
+    suspend fun keepSourceGroups()
+
     @Transaction
     suspend fun close(rows: List<RecentlyClosedTab>, openIds: List<String>, limit: Int, olderThan: Long) {
         insert(rows)
+        keepSourceGroups()
         openIds.forEach { closeOpen(it) }
         prune(limit, olderThan)
     }

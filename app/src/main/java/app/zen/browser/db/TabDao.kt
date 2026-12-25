@@ -171,6 +171,9 @@ interface FolderDao {
     @Query("UPDATE tab_folders SET isLocked = :locked WHERE id = :id")
     suspend fun setFolderLocked(id: String, locked: Boolean): Int
 
+    @Query("SELECT id FROM tab_folders WHERE isLocked = 1")
+    suspend fun lockedFolderIds(): List<String>
+
     @Query("UPDATE tab_folders SET isLocked = 0 WHERE isLocked = 1")
     suspend fun unlockAllFolders(): Int
 
