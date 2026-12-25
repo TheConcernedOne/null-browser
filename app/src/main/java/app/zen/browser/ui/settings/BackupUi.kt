@@ -105,7 +105,7 @@ internal fun BackupSettings(backup: BackupViewModel) {
         is RestoreStep.Confirm -> AlertDialog(
             onDismissRequest = backup::closeRestore,
             title = { Text("Replace your data?") },
-            text = { Text(replaceText(step.createdAt)) },
+            text = { Text(replaceText(step.createdAt, step.lockedLeftOut)) },
             confirmButton = { ZenButton(backup::confirmRestore, main = true) { Text("Restore") } },
             dismissButton = { ZenButton(backup::closeRestore, Modifier.heightIn(min = 56.dp)) { Text("Cancel") } },
         )
@@ -116,9 +116,10 @@ internal fun BackupSettings(backup: BackupViewModel) {
 internal fun newerText(version: String): String =
     "This backup is from ${if (version.isEmpty()) "a newer Pocket Zen" else "Pocket Zen $version"}. Update the app to restore it."
 
-internal fun replaceText(createdAt: Long): String =
+internal fun replaceText(createdAt: Long, lockedLeftOut: Boolean = false): String =
     "Your current tabs, bookmarks, history and settings will be replaced by this backup " +
-        "(made ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(createdAt))}). Pocket Zen restarts."
+        "(made ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(createdAt))}). Pocket Zen restarts." +
+        if (lockedLeftOut) "\n\nLocked groups are left out: this phone has no passcode." else ""
 
 @Composable
 private fun Notice(title: String, text: String, onClose: () -> Unit) = AlertDialog(
@@ -134,19 +135,19 @@ private fun ExportSheet(form: ExportForm, onDismiss: () -> Unit, onExport: () ->
     var repeatFocused by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { form.passcode = "" }
     BackupSheet("Export backup", onDismiss) {
-        SwitchRow("Protect with a password", form.protect, { form.protect = it })
+        SwitchRow("Protect with a password", form.protect, { form.protect = it }, enabled = !form.checking)
         if (form.protect) {
             val tooShort = form.tooShort && passwordLeft && form.password.isNotEmpty()
             PasswordField(
                 "Password", form.password, { form.password = it }, "Use at least ${ExportForm.MIN_PASSWORD} characters".takeIf { tooShort },
                 Modifier.onFocusChanged { if (it.isFocused) passwordLeft = false else if (form.password.isNotEmpty()) passwordLeft = true },
-                imeAction = ImeAction.Next,
+                imeAction = ImeAction.Next, enabled = !form.checking,
             )
             // Not while the second one is still being typed.
             val differs = form.differs && form.repeat.isNotEmpty() && (!repeatFocused || form.repeat.length >= form.password.length)
             PasswordField(
                 "Repeat password", form.repeat, { form.repeat = it }, "Passwords do not match".takeIf { differs },
-                Modifier.onFocusChanged { repeatFocused = it.isFocused },
+                Modifier.onFocusChanged { repeatFocused = it.isFocused }, enabled = !form.checking,
             )
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = ZenSpacing.l), Arrangement.spacedBy(ZenSpacing.m), Alignment.CenterVertically,
@@ -206,11 +207,11 @@ private fun SheetButtons(confirm: String, enabled: Boolean, onDismiss: () -> Uni
 @Composable
 private fun PasswordField(
     label: String, value: String, onChange: (String) -> Unit, error: String?, modifier: Modifier = Modifier,
-    imeAction: ImeAction = ImeAction.Done, onDone: (() -> Unit)? = null,
+    imeAction: ImeAction = ImeAction.Done, enabled: Boolean = true, onDone: (() -> Unit)? = null,
 ) {
     var shown by remember { mutableStateOf(false) }
     ZenTextField(
-        value, onChange, modifier.fillMaxWidth(), label = label, isError = error != null,
+        value, onChange, modifier.fillMaxWidth(), enabled = enabled, label = label, isError = error != null,
         supportingText = error?.let { { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) } },
         visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = imeAction),

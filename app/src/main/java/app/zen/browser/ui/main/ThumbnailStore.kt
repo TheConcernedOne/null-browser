@@ -52,6 +52,8 @@ class ThumbnailStore(
     val versions: StateFlow<Map<String, Long>> = _versions.asStateFlow()
 
     suspend fun save(tabId: String, page: Bitmap) {
+        val file = fileFor(tabId) ?: return
+        val tmp = fileFor(tabId, "tmp") ?: return
         val sweepBefore = lastSweep // read before waiting: a save asked for after a sweep is a new picture and stays
         val forgottenBefore = forgotten[tabId]
         withContext(Dispatchers.IO) {
@@ -65,9 +67,8 @@ class ThumbnailStore(
                 memory.put(tabId, scaled.asImageBitmap())
                 runCatching {
                     dir.mkdirs()
-                    val tmp = File(dir, "$tabId.tmp")
                     tmp.outputStream().use { scaled.compress(Bitmap.CompressFormat.WEBP_LOSSY, QUALITY, it) }
-                    tmp.renameTo(fileFor(tabId))
+                    tmp.renameTo(file)
                 }
                 _versions.update { it + (tabId to System.nanoTime()) }
             }
@@ -78,7 +79,7 @@ class ThumbnailStore(
         memory.get(tabId)?.let { return@withContext it }
         // Decode outside the lock, so the tray's cards load side by side and never wait for a save.
         val version = _versions.value[tabId]
-        val file = fileFor(tabId)
+        val file = fileFor(tabId) ?: return@withContext null
         val decoded = if (file.exists()) runCatching { decode(file.path)?.asImageBitmap() }.getOrNull() else null
         var outdated = false
         val picture = operations.withLock {
@@ -116,7 +117,7 @@ class ThumbnailStore(
     /** Call with the lock held. */
     private fun remove(tabId: String): Boolean {
         memory.remove(tabId)
-        val removed = listOf(fileFor(tabId), File(dir, "$tabId.tmp")).map { file -> !file.exists() || file.delete() }
+        val removed = listOfNotNull(fileFor(tabId), fileFor(tabId, "tmp")).map { file -> !file.exists() || file.delete() }
         _versions.update { it - tabId }
         return removed.all { it }
     }
@@ -134,7 +135,8 @@ class ThumbnailStore(
         }
     }
 
-    private fun fileFor(tabId: String) = File(dir, "$tabId.webp")
+    /** Null for an id that is more than a plain file name: it could reach outside [dir]. */
+    private fun fileFor(tabId: String, type: String = "webp"): File? = "$tabId.$type".let { name -> File(dir, name).takeIf { it.name == name } }
 
     private fun scaleToWidth(source: Bitmap, width: Int): Bitmap {
         if (source.width <= width) return source

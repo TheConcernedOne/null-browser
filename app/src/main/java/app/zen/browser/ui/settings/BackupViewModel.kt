@@ -60,7 +60,8 @@ sealed interface RestoreStep {
     data class Password(val wrong: Boolean = false, val busy: Boolean = false) : RestoreStep
     data object NotABackup : RestoreStep
     data class Newer(val version: String) : RestoreStep
-    data class Confirm(val createdAt: Long) : RestoreStep
+    /** [lockedLeftOut]: the backup has locked groups and this phone has no passcode to lock them with. */
+    data class Confirm(val createdAt: Long, val lockedLeftOut: Boolean = false) : RestoreStep
     data object Restoring : RestoreStep
 }
 
@@ -78,7 +79,7 @@ class ExportForm(
     val tooShort: Boolean get() = password.length < MIN_PASSWORD
     val differs: Boolean get() = password != repeat
     /** Locked groups go along only in a protected file and with the right passcode. Null: the passcode is wrong. Slow. */
-    fun includesLocked(): Boolean? = when {
+    fun includesLocked(protect: Boolean = this.protect, passcode: String = this.passcode): Boolean? = when {
         !protect || lockedBy.isEmpty() || passcode.isEmpty() -> false
         else -> if (passcodeMatches(passcode, lockedBy)) true else null
     }
@@ -101,15 +102,19 @@ class BackupViewModel @Inject constructor(
 
     /** The open export sheet. */
     var form by mutableStateOf<ExportForm?>(null)
-        private set
+        internal set
     /** Typed for the backup being opened. */
     var restorePassword by mutableStateOf("")
     private val _restore = MutableStateFlow<RestoreStep?>(null)
     val restore = _restore.asStateFlow()
 
     /** The choice made in the sheet, waiting for the file picker. Lost when the app is killed meanwhile. */
-    private class Export(val password: CharArray?, val lockedGroups: Boolean)
-    private var export: Export? = null
+    internal class Export(val password: CharArray?, lockedGroups: Boolean) {
+        /** Never in a file that anyone can open. */
+        val lockedGroups = lockedGroups && password != null
+    }
+    internal var export: Export? = null
+        private set
     private var restoring: Job? = null
     private var manifestCreatedAt = 0L
 
@@ -126,15 +131,19 @@ class BackupViewModel @Inject constructor(
     suspend fun confirmExport(): Boolean {
         val form = form?.takeIf { it.valid && !it.checking } ?: return false
         form.checking = true
+        // Read once, before the slow check: the form can still change while that runs.
+        val protect = form.protect
+        val password = form.password
+        val passcode = form.passcode
         val lockedGroups = try {
-            withContext(Dispatchers.Default) { form.includesLocked() }
+            withContext(Dispatchers.Default) { form.includesLocked(protect, passcode) }
         } finally {
             form.checking = false
         }
         if (this.form !== form) return false // closed meanwhile
         if (lockedGroups == null) { form.passcode = ""; form.wrongPasscode = true; return false }
         export?.password?.fill('\u0000')
-        export = Export(if (form.protect) form.password.toCharArray() else null, lockedGroups)
+        export = Export(if (protect) password.toCharArray() else null, lockedGroups)
         this.form = null
         return true
     }
@@ -240,12 +249,13 @@ class BackupViewModel @Inject constructor(
         step { try { unpack(chars) } finally { chars.fill('\u0000') } }
     }
 
-    private fun unpack(password: CharArray?): RestoreStep {
+    private suspend fun unpack(password: CharArray?): RestoreStep {
         unpacked.deleteRecursively()
         check(unpacked.mkdirs()) { "No room to unpack" }
         BackupFile.extract(picked, password, unpacked)
         BackupRestore.checkDatabase(getApplication(), File(unpacked, DbBackup.DB_NAME), database)
-        return RestoreStep.Confirm(manifestCreatedAt)
+        val lockedLeftOut = prefs.readPasscodeFailClosed().isEmpty() && BackupRestore.hasLockedGroups(getApplication())
+        return RestoreStep.Confirm(manifestCreatedAt, lockedLeftOut)
     }
 
     fun confirmRestore() {
