@@ -48,6 +48,8 @@ import app.zen.browser.service.DownloadOffer
 import app.zen.browser.service.DownloadResult
 import app.zen.browser.service.Downloads
 import app.zen.browser.service.PRIVATE_FILE_LABEL
+import app.zen.browser.service.downloadSize
+import app.zen.browser.service.downloadValidator
 import app.zen.browser.service.resolveDownloadName
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
@@ -137,8 +139,6 @@ sealed interface BrowserEvent {
         enum class Kind { Saved, Removed, Moved }
         val added: Boolean get() = kind == Kind.Saved
     }
-    /** A blank tab was opened: put the cursor in the address field. */
-    data object FocusAddress : BrowserEvent
 }
 
 const val NEW_TAB_URL = "about:blank"
@@ -225,7 +225,8 @@ class MainViewModel @Inject constructor(
     /** Shows the Quit row in the menu. */
     val clearOnExit = prefState(PrefKeys.CLEAR_ON_EXIT, false)
 
-    /** Small wins: a launcher shortcut that opens Bookmarks or Downloads; the screen takes it and clears it. */
+    /** Something the screen must do: open Bookmarks or Downloads, or put the cursor in the address field. Kept until the
+     *  screen takes it, because at a cold start it is asked before the screen exists. */
     val screenRequest = MutableStateFlow<ShortcutRequest?>(null)
 
     /** Call after every lock or unlock: whatever belongs to a tab that is hidden now leaves the screen. */
@@ -279,8 +280,7 @@ class MainViewModel @Inject constructor(
 
     fun requestPrivateTab() {
         if (!privateHidden.value) { createNewTab(isPrivate = true); return }
-        privateTabPending = true
-        _events.tryEmit(BrowserEvent.FocusAddress)
+        screenRequest.value = ShortcutRequest.NewPrivateTab // the passcode is typed in the address field
     }
 
     /** Suspends while the passcode hash is checked off the main thread; the caller must not search the text until it returns. */
@@ -727,6 +727,10 @@ class MainViewModel @Inject constructor(
                 if (added.isNotEmpty()) viewModelScope.launch { thumbnails.forget(added) }
             }
         }
+        // Its own collector: a closed tab has no locked id, but its download can still belong to a group.
+        viewModelScope.launch {
+            combine(storedTabs, locks.state) { _, _ -> }.collect { Downloads.conceal(getApplication(), ::hidesDownload) }
+        }
         viewModelScope.launch {
             locks.state.map { if (it.hasPasscode) it.lockedGroupIds.orEmpty() else emptySet() }.distinctUntilChanged().collect { groups ->
                 // Behind the closes that were decided before this lock, so their rows are written by now and go too.
@@ -933,7 +937,7 @@ class MainViewModel @Inject constructor(
             previousTabs[tab.id] = _currentTabId.value
             if (select) {
                 showTab(tab)
-                if (url == NEW_TAB_URL) _events.tryEmit(BrowserEvent.FocusAddress)
+                if (url == NEW_TAB_URL) screenRequest.value = ShortcutRequest.FocusAddress
             }
             discardAdoptedGlance(tab.id)
             if (announce && !isHidden(tab)) _events.tryEmit(BrowserEvent.TabOpened(tab.id, isPrivate))
@@ -1576,7 +1580,8 @@ class MainViewModel @Inject constructor(
                     null
                 }
                 if (stream == null) Downloads.report(DownloadResult.Failed(if (hidesDownload(tab)) PRIVATE_FILE_LABEL else name))
-                else Downloads.start(getApplication<ZenBrowserApp>(), DownloadOffer(Downloads.newId(), name, "application/pdf", null, stream) { hidesDownload(tab) })
+                else Downloads.start(getApplication<ZenBrowserApp>(),
+                    DownloadOffer(Downloads.newId(), name, "application/pdf", null, stream, tab, secret = hidesDownload(tab)))
             } finally {
                 if (_pdfSaving.value === saving) _pdfSaving.value = null
             }
@@ -1651,6 +1656,8 @@ class MainViewModel @Inject constructor(
             privateCookieKeeper = null
         }
         val navigation = wireSession(tab, session)
+        // No generated password in a locked tab, open or hidden (a private tab is refused by the session itself).
+        session.generatedPasswordsAllowed = { anyTab(tab.id)?.let { locks.state.value.keyOf(it) == null } == true }
         sessions[tab.id] = session
         if (adopted != null) {
             // The page is already showing: no load, no restore. The new listeners start from what the card knew.
@@ -1886,7 +1893,7 @@ class MainViewModel @Inject constructor(
     // Downloads
     // ---------------------------------------------------------------------------------------------------------
 
-    /** Asked for every message about a download of [tab], which may have closed or been locked since. */
+    /** A download of [tab], which may have closed or been locked since, must not be named or stored. */
     private fun hidesDownload(tab: Tab): Boolean = tab.isIncognito || locks.state.value.keyOf(anyTab(tab.id) ?: tab) != null
 
     private fun offerDownload(tab: Tab, session: ZenGeckoSession, response: WebResponse, fromNavigation: Boolean) {
@@ -1900,8 +1907,10 @@ class MainViewModel @Inject constructor(
         val headers = response.headers
         fun header(name: String) = headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
         val name = resolveDownloadName(response.uri, header("Content-Disposition"), header("Content-Type"), Downloads.mimeLookup)
-        val size = header("Content-Length")?.trim()?.toLongOrNull()?.takeIf { it >= 0 }
-        val offer = DownloadOffer(Downloads.newId(), name.fileName, name.mimeType, size, body) { hidesDownload(tab) }
+        val offer = DownloadOffer(
+            Downloads.newId(), name.fileName, name.mimeType, downloadSize(headers), body, tab, hidesDownload(tab),
+            session.fetchFlags, response.uri, downloadValidator(headers),
+        )
         // A newer download replaces an unanswered prompt; the old response is dropped.
         _downloadOffer.getAndUpdate { offer }?.discard()
         downloadOfferTab = tab
@@ -1921,8 +1930,9 @@ class MainViewModel @Inject constructor(
     fun confirmDownload() {
         val offer = _downloadOffer.getAndUpdate { null } ?: return
         if (downloadOfferTab?.let(::isHidden) == true) { offer.discard(); return }
+        offer.secret = offer.secret || downloadOfferTab?.let(::hidesDownload) == true // locked and opened again since
         Downloads.start(getApplication(), offer)
-        _events.tryEmit(BrowserEvent.Message("Downloading ${offer.fileName}…"))
+        _events.tryEmit(BrowserEvent.Message("Downloading ${offer.label()}…"))
     }
 
     fun cancelDownload() {

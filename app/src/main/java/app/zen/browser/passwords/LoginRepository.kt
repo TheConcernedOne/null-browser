@@ -66,9 +66,13 @@ class LoginRepository internal constructor(
         val origin = loginOrigin(input.origin) ?: return null
         val byGuid = input.guid?.let { dao.get(it) }
         if (byGuid != null && byGuid.origin == origin) return byGuid
-        return dao.forOrigin(origin).firstOrNull {
-            it.username == input.username && it.httpRealm == input.httpRealm && it.formActionOrigin == actionOrigin(input.formActionOrigin)
-        }
+        val rows = dao.forOrigin(origin)
+        val action = actionOrigin(input.formActionOrigin)
+        fun sameForm(row: SavedLogin) = row.httpRealm == input.httpRealm && row.formActionOrigin == action
+        rows.firstOrNull { it.username == input.username && sameForm(it) }?.let { return it }
+        // A generated password is saved before the page has a user name; when the name comes later it is the same login.
+        if (input.username.isEmpty()) return null
+        return rows.firstOrNull { it.username.isEmpty() && sameForm(it) && decrypt(it) == input.password }
     }
 
     /** Called only after explicit save consent; recheck preferences/exceptions in case Settings changed. */

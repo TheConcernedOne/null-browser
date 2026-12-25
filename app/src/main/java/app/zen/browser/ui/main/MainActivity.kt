@@ -430,7 +430,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     var essentialMenuId by remember { mutableStateOf<String?>(null) }
     var addEssentialOpen by remember { mutableStateOf(false) }
     // Bookmark folders: the sheet behind "Change" and the long-press menu on the new tab
-    var bookmarkEditing by remember { mutableStateOf<BrowserEvent.BookmarkChanged?>(null) }
+    // Survives a recreated activity (font size change); a private one is never saved, so it cannot come back after a lock.
+    var bookmarkEditing by rememberSaveable(stateSaver = BookmarkChangedSaver) { mutableStateOf<BrowserEvent.BookmarkChanged?>(null) }
     var bookmarkMenu by remember { mutableStateOf<Bookmark?>(null) }
     val bookmarkFolders by viewModel.bookmarkFolders.collectAsStateWithLifecycle()
     val newTabBookmarks by viewModel.newTabBookmarks.collectAsStateWithLifecycle()
@@ -540,6 +541,11 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         when (screenRequest) {
             ShortcutRequest.Bookmarks -> historyLauncher.launch(Intent(context, BookmarksActivity::class.java))
             ShortcutRequest.Downloads -> context.startActivity(Intent(context, DownloadsActivity::class.java))
+            ShortcutRequest.FocusAddress, ShortcutRequest.NewPrivateTab -> {
+                trayOpen = false
+                viewModel.privateTabPending = screenRequest == ShortcutRequest.NewPrivateTab
+                runCatching { addressFocus.requestFocus() }
+            }
             else -> return@LaunchedEffect
         }
         viewModel.screenRequest.value = null
@@ -609,7 +615,9 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     }
 
     fun openSettings(section: String? = null) = settingsLauncher.launch(
-        Intent(context, SettingsActivity::class.java).apply { section?.let { putExtra(SettingsActivity.EXTRA_SECTION, it) } }
+        Intent(context, SettingsActivity::class.java).apply {
+            section?.let { putExtra(SettingsActivity.EXTRA_SECTION, it) }
+        }
     )
 
     fun openExternal(event: BrowserEvent.OpenExternal) {
@@ -700,7 +708,6 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.restoreClosedTab()
                 }
-                BrowserEvent.FocusAddress -> { trayOpen = false; runCatching { addressFocus.requestFocus() } }
                 is BrowserEvent.BookmarkChanged -> scope.launch {
                     if (event.isPrivate && viewModel.privateHidden.value) return@launch
                     snackbar.currentSnackbarData?.dismiss()
@@ -1107,7 +1114,13 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
             TranslationSheet(it.translations, viewModel.translations, onDismiss = { translationOpen = false })
         }
         ExtensionPopupUi(extensions)
-        PagePromptUi(pagePrompt, launchedPagePrompt, viewModel::markPagePromptLaunched, viewModel::pagePromptReturned, viewModel::pagePromptById)
+        PagePromptUi(pagePrompt, launchedPagePrompt, viewModel::markPagePromptLaunched, viewModel::pagePromptReturned, viewModel::pagePromptById, onPasswordSaved = {
+            scope.launch {
+                snackbar.currentSnackbarData?.dismiss()
+                val result = snackbar.showSnackbar(context.getString(R.string.password_saved), context.getString(R.string.password_view), duration = SnackbarDuration.Long)
+                if (result == SnackbarResult.ActionPerformed) openSettings("PASSWORDS")
+            }
+        })
         linkContext?.let { item ->
             // A page opened from a locked tab stays behind a lock, so its private tab is a locked one.
             LinkContextMenu(item, isPrivate,

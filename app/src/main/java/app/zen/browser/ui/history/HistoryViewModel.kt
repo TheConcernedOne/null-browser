@@ -11,6 +11,7 @@ import android.content.Context
 import app.zen.browser.ZenBrowserApp
 import app.zen.browser.db.HistoryDao
 import app.zen.browser.db.RecentlyClosedDao
+import app.zen.browser.service.Downloads
 import app.zen.browser.ui.main.RecentlyClosedStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -34,7 +35,8 @@ class HistoryViewModel @Inject constructor(
     @ApplicationContext context: Context,
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
-    private val thumbnails = (context as ZenBrowserApp).thumbnails
+    private val app = context as ZenBrowserApp
+    private val thumbnails = app.thumbnails
     /** Closed tabs are history too: they leave with the addresses and the time range deleted here. */
     private val recentlyClosed = RecentlyClosedStore(recentlyClosedDao)
     private suspend fun deletePictures(ids: Set<String>) = ids.forEach { thumbnails.delete(it) }
@@ -57,6 +59,7 @@ class HistoryViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             historyDao.delete(url)
             deletePictures(recentlyClosed.forgetUrl(url))
+            Downloads.forget(app) { it.url == url }
         }
     }
 
@@ -69,6 +72,7 @@ class HistoryViewModel @Inject constructor(
                 withContext(Dispatchers.IO) {
                     if (since == null) historyDao.deleteAll() else historyDao.deleteSince(since)
                     deletePictures(recentlyClosed.deleteSince(since))
+                    Downloads.forget(app) { since == null || it.createdAt >= since }
                 }
                 true
             } catch (cancelled: CancellationException) {

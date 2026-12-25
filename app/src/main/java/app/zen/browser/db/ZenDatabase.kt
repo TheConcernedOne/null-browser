@@ -73,17 +73,16 @@ abstract class ZenDatabase : RoomDatabase() {
 
         fun getInstance(context: Context): ZenDatabase {
             return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
-                    context.applicationContext,
-                    ZenDatabase::class.java,
-                    "zen_browser.db"
-                )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
-                    .build()
+                val instance = builder(context, "zen_browser.db").build()
                 INSTANCE = instance
                 instance
             }
         }
+
+        /** Also opens a restored copy (backup/BackupRestore.kt), so both go through the same migrations. */
+        internal fun builder(context: Context, name: String): RoomDatabase.Builder<ZenDatabase> =
+            Room.databaseBuilder(context.applicationContext, ZenDatabase::class.java, name)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
 
         internal val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(database: SupportSQLiteDatabase) {

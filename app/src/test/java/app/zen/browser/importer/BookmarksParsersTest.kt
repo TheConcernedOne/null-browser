@@ -4,6 +4,8 @@
 
 package app.zen.browser.importer
 
+import app.zen.browser.model.Bookmark
+import app.zen.browser.model.BookmarkFolder
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -25,6 +27,31 @@ class BookmarksParsersTest {
             ImportBookmark("https://example.com/?a=1&b=2", "Café & \"tea\" 'x' 😀", 1700000000000, "Folder"),
             ImportBookmark("https://other.example/", "https://other.example/", 2000, "Folder"),
         ), parsed.rows)
+    }
+
+    @Test fun writtenBookmarksComeBackWithTheirFolders() {
+        val folders = listOf(BookmarkFolder("f1", "News & \"more\" <b>", 0, 1), BookmarkFolder("f2", "Empty", 1, 1))
+        val bookmarks = listOf(
+            Bookmark("https://example.com/?a=1&b=2&copy;=x'y", "Tom's <script>alert(1)</script> &amp; <!-- co -->", 1_700_000_000_000, "f1"),
+            Bookmark("http://example.org/", "Größe 🙂", 1_600_000_000_000),
+            Bookmark("https://gone.example/", "folder deleted", 1_500_000_000_000, "missing"),
+            Bookmark("about:config", "not a web page", 1),
+            Bookmark("javascript:alert(1)", "a script", 1),
+        )
+        val html = NetscapeBookmarksHtml.write(bookmarks, folders)
+        val parsed = NetscapeBookmarksHtml.parse(html)
+        assertEquals(0, parsed.invalid)
+        assertEquals(
+            listOf(
+                ImportBookmark(bookmarks[0].url, bookmarks[0].title, 1_700_000_000_000, importFolderName(folders[0].name)),
+                ImportBookmark(bookmarks[1].url, bookmarks[1].title, 1_600_000_000_000, null),
+                ImportBookmark(bookmarks[2].url, bookmarks[2].title, 1_500_000_000_000, null),
+            ),
+            parsed.rows,
+        )
+        assertTrue(NetscapeBookmarksHtml.parse(NetscapeBookmarksHtml.write(emptyList(), emptyList())).rows.isEmpty())
+        assertTrue("saved pages are never left out silently",
+            NetscapeBookmarksHtml.write(listOf(Bookmark("https://example.com/?q=a|b", "pipe", 1)), emptyList()).contains("?q=a|b"))
     }
 
     @Test fun htmlMissingDateFallsBackAndDoesNotDoubleDecode() {

@@ -6,9 +6,11 @@ package app.zen.browser.privacy
 
 import android.content.Context
 import android.util.Log
+import app.zen.browser.ZenBrowserApp
 import app.zen.browser.db.ZenDatabase
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
+import app.zen.browser.service.Downloads
 import app.zen.browser.ui.main.ThumbnailStore
 import app.zen.browser.ui.settings.SettingsViewModel.ClearTarget
 import app.zen.browser.ui.settings.browsingDataFlags
@@ -80,6 +82,7 @@ suspend fun clearBrowsingData(
     if (ClearTarget.HISTORY in selected) {
         try {
             if (!clearHistory(database, thumbnails)) failed += ClearTarget.HISTORY
+            Downloads.forget(ZenBrowserApp.getInstance()) { true }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

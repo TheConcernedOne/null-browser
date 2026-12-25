@@ -7,6 +7,7 @@ package app.zen.browser.ui.downloads
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.zen.browser.service.DownloadAction
 import app.zen.browser.service.DownloadItem
 import app.zen.browser.service.DownloadList
 import app.zen.browser.service.Downloads
@@ -24,6 +25,8 @@ import javax.inject.Inject
 class DownloadsViewModel @Inject constructor(application: Application) : AndroidViewModel(application) {
     private val _entries = MutableStateFlow<List<DownloadItem>>(emptyList())
     val entries = _entries.asStateFlow()
+    /** Running and stopped downloads. */
+    val active = Downloads.active
     private val _loading = MutableStateFlow(true)
     val loading = _loading.asStateFlow()
     private val _error = MutableStateFlow<String?>(null)
@@ -31,6 +34,8 @@ class DownloadsViewModel @Inject constructor(application: Application) : Android
     private var query: Job? = null
 
     init { viewModelScope.launch { Downloads.results.collect { refresh() } } }
+
+    fun act(action: DownloadAction, id: String) = Downloads.act(getApplication(), action, id)
 
     fun refresh() {
         query?.cancel()

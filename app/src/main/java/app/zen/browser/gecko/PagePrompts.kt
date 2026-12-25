@@ -125,7 +125,61 @@ sealed class PagePrompt private constructor(val host: String, internal val respo
     ) : PagePrompt(host, response) {
         fun select(index: Int) = answer { (it as PromptDelegate.AutocompleteRequest<*>).confirm(options[index]) }
     }
+
+    /**
+     * Gecko offered a generated password for a new-password field (hint GENERATED). The text comes from the caller. The
+     * login is saved first and only then handed to Gecko, so a failed save fills nothing; the approval is given just
+     * before that, so Gecko's own save callback for the same entry is accepted (it is then an update of the same row).
+     */
+    class GeneratedPassword internal constructor(
+        host: String, private val offered: Autocomplete.LoginSelectOption,
+        private val approve: (Autocomplete.LoginEntry) -> Unit,
+        private val save: suspend (Autocomplete.LoginEntry) -> Boolean,
+        response: PagePromptResponse,
+    ) : PagePrompt(host, response) {
+        val origin: String get() = offered.value.origin
+
+        /** False when it could not be saved (nothing was filled and the prompt stays open). */
+        suspend fun use(password: String): Boolean {
+            if (!active) return false
+            val entry = withPassword(offered.value, password)
+            if (!save(entry)) return false
+            answer {
+                approve(entry)
+                (it as PromptDelegate.AutocompleteRequest<*>).confirm(Autocomplete.LoginSelectOption(entry, Autocomplete.SelectOption.Hint.GENERATED))
+            }
+            return true
+        }
+    }
 }
+
+/** What a login choice from Gecko turns into. */
+internal sealed interface LoginSelectPlan {
+    data object None : LoginSelectPlan
+    /** Saved logins to pick from (indices into the offered options). */
+    data class Saved(val indices: List<Int>) : LoginSelectPlan
+    data class Generate(val index: Int) : LoginSelectPlan
+}
+
+/**
+ * Saved logins always win: a field that has one is never offered a generated password. A generated one is offered only
+ * when [offerGenerated] (not a private or locked tab, saving allowed).
+ */
+internal fun planLoginSelect(hints: List<Int>, offerGenerated: Boolean): LoginSelectPlan {
+    val generated = hints.indices.filter { hints[it] and Autocomplete.SelectOption.Hint.GENERATED != 0 }
+    val saved = hints.indices - generated.toSet()
+    return when {
+        saved.isNotEmpty() -> LoginSelectPlan.Saved(saved)
+        generated.isNotEmpty() && offerGenerated -> LoginSelectPlan.Generate(generated.first())
+        else -> LoginSelectPlan.None
+    }
+}
+
+/** A new entry for the same site and form; no guid, so it is a new login. */
+internal fun withPassword(entry: Autocomplete.LoginEntry, password: String): Autocomplete.LoginEntry =
+    Autocomplete.LoginEntry.Builder()
+        .origin(entry.origin).formActionOrigin(entry.formActionOrigin).httpRealm(entry.httpRealm)
+        .username(entry.username).password(password).build()
 
 /** All callers run on Main. Mark before calling Gecko, which can synchronously trigger other callbacks. */
 internal class PromptOnce {

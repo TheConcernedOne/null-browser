@@ -476,7 +476,7 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - symptom: the progress, finished and failed notifications of a download from a private tab showed the file name, also on the lock screen.
 - where: `service/DownloadService.kt`.
 - root cause: the offer knew it was private, but nothing read that.
-- fix: 2026-12-25 (branch `feat/tab-locks`): notifications, result messages and the log use `DownloadOffer.label()`, "1 file" for a private or locked tab, asked each time. Test: `DownloadNamingTest.aLockedTabsDownloadStopsNamingItsFile`.
+- fix: 2026-12-25 (branch `feat/tab-locks`): notifications, result messages and the log use "1 file" for a private or locked tab (`SecretDownloads`); locking the group while the file downloads counts too, and the stored job is deleted. Test: `DownloadNamingTest.aLockedTabsDownloadStopsNamingItsFile`.
 - tried and failed: none.
 - tags: privacy, downloads, notifications, locks
 
@@ -495,3 +495,19 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-25 (branch `feat/tab-locks`): the card, a page being handed over and the tab as shown count too. No test: `MainViewModel` cannot be built in a JVM test.
 - tried and failed: none.
 - tags: privacy, locks, glance, media
+
+## BUG-055: Turning the phone closed the bookmark sheet
+- symptom: the "Change" bookmark sheet closed when the phone was turned; typed edits were lost.
+- where: `ui/main/MainActivity.kt` (`bookmarkEditing`), `ui/main/BookmarkNewTab.kt` (`BookmarkSheet`), maybe `ui/theme/ZenControls.kt` (`ZenBottomSheet`).
+- root cause: not confirmed. The manifest handles orientation, so the activity should not be recreated. Reproduce on the phone and check `adb logcat` for a recreated activity or an `onDismissRequest` during the resize.
+- fix: partial, branch `feat/small-parts`: the sheet's request (`BookmarkChangedSaver`, never for a private tab), title and folder survive a recreated activity. Open until the phone check.
+- tried and dropped: ignoring any dismissal within 1 s of a size change. It was a timing guess that touched every sheet.
+- tags: compose, sheets, rotation
+
+## BUG-056: "New private tab" from the launcher could do nothing at a cold start
+- symptom: none seen; found while reviewing the widget. With the app closed and private tabs locked, the shortcut's request to focus the address field could be dropped, and the waiting private tab forgotten.
+- where: `ui/main/MainViewModel.kt` (`requestPrivateTab`, `createNewTab`), `ui/main/MainActivity.kt` (`screenRequest`).
+- root cause: focus was a one-off event, and events sent before the screen collects them are lost.
+- fix: 2026-12-25 (branch `feat/small-parts`): focus requests go through `screenRequest`, which keeps the request until the screen takes it. No test: `MainViewModel` cannot be built in a JVM test. Phone check: widget and shortcut with the app closed.
+- tried and failed: none.
+- tags: shortcuts, widget, startup, address-bar

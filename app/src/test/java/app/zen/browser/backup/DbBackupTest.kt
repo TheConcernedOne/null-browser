@@ -105,6 +105,26 @@ class DbBackupTest {
         assertFalse(File(db, "zen_browser.db.restore-tmp").exists())
     }
 
+    /** Both files or none: a database must not be paired with the settings of other data. */
+    @Test
+    fun restore_thatCannotCopyEverythingChangesNothing() {
+        val db = dir("databases")
+        val files = dir("files")
+        val restore = dir("restore")
+        db.write(DbBackup.DB_NAME, "current")
+        db.write("${DbBackup.DB_NAME}-wal", "wal")
+        files.write("datastore", "a file where the settings folder should be")
+        restore.write(DbBackup.DB_NAME, "restored")
+        restore.write(DbBackup.PREFERENCES_NAME, "restored settings")
+
+        assertTrue(runCatching { DbBackup.restorePending(db, restore, filesDir = files) }.isFailure)
+
+        assertEquals("current", File(db, DbBackup.DB_NAME).readText())
+        assertEquals("wal", File(db, "${DbBackup.DB_NAME}-wal").readText())
+        assertFalse(File(db, "${DbBackup.DB_NAME}.restore-tmp").exists())
+        assertTrue(File(restore, DbBackup.DB_NAME).exists())
+    }
+
     @Test
     fun restore_intoFreshInstallWithoutDatabaseDir() {
         val db = File(tmp.root, "fresh/databases")
