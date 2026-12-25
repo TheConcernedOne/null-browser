@@ -37,6 +37,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -158,6 +160,22 @@ internal fun BookmarkRowMenu(
     }
 }
 
+/** Saves the open bookmark sheet's request; a private tab's is dropped (null), so restoring never shows it. */
+internal val BookmarkChangedSaver: Saver<BrowserEvent.BookmarkChanged?, Any> = Saver(
+    save = { event ->
+        event?.takeUnless { it.isPrivate }?.let {
+            listOf(it.bookmark.url, it.bookmark.title, it.bookmark.createdAt, it.bookmark.folderId, it.kind.name, it.folderName)
+        } ?: emptyList<Any?>()
+    },
+    restore = { saved ->
+        val l = saved as List<*>
+        if (l.isEmpty()) null else BrowserEvent.BookmarkChanged(
+            Bookmark(l[0] as String, l[1] as String, l[2] as Long, l[3] as String?),
+            BrowserEvent.BookmarkChanged.Kind.valueOf(l[4] as String), l[5] as String?,
+        )
+    },
+)
+
 /** Opened by Change on the "Saved to" message. Done, or dismissing the sheet, keeps the edits. */
 @Composable
 internal fun BookmarkSheet(
@@ -167,8 +185,8 @@ internal fun BookmarkSheet(
     onCreateFolder: suspend (String) -> BookmarkFolder?,
     onRemove: () -> Unit,
 ) {
-    var title by remember { mutableStateOf(bookmark.title) }
-    var folderId by remember { mutableStateOf(bookmark.folderId) }
+    var title by rememberSaveable { mutableStateOf(bookmark.title) }
+    var folderId by rememberSaveable { mutableStateOf(bookmark.folderId) }
     ZenBottomSheet(onDismissRequest = { onDone(title, folderId) }) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = ZenSpacing.l).padding(bottom = ZenSpacing.l)) {
             ZenTextField(title, { title = it }, Modifier.fillMaxWidth(), label = stringResource(R.string.bookmark_title_label))

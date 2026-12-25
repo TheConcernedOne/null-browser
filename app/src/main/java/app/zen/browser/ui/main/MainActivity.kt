@@ -417,7 +417,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     var essentialMenuId by remember { mutableStateOf<String?>(null) }
     var addEssentialOpen by remember { mutableStateOf(false) }
     // Bookmark folders: the sheet behind "Change" and the long-press menu on the new tab
-    var bookmarkEditing by remember { mutableStateOf<BrowserEvent.BookmarkChanged?>(null) }
+    // Survives a recreated activity (font size change); a private one is never saved, so it cannot come back after a lock.
+    var bookmarkEditing by rememberSaveable(stateSaver = BookmarkChangedSaver) { mutableStateOf<BrowserEvent.BookmarkChanged?>(null) }
     var bookmarkMenu by remember { mutableStateOf<Bookmark?>(null) }
     val bookmarkFolders by viewModel.bookmarkFolders.collectAsStateWithLifecycle()
     val newTabBookmarks by viewModel.newTabBookmarks.collectAsStateWithLifecycle()
