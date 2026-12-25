@@ -896,7 +896,7 @@ private fun TabGrid(
                 val itemMotion = Modifier.animateItem(
                     fadeInSpec = motion.standard(),
                     placementSpec = if (entry.key == drag.id) null else motion.standard(),
-                    fadeOutSpec = motion.exit(),
+                    fadeOutSpec = if (callbacks.behindLock(entry)) null else motion.exit(),
                 )
                 when (entry) {
                     is TrayEntry.Group -> GroupCard(
@@ -1002,7 +1002,7 @@ private fun TabList(
             val itemMotion = Modifier.animateItem(
                 fadeInSpec = motion.standard(),
                 placementSpec = if (entry.key == drag.id) null else motion.standard(),
-                fadeOutSpec = motion.exit(),
+                fadeOutSpec = if (callbacks.behindLock(entry)) null else motion.exit(),
             )
             when (entry) {
                 is TrayEntry.Group -> GroupRow(
@@ -1343,6 +1343,13 @@ class GroupMenuActions(
     /** A locked group that the passcode opened: Lock hides it again. */
     val isOpenLocked: (TabFolder) -> Boolean,
 )
+
+/** A card that is hidden again the moment its lock closes: it must not fade out and show for 120 ms. */
+private fun ItemCallbacks.behindLock(entry: TrayEntry): Boolean = when (entry) {
+    is TrayEntry.Locked -> true
+    is TrayEntry.Group -> lockedGroups.isOpenLocked(entry.group)
+    is TrayEntry.Single -> isLockedTab(entry.tab)
+}
 
 private fun lockLabel(openLocked: Boolean) = if (openLocked) "Lock now" else "Lock group"
 

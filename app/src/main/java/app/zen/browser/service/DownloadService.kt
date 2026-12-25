@@ -93,7 +93,12 @@ data class Download(
     /** From a private tab: not part of the history. */
     val isPrivate: Boolean = false,
     val fetchFlags: Int = GeckoWebExecutor.FETCH_FLAGS_NONE,
+    /** From a private tab or locked group: shown as [PRIVATE_FILE_LABEL]. Set by [Downloads.show] from [SecretDownloads]. */
+    val secret: Boolean = false,
 ) {
+    /** What lists and buttons call it. */
+    val name: String get() = if (secret) PRIVATE_FILE_LABEL else job.fileName
+
     /** A blob:, data: or PDF download cannot be asked for again. */
     val canPause: Boolean get() = job.url.startsWith("https://", ignoreCase = true) || job.url.startsWith("http://", ignoreCase = true)
 }
@@ -147,6 +152,8 @@ object Downloads {
     internal var stopRunning: (() -> Unit)? = null
     internal var refreshNotification: (() -> Unit)? = null
     internal val secrets = SecretDownloads()
+    /** Running downloads whose history was cleared: stopping them must not store them again. Until [remove]. */
+    private val forgotten = ConcurrentHashMap.newKeySet<String>()
 
     /** MimeTypeMap first, then the built-in table. */
     val mimeLookup = object : MimeLookup {
@@ -193,7 +200,7 @@ object Downloads {
     internal fun find(id: String): Download? = _active.value.firstOrNull { it.job.id == id }
 
     internal fun show(download: Download) = _active.update { list ->
-        (list.filterNot { it.job.id == download.job.id } + download).sortedByDescending { it.job.createdAt }
+        (list.filterNot { it.job.id == download.job.id } + download.copy(secret = download.job.id in secrets)).sortedByDescending { it.job.createdAt }
     }
 
     /** Runs [block] after every earlier change to the stored jobs. */
@@ -213,13 +220,14 @@ object Downloads {
     /** Keeps a stopped download, across a restart too if [keep] and it is not secret. */
     internal fun stopped(context: Context, download: Download, keep: Boolean = true) {
         show(download.copy(running = false))
-        if (keep) store(context) { if (download.job.id !in secrets) it.upsert(download.job) }
+        if (keep) store(context) { if (download.job.id !in secrets && download.job.id !in forgotten) it.upsert(download.job) }
     }
 
     /** Call when a lock or a tab's group changed: what is locked now loses its stored job and its name. Main thread. */
     fun conceal(context: Context, hides: (Tab) -> Boolean) {
         for (id in secrets.conceal(hides)) {
             store(context) { it.delete(id) }
+            _active.update { list -> list.map { if (it.job.id == id) it.copy(secret = true) else it } }
             DownloadService.cancelNotification(context, id)
             refreshNotification?.invoke()
         }
@@ -229,6 +237,7 @@ object Downloads {
     internal fun remove(context: Context, id: String) {
         _active.update { list -> list.filterNot { it.job.id == id } }
         secrets.forget(id)
+        forgotten -= id
         store(context) { it.delete(id) }
     }
 
@@ -270,7 +279,7 @@ object Downloads {
     suspend fun forget(context: Context, matches: (DownloadJob) -> Boolean) {
         restore(context).join()
         for (download in _active.value.filter { !it.isPrivate && matches(it.job) }) {
-            if (download.running) store(context) { it.delete(download.job.id) } else discard(context, download.job.id)
+            if (download.running) { forgotten += download.job.id; store(context) { it.delete(download.job.id) } } else discard(context, download.job.id)
         }
         rows.withLock { }
     }
@@ -316,7 +325,8 @@ class DownloadService : Service() {
         notifications.createNotificationChannel(
             NotificationChannel(CHANNEL_DONE, "Finished downloads", NotificationManager.IMPORTANCE_DEFAULT)
         )
-        Downloads.stopRunning = ::pauseAll
+        // Idle after the pause: nothing is left to keep the service and its notification up (a failed restore).
+        Downloads.stopRunning = { pauseAll(); stopIfIdle() }
         Downloads.refreshNotification = ::updateForeground
     }
 

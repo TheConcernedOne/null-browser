@@ -181,6 +181,7 @@ internal fun ColourDialSettings(viewModel: SettingsViewModel) {
             Row {
                 TextButton(
                     onClick = {
+                        if (dots.size >= MAX_DOTS) return@TextButton
                         dots = dots + dots.last().let { colourDot(it.hue + 40f, it.strength) }
                         chosen = dots.lastIndex
                         save()
@@ -189,6 +190,7 @@ internal fun ColourDialSettings(viewModel: SettingsViewModel) {
                 ) { Text("Add") }
                 TextButton(
                     onClick = {
+                        if (dots.size <= 1) return@TextButton
                         dots = dots.filterIndexed { index, _ -> index != selected }
                         chosen = selected.coerceAtMost(dots.lastIndex)
                         save()

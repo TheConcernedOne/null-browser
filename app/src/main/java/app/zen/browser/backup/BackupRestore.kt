@@ -16,6 +16,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.room.RoomDatabase
 import app.zen.browser.db.ZenDatabase
 import app.zen.browser.model.LoginException
+import app.zen.browser.gecko.EngineConfig
 import app.zen.browser.prefs.PASSCODE_UNREADABLE
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
@@ -206,7 +207,11 @@ object BackupRestore {
     internal fun isRestorable(key: String, value: Any): Boolean = when (value) {
         is String -> key in TEXTS
         is Boolean -> key in SWITCHES
-        is Int -> key == PrefKeys.FONT_SCALE_PERCENT || key == PrefKeys.COLOUR_GRAIN
+        is Int -> when (key) {
+            PrefKeys.COLOUR_GRAIN -> value in 0..100
+            PrefKeys.FONT_SCALE_PERCENT -> value in EngineConfig.MIN_FONT_PERCENT..EngineConfig.MAX_FONT_PERCENT
+            else -> false
+        }
         is Set<*> -> key == PrefKeys.CLEAR_ON_EXIT_DATA
         else -> false
     }

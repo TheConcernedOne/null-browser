@@ -228,4 +228,12 @@ class BackupRestoreTest {
         assertEquals(keys, restorable + leftOut)
         assertEquals(emptySet<String>(), restorable intersect leftOut)
     }
+
+    @Test
+    fun `numbers outside what the app clamps to are not restored`() {
+        for (grain in listOf(0, 100)) assertTrue(BackupRestore.isRestorable(PrefKeys.COLOUR_GRAIN, grain))
+        for (grain in listOf(-1, 101)) assertFalse(BackupRestore.isRestorable(PrefKeys.COLOUR_GRAIN, grain))
+        for (font in listOf(50, 200)) assertTrue(BackupRestore.isRestorable(PrefKeys.FONT_SCALE_PERCENT, font))
+        for (font in listOf(49, 201, 0)) assertFalse(BackupRestore.isRestorable(PrefKeys.FONT_SCALE_PERCENT, font))
+    }
 }

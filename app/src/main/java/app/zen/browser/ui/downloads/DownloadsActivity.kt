@@ -131,7 +131,7 @@ private fun DownloadsScreen(viewModel: DownloadsViewModel, onClose: () -> Unit) 
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = ZenSpacing.m), horizontalAlignment = Alignment.CenterHorizontally) {
             when {
-                error != null -> Column(Modifier.padding(ZenSpacing.l)) {
+                error != null && entries.isEmpty() && active.isEmpty() -> Column(Modifier.padding(ZenSpacing.l)) {
                     Text(error!!)
                     TextButton(onClick = viewModel::refresh) { Text("Try again") }
                 }
@@ -142,6 +142,12 @@ private fun DownloadsScreen(viewModel: DownloadsViewModel, onClose: () -> Unit) 
                     Text("No downloads yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 else -> LazyColumn(Modifier.widthIn(max = 640.dp).fillMaxWidth(), contentPadding = PaddingValues(bottom = ZenSpacing.l)) {
+                    error?.let { message -> item(key = "error") {
+                        Column(Modifier.padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.s)) {
+                            Text(message)
+                            TextButton(onClick = viewModel::refresh) { Text("Try again") }
+                        }
+                    } }
                     if (active.isNotEmpty()) item(key = "now") {
                         Group("Now") {
                             active.forEach { download ->
@@ -199,7 +205,7 @@ private fun ActiveRow(download: ActiveDownload, onAction: (DownloadAction) -> Un
             Icon(Icons.AutoMirrored.Outlined.InsertDriveFile, contentDescription = null, tint = colors.onSurfaceVariant)
         }
         Column(Modifier.weight(1f)) {
-            Text(job.fileName, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+            Text(download.name, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!failed) DownloadBar(job, download.running)
             Text(job.statusText(download.running), style = MaterialTheme.typography.bodySmall.copy(
@@ -211,7 +217,7 @@ private fun ActiveRow(download: ActiveDownload, onAction: (DownloadAction) -> Un
                 val shape = RoundedCornerShape(14.dp)
                 Box(Modifier.size(ZenSize.touchTarget).zenRaised(shape).clip(shape).clickable(role = Role.Button) { onAction(action) },
                     contentAlignment = Alignment.Center) {
-                    Icon(action.icon(), contentDescription = "${action.label} ${job.fileName}", Modifier.size(22.dp))
+                    Icon(action.icon(), contentDescription = "${action.label} ${download.name}", Modifier.size(22.dp))
                 }
             }
         }
