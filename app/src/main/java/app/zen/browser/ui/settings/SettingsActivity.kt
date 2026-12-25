@@ -546,7 +546,7 @@ private fun PrivacySettings(viewModel: SettingsViewModel, onPasswords: () -> Uni
         stored = privatePasscode,
         onDismiss = { passcodeDialog = false },
         onSave = { hash ->
-            viewModel.set(PrefKeys.PRIVATE_TABS_PASSCODE, hash)
+            viewModel.savePasscode(hash)
             passcodeDialog = false
         },
     )

@@ -4,6 +4,7 @@
 
 package app.zen.browser.service
 
+import app.zen.browser.model.Tab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -112,5 +113,30 @@ class DownloadNamingTest {
         assertEquals("1.5 KB", formatFileSize(1536))
         assertEquals("2.1 MB", formatFileSize(2_200_000))
         assertEquals("15 MB", formatFileSize(15L * 1024 * 1024))
+    }
+
+    private fun offer(id: String, secret: Boolean = false) = DownloadOffer(
+        id, "secret.pdf", "application/pdf", null, ByteArray(0).inputStream(), Tab(id = "tab-$id", url = "https://a.example/"), secret,
+    )
+
+    /** The group can be locked while the file still downloads, and opened again before it is done. */
+    @Test fun aLockedTabsDownloadStopsNamingItsFile() {
+        val secrets = SecretDownloads()
+        secrets.add(offer("a"))
+        secrets.add(offer("b"))
+        assertEquals("secret (1).pdf", secrets.label("a", "secret (1).pdf"))
+        assertEquals(listOf("a"), secrets.conceal { it.id == "tab-a" })
+        assertEquals("reported once", emptyList<String>(), secrets.conceal { it.id == "tab-a" })
+        secrets.conceal { false }
+        assertEquals(PRIVATE_FILE_LABEL, secrets.label("a", "secret (1).pdf"))
+        assertEquals("secret.pdf", secrets.label("b", "secret.pdf"))
+    }
+
+    @Test fun aPrivateDownloadIsNeverNamed() {
+        val secrets = SecretDownloads()
+        val offer = offer("a", secret = true)
+        secrets.add(offer)
+        assertEquals(PRIVATE_FILE_LABEL, offer.label())
+        assertEquals(PRIVATE_FILE_LABEL, secrets.label("a", "secret.pdf"))
     }
 }

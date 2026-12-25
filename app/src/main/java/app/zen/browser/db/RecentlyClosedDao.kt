@@ -58,6 +58,9 @@ interface RecentlyClosedDao {
     @Query("DELETE FROM recently_closed WHERE closedAt >= :since")
     suspend fun deleteSince(since: Long): Int
 
+    @Query("SELECT id FROM recently_closed WHERE parentId IN (:groupIds)")
+    suspend fun idsInGroups(groupIds: List<String>): List<String>
+
     @Query("DELETE FROM recently_closed")
     suspend fun clear(): Int
 }

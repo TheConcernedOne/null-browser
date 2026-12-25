@@ -120,8 +120,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -159,20 +161,26 @@ class MainActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch {
-            viewModel.lockState.map { it.contentOpen }.distinctUntilChanged()
-                .collect { secure ->
-                    if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                    else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                }
+            // Leaving the app locks everything, but the stopped window still holds its last frame, and Android may picture
+            // it for Recents after that. So the flag only goes once the window draws again, without the locked tabs.
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.lockState.map { it.contentOpen }.distinctUntilChanged()
+                    .collect { secure ->
+                        if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+            }
         }
         setContent {
             ZenTheme {
                 if (!pictureInPicture) ExtensionPromptUi((application as ZenBrowserApp).extensions)
                 val markAnchor = remember { ZenMarkAnchor() }
                 val mods by viewModel.mods.collectAsStateWithLifecycle()
+                val clearing by viewModel.clearingOnStart.collectAsStateWithLifecycle()
                 CompositionLocalProvider(LocalZenMarkAnchor provides markAnchor, LocalMods provides mods) {
                     Box(Modifier.fillMaxSize()) {
-                        BrowserScreen(viewModel, pictureInPicture)
+                        // Not drawn at all under the overlay: TalkBack and a keyboard reach what is only covered.
+                        if (!clearing) BrowserScreen(viewModel, pictureInPicture)
                         ClearingOverlay(viewModel.clearingOnStart)
                         if (!pictureInPicture) WelcomeScreen(onboardingViewModel)
                     }
@@ -249,7 +257,8 @@ class MainActivity : ComponentActivity() {
 
     private fun pipEligible(state: MediaPlaybackState?): Boolean =
         pipAllowed && state?.playing == true && state.fullscreen && !isFinishing &&
-            !(viewModel.privateHidden.value && state.private)
+            // Leaving the app closes every lock, so what is behind one cannot float over other apps.
+            !viewModel.isLockedTab(state.tabId)
 
     private fun pipParams(state: MediaPlaybackState?): PictureInPictureParams {
         val ratio = pipAspectRatio(state?.videoWidth ?: 0, state?.videoHeight ?: 0)
@@ -402,7 +411,6 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
 
     fun closeTray() {
         trayOpen = false
-        viewModel.relockUnused()
     }
     val snackbar = remember { SnackbarHostState() }
     val addressFocus = remember { FocusRequester() }
@@ -417,7 +425,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     var essentialMenuId by remember { mutableStateOf<String?>(null) }
     var addEssentialOpen by remember { mutableStateOf(false) }
     // Bookmark folders: the sheet behind "Change" and the long-press menu on the new tab
-    var bookmarkEditing by remember { mutableStateOf<BrowserEvent.BookmarkChanged?>(null) }
+    // Survives a recreated activity (font size change); a private one is never saved, so it cannot come back after a lock.
+    var bookmarkEditing by rememberSaveable(stateSaver = BookmarkChangedSaver) { mutableStateOf<BrowserEvent.BookmarkChanged?>(null) }
     var bookmarkMenu by remember { mutableStateOf<Bookmark?>(null) }
     val bookmarkFolders by viewModel.bookmarkFolders.collectAsStateWithLifecycle()
     val newTabBookmarks by viewModel.newTabBookmarks.collectAsStateWithLifecycle()
@@ -480,14 +489,20 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     }
     SitePermissionRequests(viewModel)
     var activePermissionNotice by remember { mutableStateOf<PermissionNotice?>(null) }
-    LaunchedEffect(privateHidden) {
-        if (privateHidden) {
-            snackbar.currentSnackbarData?.dismiss()
-            activePermissionNotice = null
-            bookmarkEditing = null
-            bookmarkMenu = null
-            siteInfoOpen = false
-            external = null
+    // A lock closed: a message or dialog may belong to a tab that is hidden now. Collected like the events, so it is gone
+    // before the screen is drawn again. The view model drops its own (link menu, find bar, prompts, download offer).
+    LaunchedEffect(viewModel) {
+        var before = viewModel.lockState.value
+        viewModel.lockState.collect { state ->
+            if (state.hidesMoreThan(before)) {
+                snackbar.currentSnackbarData?.dismiss()
+                activePermissionNotice = null
+                bookmarkEditing = null
+                bookmarkMenu = null
+                siteInfoOpen = false
+                external = null
+            }
+            before = state
         }
     }
     LaunchedEffect(currentTabId, runtime.isLoading) {
@@ -507,6 +522,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                         isPrivate = if (fromHistory) result.data?.getBooleanExtra(HistoryActivity.EXTRA_PRIVATE_TAB, false) == true
                             else viewModel.currentTab()?.isIncognito == true,
                         announce = fromHistory,
+                        openerId = if (fromHistory) null else viewModel.currentTabId.value,
                     )
                 } else viewModel.loadUrl(url)
             }
@@ -518,6 +534,11 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         when (screenRequest) {
             ShortcutRequest.Bookmarks -> historyLauncher.launch(Intent(context, BookmarksActivity::class.java))
             ShortcutRequest.Downloads -> context.startActivity(Intent(context, DownloadsActivity::class.java))
+            ShortcutRequest.FocusAddress, ShortcutRequest.NewPrivateTab -> {
+                trayOpen = false
+                viewModel.privateTabPending = screenRequest == ShortcutRequest.NewPrivateTab
+                runCatching { addressFocus.requestFocus() }
+            }
             else -> return@LaunchedEffect
         }
         viewModel.screenRequest.value = null
@@ -619,7 +640,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                 is BrowserEvent.OpenExternal -> if (event.ask) external = event else openExternal(event)
                 is BrowserEvent.Message -> message(event.text)
                 is BrowserEvent.TabOpened -> scope.launch {
-                    if (event.isPrivate && viewModel.privateHidden.value) return@launch
+                    if (viewModel.isHiddenTab(event.tabId)) return@launch
                     snackbar.currentSnackbarData?.dismiss()
                     val result = snackbar.showSnackbar(if (event.isPrivate) "Opened in private tab" else "Opened in new tab",
                         actionLabel = "Switch", duration = SnackbarDuration.Long)
@@ -689,7 +710,6 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.restoreClosedTab()
                 }
-                BrowserEvent.FocusAddress -> { trayOpen = false; runCatching { addressFocus.requestFocus() } }
                 is BrowserEvent.BookmarkChanged -> scope.launch {
                     if (event.isPrivate && viewModel.privateHidden.value) return@launch
                     snackbar.currentSnackbarData?.dismiss()
@@ -744,7 +764,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         onEditGroup = viewModel::editGroup,
         onUngroup = viewModel::ungroup,
         onDeleteGroup = viewModel::deleteGroup,
-        onRestoreClosedTab = { id -> viewModel.restoreClosedTab(id); closeTray(); viewModel.lockAll() },
+        onRestoreClosedTab = { id -> viewModel.restoreClosedTab(id); closeTray() },
     )
     val toolbarActions = ToolbarActions(
         onNavigate = viewModel::loadUrl,
@@ -1076,10 +1096,20 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
             TranslationSheet(it.translations, viewModel.translations, onDismiss = { translationOpen = false })
         }
         ExtensionPopupUi(extensions)
-        PagePromptUi(pagePrompt, launchedPagePrompt, viewModel::markPagePromptLaunched, viewModel::pagePromptReturned, viewModel::pagePromptById)
+        PagePromptUi(pagePrompt, launchedPagePrompt, viewModel::markPagePromptLaunched, viewModel::pagePromptReturned, viewModel::pagePromptById, onPasswordSaved = {
+            scope.launch {
+                snackbar.currentSnackbarData?.dismiss()
+                val result = snackbar.showSnackbar(context.getString(R.string.password_saved), context.getString(R.string.password_view), duration = SnackbarDuration.Long)
+                if (result == SnackbarResult.ActionPerformed) openSettings("PASSWORDS")
+            }
+        })
         linkContext?.let { item ->
-            LinkContextMenu(item, isPrivate, privateHidden = privateHidden,
-                onOpen = { url, private -> viewModel.createNewTab(url, select = false, isPrivate = private, announce = true) },
+            // A page opened from a locked tab stays behind a lock, so its private tab is a locked one.
+            LinkContextMenu(item, isPrivate,
+                privateHidden = viewModel.hidesPrivateTabFrom(currentTabId),
+                onOpen = { url, private ->
+                    viewModel.createNewTab(url, select = false, isPrivate = private, announce = true, openerId = currentTabId)
+                },
                 onGlance = viewModel::openGlance,
                 onCopy = ::copyLink, onShare = { share(it, item.title) },
                 onDownload = viewModel::downloadContextUrl, onDismiss = viewModel::dismissLinkContext)

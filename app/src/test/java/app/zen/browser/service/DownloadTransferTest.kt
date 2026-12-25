@@ -263,11 +263,6 @@ class DownloadTransferTest {
         for (reason in DownloadJobState.entries.drop(1)) assertEquals(listOf(DownloadAction.RETRY), Download(job.failed(reason), running = false).actions())
     }
 
-    @Test fun aPrivateDownloadIsNotNamedInItsNotification() {
-        assertEquals("f.zip", notificationTitle(Download(job, running = true), "f.zip"))
-        assertFalse(notificationTitle(Download(job, running = true, secret = true), "f.zip").contains("f.zip"))
-    }
-
     @Test fun partialFilesOnOldAndroidKeepTheirEnding() =
         assertEquals("a.pdf (1)$PARTIAL_SUFFIX", uniqueFileName("a.pdf$PARTIAL_SUFFIX") { it == "a.pdf$PARTIAL_SUFFIX" })
 }

@@ -37,6 +37,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -147,7 +149,7 @@ internal fun BookmarkRowMenu(
     ZenBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = ZenSpacing.l)) {
             if (moving) {
-                FolderPicker(folders, bookmark.folderId, onCreateFolder, onPick = onMove)
+                FolderPicker(folders, setOf(bookmark.folderId), onCreateFolder, onPick = onMove)
             } else {
                 SheetRow(Icons.Outlined.OpenInNew, stringResource(R.string.bookmark_open_new_tab)) { onDismiss(); onOpenNewTab() }
                 SheetRow(Icons.Outlined.ContentCopy, stringResource(R.string.bookmark_copy_link)) { onDismiss(); onCopy() }
@@ -158,6 +160,22 @@ internal fun BookmarkRowMenu(
     }
 }
 
+/** Saves the open bookmark sheet's request; a private tab's is dropped (null), so restoring never shows it. */
+internal val BookmarkChangedSaver: Saver<BrowserEvent.BookmarkChanged?, Any> = Saver(
+    save = { event ->
+        event?.takeUnless { it.isPrivate }?.let {
+            listOf(it.bookmark.url, it.bookmark.title, it.bookmark.createdAt, it.bookmark.folderId, it.kind.name, it.folderName)
+        } ?: emptyList<Any?>()
+    },
+    restore = { saved ->
+        val l = saved as List<*>
+        if (l.isEmpty()) null else BrowserEvent.BookmarkChanged(
+            Bookmark(l[0] as String, l[1] as String, l[2] as Long, l[3] as String?),
+            BrowserEvent.BookmarkChanged.Kind.valueOf(l[4] as String), l[5] as String?,
+        )
+    },
+)
+
 /** Opened by Change on the "Saved to" message. Done, or dismissing the sheet, keeps the edits. */
 @Composable
 internal fun BookmarkSheet(
@@ -167,13 +185,13 @@ internal fun BookmarkSheet(
     onCreateFolder: suspend (String) -> BookmarkFolder?,
     onRemove: () -> Unit,
 ) {
-    var title by remember { mutableStateOf(bookmark.title) }
-    var folderId by remember { mutableStateOf(bookmark.folderId) }
+    var title by rememberSaveable { mutableStateOf(bookmark.title) }
+    var folderId by rememberSaveable { mutableStateOf(bookmark.folderId) }
     ZenBottomSheet(onDismissRequest = { onDone(title, folderId) }) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = ZenSpacing.l).padding(bottom = ZenSpacing.l)) {
             ZenTextField(title, { title = it }, Modifier.fillMaxWidth(), label = stringResource(R.string.bookmark_title_label))
             SectionHeader(stringResource(R.string.bookmark_folder_heading), Modifier.padding(top = ZenSpacing.m))
-            FolderPicker(folders, folderId, onCreateFolder, sidePadding = 0) { folderId = it }
+            FolderPicker(folders, setOf(folderId), onCreateFolder, sidePadding = 0) { folderId = it }
             Row(Modifier.fillMaxWidth().padding(top = ZenSpacing.m), Arrangement.spacedBy(ZenSpacing.s)) {
                 ZenButton(onRemove, Modifier.weight(1f)) { Text(stringResource(R.string.bookmark_remove), color = MaterialTheme.colorScheme.error) }
                 ZenButton({ onDone(title, folderId) }, Modifier.weight(1f), main = true) { Text(stringResource(R.string.bookmark_done)) }
@@ -182,11 +200,18 @@ internal fun BookmarkSheet(
     }
 }
 
-/** Top level, each folder with a check on the current one, and New folder (a name field in place; creating it picks it). */
+/** Where these bookmarks are now, for [FolderPicker]; a folder that no longer exists reads as the top level (null). */
+internal fun currentFolders(bookmarks: List<Bookmark>, folders: List<BookmarkFolder>): Set<String?> {
+    val known = folders.map { it.id }.toSet()
+    return bookmarks.map { b -> b.folderId?.takeIf { it in known } }.toSet()
+}
+
+/** The one folder picker (sheet, long-press menu, Bookmarks screen). The caller scrolls it. Top level, each folder with a check on its current ones, and New folder (a name field in place; creating it picks it). */
 @Composable
-private fun FolderPicker(
+internal fun FolderPicker(
     folders: List<BookmarkFolder>,
-    selectedId: String?,
+    /** Where the chosen bookmarks are now (null is the top level); every one of these rows is marked. */
+    current: Set<String?>,
     onCreateFolder: suspend (String) -> BookmarkFolder?,
     sidePadding: Int = 16,
     onPick: (String?) -> Unit,
@@ -211,8 +236,8 @@ private fun FolderPicker(
         }
         return
     }
-    PickRow(Icons.Outlined.StarBorder, stringResource(R.string.bookmark_top_level), selectedId == null, sidePadding) { onPick(null) }
-    folders.forEach { PickRow(Icons.Outlined.Folder, it.name, it.id == selectedId, sidePadding) { onPick(it.id) } }
+    PickRow(Icons.Outlined.StarBorder, stringResource(R.string.bookmark_top_level), null in current, sidePadding) { onPick(null) }
+    folders.forEach { PickRow(Icons.Outlined.Folder, it.name, it.id in current, sidePadding) { onPick(it.id) } }
     PickRow(Icons.Outlined.CreateNewFolder, stringResource(R.string.bookmark_new_folder), false, sidePadding) { creating = true }
 }
 

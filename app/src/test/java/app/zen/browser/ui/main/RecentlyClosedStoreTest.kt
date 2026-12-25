@@ -76,5 +76,14 @@ class RecentlyClosedStoreTest {
         assertEquals(emptyList<String>(), ids())
     }
 
+    /** The caller deletes the pictures of what it gets back; the saved page history goes with the row. */
+    @Test fun lockingAGroupTakesItsClosedTabsAway() = runTest {
+        store.add(listOf("a" to "locked", "b" to "plain", "c" to null).map { (id, group) -> tab(id).copy(parentId = group) to "state" })
+        assertEquals(setOf("a"), store.deleteGroups(setOf("locked", "other")))
+        assertNull(dao.get("a"))
+        assertEquals(setOf("b", "c"), ids().toSet())
+        assertEquals(emptySet<String>(), store.deleteGroups(setOf("locked")))
+    }
+
     private companion object { const val DAY = 24L * 60 * 60 * 1000 }
 }

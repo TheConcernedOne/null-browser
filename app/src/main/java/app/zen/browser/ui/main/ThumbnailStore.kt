@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Small page pictures for the tab tray's grid. Like Firefox, a tab's thumbnail is taken from what was on screen
@@ -40,6 +41,8 @@ class ThumbnailStore(
     /** The last [deleteExcept]; a new object each time, so a save can tell whether one ran while it waited. */
     private class Sweep(val kept: Set<String>)
     @Volatile private var lastSweep: Sweep? = null
+    /** How often [forget] ran for a tab, so a save can tell whether it did while it waited. */
+    private val forgotten = ConcurrentHashMap<String, Int>()
     private val memory = object : LruCache<String, ImageBitmap>(MEMORY_BYTES) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }
@@ -50,9 +53,10 @@ class ThumbnailStore(
 
     suspend fun save(tabId: String, page: Bitmap) {
         val sweepBefore = lastSweep // read before waiting: a save asked for after a sweep is a new picture and stays
+        val forgottenBefore = forgotten[tabId]
         withContext(Dispatchers.IO) {
             operations.withLock {
-                if (tabId in deleted) return@withLock
+                if (tabId in deleted || forgotten[tabId] != forgottenBefore) return@withLock
                 val sweep = lastSweep
                 if (sweep != null && sweep !== sweepBefore && tabId !in sweep.kept) return@withLock
                 val scaled = scaleToWidth(page, WIDTH_PX)
@@ -92,13 +96,29 @@ class ThumbnailStore(
     suspend fun delete(tabId: String): Boolean = withContext(Dispatchers.IO) {
         operations.withLock {
             deleted += tabId
-            memory.remove(tabId)
-            val removed = listOf(fileFor(tabId), File(dir, "$tabId.tmp")).map { file ->
-                !file.exists() || file.delete()
-            }
-            _versions.update { it - tabId }
-            removed.all { it }
+            remove(tabId)
         }
+    }
+
+    /**
+     * Deletes the pictures of open tabs that became locked, and refuses the saves already waiting for them. Unlike
+     * [delete], a tab that leaves the lock is pictured again.
+     */
+    suspend fun forget(tabIds: Set<String>): Boolean = withContext(Dispatchers.IO) {
+        operations.withLock {
+            tabIds.map { id ->
+                forgotten.merge(id, 1, Int::plus)
+                remove(id)
+            }.all { it }
+        }
+    }
+
+    /** Call with the lock held. */
+    private fun remove(tabId: String): Boolean {
+        memory.remove(tabId)
+        val removed = listOf(fileFor(tabId), File(dir, "$tabId.tmp")).map { file -> !file.exists() || file.delete() }
+        _versions.update { it - tabId }
+        return removed.all { it }
     }
 
     /**

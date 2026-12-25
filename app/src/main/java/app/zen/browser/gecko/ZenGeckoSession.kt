@@ -61,14 +61,19 @@ data class SiteSecurity(
 class ZenGeckoSession(
     context: Context,
     private val runtime: GeckoRuntime = (context.applicationContext as ZenBrowserApp).geckoRuntime,
-    tabId: String,
+    private val tabId: String,
     isIncognito: Boolean = false,
     userAgent: String? = null,
     historyRecorder: HistoryRecorder? = null,
     private val sitePermissions: SitePermissionState = SitePermissionState(),
     /** False for a Glance preview and for locked private tabs: a page there must not start the browser-wide add-on install. */
     @Volatile var allowExtensionInstall: Boolean = true,
+    /** The cookie jar (ui/main/PrivateTabs.kt, PrivateJars); null is the ordinary one. Fixed for the session's lifetime. */
+    val contextId: String? = null,
 ) {
+    /** Asked when a page wants a generated password; the browser says no for a locked tab. Never offered in a private tab. */
+    @Volatile var generatedPasswordsAllowed: () -> Boolean = { true }
+    private fun offerGenerated() = !privateMode && generatedPasswordsAllowed()
 
     private val tag = "ZenGeckoSession[${tabId.take(8)}]"
     private val appContext = context.applicationContext
@@ -84,7 +89,10 @@ class ZenGeckoSession(
             .useTrackingProtection(true)
             .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
             .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
-            .apply { userAgent?.let { userAgentOverride(it) } }
+            .apply {
+                userAgent?.let { userAgentOverride(it) }
+                contextId?.let { contextId(it) }
+            }
             .build()
     )
 
@@ -282,7 +290,7 @@ class ZenGeckoSession(
 
             override fun onLoadRequest(session: GeckoSession, request: LoadRequest): GeckoResult<AllowOrDeny>? {
                 if (allowExtensionInstall && isExtensionDownload(request.uri)) {
-                    extensions.install(request.uri)
+                    extensions.install(request.uri, tabId)
                     return GeckoResult.deny()
                 }
                 return if (isLocalFile(request.uri) || navigationListener?.onLoadRequest(request) == true) {
@@ -392,14 +400,26 @@ class ZenGeckoSession(
             }
 
             override fun onLoginSelect(session: GeckoSession, request: PromptDelegate.AutocompleteRequest<Autocomplete.LoginSelectOption>): GeckoResult<PromptDelegate.PromptResponse> {
-                if (request.options.isEmpty()) return GeckoResult.fromValue(request.dismiss())
+                if (planLoginSelect(request.options.map { it.hint }, offerGenerated()) is LoginSelectPlan.None) return GeckoResult.fromValue(request.dismiss())
                 return offerPrompt(request, createModel = { raw, response ->
                     @Suppress("UNCHECKED_CAST")
                     val options = (raw as PromptDelegate.AutocompleteRequest<Autocomplete.LoginSelectOption>).options.toList()
-                    PagePrompt.LoginSelect(pagePromptHost(options.first().value.origin), options, response)
-                }, prepare = {
+                    when (val plan = planLoginSelect(options.map { it.hint }, offerGenerated())) {
+                        is LoginSelectPlan.Saved -> {
+                            val saved = plan.indices.map { options[it] }
+                            PagePrompt.LoginSelect(pagePromptHost(saved.first().value.origin), saved, response)
+                        }
+                        is LoginSelectPlan.Generate -> PagePrompt.GeneratedPassword(
+                            pagePromptHost(options[plan.index].value.origin), options[plan.index], loginStorage::approve,
+                            { entry -> withContext(Dispatchers.IO) { runCatching { loginStorage.repository.save(entry.toInput()) }.getOrDefault(false) } },
+                            response,
+                        )
+                        LoginSelectPlan.None -> error("No login choice to show")
+                    }
+                }, prepare = { model ->
                     withContext(Dispatchers.IO) {
-                        (appContext as ZenBrowserApp).preferencesRepository.get(app.zen.browser.prefs.PrefKeys.AUTOFILL_LOGINS, true)
+                        if (model is PagePrompt.GeneratedPassword) loginStorage.repository.canSave(model.origin, privateMode)
+                        else (appContext as ZenBrowserApp).preferencesRepository.get(app.zen.browser.prefs.PrefKeys.AUTOFILL_LOGINS, true)
                     }
                 })
             }
@@ -540,16 +560,24 @@ class ZenGeckoSession(
 
     fun clearFind() { findGeneration++; if (!destroyed && session.isOpen) session.finder.clear() }
 
+    /** For a request made for this page outside the page. */
+    val fetchFlags: Int get() = when {
+        !privateMode -> GeckoWebExecutor.FETCH_FLAGS_NONE
+        contextId == null -> GeckoWebExecutor.FETCH_FLAGS_PRIVATE
+        // It cannot use another jar, so go without cookies rather than with those of the ordinary private tabs.
+        else -> GeckoWebExecutor.FETCH_FLAGS_PRIVATE or GeckoWebExecutor.FETCH_FLAGS_ANONYMOUS
+    }
+
     /** Fetch through Gecko's cookie jar (including private mode), then use the existing download offer. */
     fun download(url: String) {
         if (isExtensionDownload(url)) {
-            extensions.install(url)
+            extensions.install(url, tabId)
             return
         }
         if (isLocalFile(url)) return
         GeckoWebExecutor(runtime).fetch(
             WebRequest.Builder(url).referrer(currentUrl).build(),
-            if (privateMode) GeckoWebExecutor.FETCH_FLAGS_PRIVATE else GeckoWebExecutor.FETCH_FLAGS_NONE,
+            fetchFlags,
         ).accept({ response ->
             when {
                 response == null -> contentListener?.onDownloadFailed()
@@ -565,7 +593,7 @@ class ZenGeckoSession(
         val mime = response.headers.entries.firstOrNull { it.key.equals("Content-Type", true) }?.value
         if (!isExtensionDownload(response.uri, mime)) return false
         try { response.body?.close() } catch (_: IOException) { }
-        extensions.install(response.uri)
+        extensions.install(response.uri, tabId)
         return true
     }
 

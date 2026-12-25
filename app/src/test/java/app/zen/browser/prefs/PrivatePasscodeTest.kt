@@ -4,8 +4,10 @@
 
 package app.zen.browser.prefs
 
+import androidx.lifecycle.LiveData
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -65,5 +67,34 @@ class PrivatePasscodeTest {
     @Test fun validatesTrimmedLength() {
         listOf("", "  ", "123", " abc ").forEach { assertFalse(isValidPasscode(it)) }
         listOf("1234", " word ", "a!2?", "longer passcode").forEach { assertTrue(isValidPasscode(it)) }
+    }
+
+    /** Keeps the order of the writes. */
+    private class FakePrefs(val values: MutableMap<String, Any> = linkedMapOf(), val readable: Boolean = true) : PreferencesRepository {
+        override fun <T> observe(key: String, defaultValue: T): LiveData<T> = throw UnsupportedOperationException()
+        override suspend fun <T> update(key: String, value: T) { values[key] = value as Any }
+        @Suppress("UNCHECKED_CAST")
+        override suspend fun <T> get(key: String, defaultValue: T): T = values[key] as T? ?: defaultValue
+        override suspend fun <T> getOrNull(key: String, defaultValue: T): T? = if (readable) get(key, defaultValue) else null
+    }
+
+    /** Never the passcode first: for a moment it would lock every private tab. */
+    @Test fun theFirstPasscodeLeavesPrivateTabsOrdinary() = runTest {
+        val prefs = FakePrefs()
+        prefs.savePasscode("hash")
+        assertEquals(listOf<Pair<String, Any>>(PrefKeys.LOCK_ALL_PRIVATE_TABS to false, PrefKeys.PRIVATE_TABS_PASSCODE to "hash"),
+            prefs.values.toList())
+    }
+
+    @Test fun anotherPasscodeKeepsTheSwitch() = runTest {
+        val before = FakePrefs(linkedMapOf(PrefKeys.PRIVATE_TABS_PASSCODE to "old")) // from before the switch existed: on
+        before.savePasscode("new")
+        assertEquals(mapOf<String, Any>(PrefKeys.PRIVATE_TABS_PASSCODE to "new"), before.values)
+        before.savePasscode("")
+        assertEquals(mapOf<String, Any>(PrefKeys.PRIVATE_TABS_PASSCODE to ""), before.values)
+
+        val unreadable = FakePrefs(readable = false)
+        unreadable.savePasscode("new")
+        assertFalse(PrefKeys.LOCK_ALL_PRIVATE_TABS in unreadable.values)
     }
 }

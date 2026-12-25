@@ -28,6 +28,10 @@ data class MediaPlaybackState(
     val videoHeight: Long = 0,
 )
 
+/** The state as a private tab reports it. */
+fun withoutMetadata(state: MediaPlaybackState): MediaPlaybackState =
+    state.copy(private = true, title = null, artist = null, album = null, url = null)
+
 data class MediaNotificationContent(val title: String, val artist: String?, val album: String?)
 
 /** Keep a paused owner, but closing/stopping it must not resurrect an unrelated paused tab. */

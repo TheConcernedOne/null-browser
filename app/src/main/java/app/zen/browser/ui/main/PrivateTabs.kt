@@ -43,3 +43,37 @@ internal fun suspendableSessionIds(sessionIds: List<String>, currentId: String?,
 /** Closing the last loaded private page must retain cookies if blank/suspended private tabs remain. */
 internal fun needsPrivateCookieKeeper(privateIds: Set<String>, remainingPrivateIds: Set<String>, sessionIds: Set<String>): Boolean =
     remainingPrivateIds.isNotEmpty() && sessionIds.any { it in privateIds } && sessionIds.none { it in remainingPrivateIds }
+
+/** Private tab ids by cookie jar: the ordinary ones and the locked ones. */
+internal data class PrivateSets(val ordinary: Set<String>, val locked: Set<String>)
+
+/**
+ * The cookie jars (Gecko session contexts) of ordinary and of locked private tabs, so neither sees the other's logins.
+ * Gecko deletes private data only when the last private session closes, whatever its jar: one live session (the cookie
+ * keeper) keeps both jars, and a set whose last tab closes first needs its own end. Its jar is cleared and its next tab
+ * gets a new one.
+ */
+internal class PrivateJars(private val clear: (contextId: String) -> Unit) {
+    private var made = 0
+    /** Null is Gecko's own private jar, the only one that GeckoWebExecutor downloads can use. */
+    private var ordinary: String? = null
+    private var locked = newId()
+
+    private fun newId() = "zen-private-${++made}"
+
+    fun contextId(isLocked: Boolean): String? = if (isLocked) locked else ordinary
+
+    /** Call after the sessions of the tabs that left a set are closed. */
+    fun changed(before: PrivateSets, after: PrivateSets) {
+        if (before.ordinary.isNotEmpty() && after.ordinary.isEmpty()) {
+            ordinary?.let(clear)
+            // Gecko's own jar cannot be cleared while a locked tab is open, so the next ordinary tab must not reuse it either.
+            ordinary = newId()
+        }
+        if (before.locked.isNotEmpty() && after.locked.isEmpty()) {
+            clear(locked)
+            locked = newId()
+        }
+        if (after.ordinary.isEmpty() && after.locked.isEmpty()) ordinary = null // the last private session closed
+    }
+}

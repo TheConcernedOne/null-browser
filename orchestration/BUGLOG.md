@@ -424,10 +424,90 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - tried and failed: none.
 - tags: essentials, privacy, reddit
 
-## BUG-046: Notifications named the files of private downloads
-- symptom: a download from a private tab (or a locked group) showed its file name in the running, finished and failed notifications, also on the lock screen.
-- where: `service/DownloadService.kt` (`foregroundNotification`, `notifyDone`, `notifyFailed`).
-- root cause: the service used the file name for every download; `isPrivate` was only checked before the start.
-- fix: 2026-12-25 (branch `feat/backup-downloads`): the offer also says whether its tab is locked, and `notificationTitle` gives such a download a general title everywhere. The log no longer holds the name either. Test: `DownloadTransferTest.aPrivateDownloadIsNotNamedInItsNotification`.
+## BUG-046: A key typed while the address bar auto-completed was lost
+- symptom: typing fast in the address bar sometimes dropped a letter at the moment the host completion appeared (open since v1.1.0).
+- where: `ui/main/ZenChrome.kt` (`BrowserToolbar`), `ui/main/AddressField.kt`, `ui/main/AddressSuggestions.kt`.
+- root cause: the field was value-based and a `LaunchedEffect` wrote the whole completed value a frame after the key, over a newer value that already held the next key.
+- fix: 2026-12-26 (branch `feat/address-field`): state-based `BasicTextField`; the completion is made inside the key's own edit (`InputTransformation`) from a host list kept in memory; a late suggestion result edits the live buffer and only if it still holds the same text. Tests: `AddressSuggestionsTest` (`fastTypingKeepsEveryKeyAndCompletesTheRest`, deletion, paste, www, IDN), `AddressSelectAllTest`. Not tried on a phone.
 - tried and failed: none.
-- tags: downloads, privacy, notifications
+- tags: address-bar, race, compose
+
+## BUG-047: Toolbar options stacked in two columns at 360dp and 1.3x text, from a guess
+- symptom: the four page buttons in the menu sheet went to 2 columns whenever screen width / font scale was under 320, whether or not the labels fit.
+- where: `ui/main/ZenChrome.kt` (`menuActionColumns`).
+- root cause: the column count came from screen width and font scale, not from the width available and the words to fit.
+- fix: 2026-12-26 (branch `feat/address-field`): 4, 2 or 1 columns from the measured sheet width and the widest word, 12dp padding each side. Test: `MenuActionColumnsTest`.
+- tried and failed: none.
+- tags: menu, layout, font-scale
+
+## BUG-048: New tab page pushed the mark under the status bar with the keyboard up
+- symptom: with the keyboard open and Essentials filling the screen, the mark slid up under the status bar.
+- where: `ui/main/BrowserViewport.kt` (`NewTabPage`).
+- root cause (from the code, not seen on a phone): the page scrolls from the bottom (`reverseScrolling`); the keyboard shrinks the page, the content overflows, and the top (the mark) is the part that leaves the view.
+- fix: 2026-12-26 (branch `feat/address-field`): while the keyboard is visible the page scrolls from the top. Phone check needed.
+- tried and failed: none.
+- tags: new-tab, keyboard, insets
+
+## BUG-049: The browser could load a page and be used while Clear on exit was still deleting
+- symptom: none seen; ship audit finding 1. An intent, a shortcut or a tab tap during the start clear could load a page with the old cookies, and TalkBack or a keyboard could reach the screen under the clearing ring.
+- where: `ui/main/MainViewModel.kt` (`showTab`), `ui/main/MainActivity.kt` (`setContent`), `ui/main/ClearingOverlay.kt`.
+- root cause: only the callers that joined `startup` waited for the clear, and the overlay covered the browser without removing it.
+- fix: 2026-12-25 (branch `feat/tab-locks`): `showTab`, the one place a tab gets on screen and loads, does nothing until the start clear is over (`tabsReady`); the browser is not composed while clearing. Test: `StartClearGateTest` (source check; not tried on a phone).
+- tried and failed: none.
+- tags: privacy, clear-on-exit, startup, accessibility
+
+## BUG-050: An add-on install prompt outlived the locked tab that asked for it
+- symptom: none seen; ship audit finding 3. The install prompt of a page in a private tab stayed on screen, or appeared, after private tabs were locked.
+- where: `gecko/Extensions.kt`, `gecko/ZenGeckoSession.kt`, `ui/main/MainViewModel.kt` (`locksChanged`).
+- root cause: the install did not know which tab it came from; a lock only stopped new installs, and only of private tabs.
+- fix: 2026-12-25 (branch `feat/tab-locks`): an install carries its tab (`InstallSource`); every lock change cancels the install of a tab that is hidden now, declines a prompt that comes later and shows no error. Test: `ExtensionsTest.hidingTheTabThatAskedCancelsItsInstallOnce`.
+- tried and failed: none.
+- tags: privacy, extensions, locks
+
+## BUG-051: The app did not know a new tab until the database listed it
+- symptom: none seen; found while building the locks. For a moment after a new tab was shown it had no current tab, so an address loaded at once could open a second tab, and nothing could tell whether the new tab was locked.
+- where: `ui/main/MainViewModel.kt` (`currentTab`, `anyTab`).
+- root cause: tabs are looked up in Room's list, which a new tab enters a moment after it is shown.
+- fix: 2026-12-25 (branch `feat/tab-locks`): `anyTab` falls back to the tab as it was shown (`shownTab`). No test: `MainViewModel` cannot be built in a JVM test.
+- tried and failed: none.
+- tags: tabs, locks, race, room
+
+## BUG-052: The download notification of a private tab named the file
+- symptom: the progress, finished and failed notifications of a download from a private tab showed the file name, also on the lock screen.
+- where: `service/DownloadService.kt`.
+- root cause: the offer knew it was private, but nothing read that.
+- fix: 2026-12-25 (branch `feat/tab-locks`): notifications, result messages and the log use "1 file" for a private or locked tab (`SecretDownloads`); locking the group while the file downloads counts too, and the stored job is deleted. Test: `DownloadNamingTest.aLockedTabsDownloadStopsNamingItsFile`.
+- tried and failed: none.
+- tags: privacy, downloads, notifications, locks
+
+## BUG-053: Clearing history in Settings left pictures of closed tabs on disk
+- symptom: none visible; the page pictures of closed tabs stayed in the cache folder until the next start.
+- where: `privacy/ClearOnExit.kt` (`clearBrowsingData`).
+- root cause: the shared clear deleted the closed-tab rows but had no thumbnail store.
+- fix: 2026-12-25 (branch `feat/tab-locks`): it gets the process-wide store and deletes every picture without an open tab (`clearHistory`). Test: `ExitClearTest.clearingHistoryTakesPicturesOfClosedTabsAtOnce`.
+- tried and failed: none.
+- tags: privacy, history, thumbnails
+
+## BUG-054: A Glance opened from a locked tab named its page in the media notification
+- symptom: none seen; found in the code while merging. Media playing on the card, or on its page while a tab took it over, showed title and site.
+- where: `ui/main/MainViewModel.kt` (the collector behind `MediaPlaybackController.setLockedTabs`).
+- root cause: the locked ids came from Room's tab list, and a card or a new tab is not in it.
+- fix: 2026-12-25 (branch `feat/tab-locks`): the card, a page being handed over and the tab as shown count too. No test: `MainViewModel` cannot be built in a JVM test.
+- tried and failed: none.
+- tags: privacy, locks, glance, media
+
+## BUG-055: Turning the phone closed the bookmark sheet
+- symptom: the "Change" bookmark sheet closed when the phone was turned; typed edits were lost.
+- where: `ui/main/MainActivity.kt` (`bookmarkEditing`), `ui/main/BookmarkNewTab.kt` (`BookmarkSheet`), maybe `ui/theme/ZenControls.kt` (`ZenBottomSheet`).
+- root cause: not confirmed. The manifest handles orientation, so the activity should not be recreated. Reproduce on the phone and check `adb logcat` for a recreated activity or an `onDismissRequest` during the resize.
+- fix: partial, branch `feat/small-parts`: the sheet's request (`BookmarkChangedSaver`, never for a private tab), title and folder survive a recreated activity. Open until the phone check.
+- tried and dropped: ignoring any dismissal within 1 s of a size change. It was a timing guess that touched every sheet.
+- tags: compose, sheets, rotation
+
+## BUG-056: "New private tab" from the launcher could do nothing at a cold start
+- symptom: none seen; found while reviewing the widget. With the app closed and private tabs locked, the shortcut's request to focus the address field could be dropped, and the waiting private tab forgotten.
+- where: `ui/main/MainViewModel.kt` (`requestPrivateTab`, `createNewTab`), `ui/main/MainActivity.kt` (`screenRequest`).
+- root cause: focus was a one-off event, and events sent before the screen collects them are lost.
+- fix: 2026-12-25 (branch `feat/small-parts`): focus requests go through `screenRequest`, which keeps the request until the screen takes it. No test: `MainViewModel` cannot be built in a JVM test. Phone check: widget and shortcut with the app closed.
+- tried and failed: none.
+- tags: shortcuts, widget, startup, address-bar

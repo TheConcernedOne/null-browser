@@ -34,6 +34,7 @@ class MediaPlaybackController(private val context: Context, prefs: PreferencesRe
     val background = _background.asStateFlow()
     var backgroundPlaybackEnabled = runBlocking { prefs.get(PrefKeys.PLAY_MEDIA_IN_BACKGROUND, true) }
         private set
+    private var lockedTabs = emptySet<String>()
     private var serviceStarting = false
     private var serviceAttached = false
 
@@ -60,8 +61,16 @@ class MediaPlaybackController(private val context: Context, prefs: PreferencesRe
         publish()
     }
 
+    /** Tabs of a lock, open or not: the notification, media session and picture-in-picture learn as little as of a private tab. */
+    fun setLockedTabs(tabIds: Set<String>) {
+        if (lockedTabs == tabIds) return
+        lockedTabs = tabIds
+        publish()
+    }
+
     private fun publish() {
         val active = targets.values.map { it.mediaState }.filter { it.active }
+            .map { if (it.tabId in lockedTabs) withoutMetadata(it) else it }
         _states.value = active.associateBy { it.tabId }
         _current.value = mediaNotificationOwner(active, _current.value?.tabId)
         if (_current.value?.playing == true && !serviceAttached && !serviceStarting) {

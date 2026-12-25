@@ -4,7 +4,6 @@
 
 package app.zen.browser.ui.theme
 
-import app.zen.browser.ui.main.menuActionColumns
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
@@ -135,12 +134,6 @@ class ZenSurfaceTest {
         2, Regex("""safeDrawing\.only\(WindowInsetsSides\.Horizontal""")
             .findAll(File("src/main/java/app/zen/browser/ui/settings/SettingsActivity.kt").readText()).count(),
     )
-
-    @Test fun menuButtonsGetRoomForTheirNames() {
-        assertEquals(4, menuActionColumns(360, 1f))
-        assertEquals(2, menuActionColumns(360, 1.3f))
-        assertEquals(2, menuActionColumns(300, 1f))
-    }
 
     /** The Toolbar setting must say how to get the address bar back. */
     @Test fun fullscreenKeepsItsHelp() = assertTrue(

@@ -27,6 +27,7 @@ import app.zen.browser.db.DownloadJobDao
 import app.zen.browser.db.ZenDatabase
 import app.zen.browser.model.DownloadJob
 import app.zen.browser.model.DownloadJobState
+import app.zen.browser.model.Tab
 import app.zen.browser.ui.downloads.DownloadsActivity
 import app.zen.browser.ui.main.await
 import java.io.IOException
@@ -53,6 +54,9 @@ import kotlinx.coroutines.withContext
 import org.mozilla.geckoview.GeckoWebExecutor
 import org.mozilla.geckoview.WebRequest
 
+/** Stands for the file name in what a private or locked tab's download shows outside that tab. */
+internal const val PRIVATE_FILE_LABEL = "1 file"
+
 /** A download Gecko handed over, waiting for the user's OK or for the service. Owns [body] until it is saved or discarded. */
 class DownloadOffer(
     val id: String,
@@ -60,15 +64,20 @@ class DownloadOffer(
     val mimeType: String,
     val size: Long?,
     val body: InputStream,
-    /** From a private tab: never offered or started while private tabs are locked. */
-    val isPrivate: Boolean = false,
-    /** From a tab of a locked group. */
-    val isLocked: Boolean = false,
+    /** Where it came from. */
+    val tab: Tab? = null,
+    /** From a private or locked tab: it is not named outside that tab and not stored. */
+    @Volatile var secret: Boolean = false,
+    /** For asking for the rest with the cookies the first request had ([GeckoWebExecutor]). */
+    val fetchFlags: Int = GeckoWebExecutor.FETCH_FLAGS_NONE,
     /** Where the rest can be asked for; empty for a file made on the phone. */
     val url: String = "",
     /** [downloadValidator] of the answer. */
     val validator: String? = null,
 ) {
+    /** For notifications, messages and the log, which outlive the tab on screen. */
+    fun label(): String = if (secret) PRIVATE_FILE_LABEL else fileName
+
     fun discard() {
         try {
             body.close()
@@ -81,10 +90,9 @@ class DownloadOffer(
 data class Download(
     val job: DownloadJob,
     val running: Boolean,
-    /** Asks for the rest with the private cookies. */
+    /** From a private tab: not part of the history. */
     val isPrivate: Boolean = false,
-    /** From a private tab or a locked group: never stored, and its notification does not say what it is. */
-    val secret: Boolean = false,
+    val fetchFlags: Int = GeckoWebExecutor.FETCH_FLAGS_NONE,
 ) {
     /** A blob:, data: or PDF download cannot be asked for again. */
     val canPause: Boolean get() = job.url.startsWith("https://", ignoreCase = true) || job.url.startsWith("http://", ignoreCase = true)
@@ -95,6 +103,28 @@ sealed interface DownloadResult {
 
     data class Saved(override val fileName: String, val uri: Uri, val mimeType: String) : DownloadResult
     data class Failed(override val fileName: String) : DownloadResult
+}
+
+/**
+ * Downloads of private and locked tabs, by id. Such a download is never stored or named in a notification, a message or
+ * the log. A group can be locked while its file downloads, so where each came from is kept; once secret stays secret.
+ */
+internal class SecretDownloads {
+    private val origins = ConcurrentHashMap<String, Tab>()
+    private val secret = ConcurrentHashMap.newKeySet<String>()
+
+    fun add(offer: DownloadOffer) {
+        offer.tab?.let { origins[offer.id] = it }
+        if (offer.secret) secret += offer.id
+    }
+
+    operator fun contains(id: String) = id in secret
+    fun label(id: String, name: String): String = if (id in secret) PRIVATE_FILE_LABEL else name
+
+    /** The downloads that [hides] makes secret now. */
+    fun conceal(hides: (Tab) -> Boolean): List<String> = origins.filter { hides(it.value) }.keys.filter(secret::add)
+
+    fun forget(id: String) { origins -= id; secret -= id }
 }
 
 /**
@@ -115,6 +145,8 @@ object Downloads {
     private var restoring: Job? = null
     /** Set while the service lives. Main thread. */
     internal var stopRunning: (() -> Unit)? = null
+    internal var refreshNotification: (() -> Unit)? = null
+    internal val secrets = SecretDownloads()
 
     /** MimeTypeMap first, then the built-in table. */
     val mimeLookup = object : MimeLookup {
@@ -129,9 +161,11 @@ object Downloads {
 
     fun start(context: Context, offer: DownloadOffer) {
         handedOver[offer.id] = offer
+        secrets.add(offer)
         if (!send(context, null, offer.id)) {
             handedOver.remove(offer.id)?.discard()
-            _results.tryEmit(DownloadResult.Failed(offer.fileName))
+            _results.tryEmit(DownloadResult.Failed(offer.label()))
+            secrets.forget(offer.id)
         }
     }
 
@@ -176,22 +210,32 @@ object Downloads {
             }
         }
 
-    /** Keeps a stopped download, across a restart too unless it is secret. */
-    internal fun stopped(context: Context, download: Download) {
+    /** Keeps a stopped download, across a restart too if [keep] and it is not secret. */
+    internal fun stopped(context: Context, download: Download, keep: Boolean = true) {
         show(download.copy(running = false))
-        if (!download.secret) store(context) { it.upsert(download.job) }
+        if (keep) store(context) { if (download.job.id !in secrets) it.upsert(download.job) }
+    }
+
+    /** Call when a lock or a tab's group changed: what is locked now loses its stored job and its name. Main thread. */
+    fun conceal(context: Context, hides: (Tab) -> Boolean) {
+        for (id in secrets.conceal(hides)) {
+            store(context) { it.delete(id) }
+            DownloadService.cancelNotification(context, id)
+            refreshNotification?.invoke()
+        }
     }
 
     /** It is finished or gone; the file is not touched. */
     internal fun remove(context: Context, id: String) {
         _active.update { list -> list.filterNot { it.job.id == id } }
+        secrets.forget(id)
         store(context) { it.delete(id) }
     }
 
     /** Drops a stopped download with its partial file. */
-    internal fun discard(context: Context, id: String) {
+    internal fun discard(context: Context, id: String, keepNotification: Boolean = false) {
         val download = find(id)?.takeUnless { it.running } ?: return
-        DownloadService.cancelNotification(context, id)
+        if (!keepNotification) DownloadService.cancelNotification(context, id)
         remove(context, id)
         scope.launch { DownloadFiles(context).delete(download.job.destinationUri) }
     }
@@ -273,6 +317,7 @@ class DownloadService : Service() {
             NotificationChannel(CHANNEL_DONE, "Finished downloads", NotificationManager.IMPORTANCE_DEFAULT)
         )
         Downloads.stopRunning = ::pauseAll
+        Downloads.refreshNotification = ::updateForeground
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -290,7 +335,8 @@ class DownloadService : Service() {
             // Android 15+: the daily time for downloads in the background is used up.
             Log.w(TAG, "Not allowed to run in the foreground", error)
             offer?.discard()
-            (offer?.fileName ?: Downloads.find(id)?.job?.fileName)?.let { Downloads.report(DownloadResult.Failed(it)) }
+            (offer?.fileName ?: Downloads.find(id)?.job?.fileName)?.let { Downloads.report(DownloadResult.Failed(Downloads.secrets.label(id, it))) }
+            if (offer != null) Downloads.secrets.forget(id)
             pauseAll()
             stopSelf()
             return START_NOT_STICKY
@@ -316,7 +362,7 @@ class DownloadService : Service() {
                 id = offer.id, url = offer.url, fileName = offer.fileName, mimeType = offer.mimeType, destinationUri = "",
                 totalBytes = offer.size, bytesDone = 0, validator = offer.validator, state = DownloadJobState.PAUSED,
             ),
-            running = true, isPrivate = offer.isPrivate, secret = offer.isPrivate || offer.isLocked,
+            running = true, isPrivate = offer.tab?.isIncognito == true, fetchFlags = offer.fetchFlags,
         ),
         offer.body,
     ))
@@ -334,7 +380,7 @@ class DownloadService : Service() {
         run.task = scope.launch {
             var lastUpdate = 0L
             try {
-                val job = transfer(run.download.job, run.body, files, run.signal, { job, offset -> fetch(job, offset, run.download.isPrivate) }) { job ->
+                val job = transfer(run.download.job, run.body, files, run.signal, { job, offset -> fetch(job, offset, run.download.fetchFlags) }) { job ->
                     run.download = run.download.copy(job = job)
                     val now = System.currentTimeMillis()
                     if (now - lastUpdate > PROGRESS_INTERVAL_MS) {
@@ -357,11 +403,11 @@ class DownloadService : Service() {
     }
 
     /** Asks Gecko for [job]'s file from [offset], with the cookies the first request had. */
-    private suspend fun fetch(job: DownloadJob, offset: Long, isPrivate: Boolean): Reply = withContext(Dispatchers.Main) {
+    private suspend fun fetch(job: DownloadJob, offset: Long, flags: Int): Reply = withContext(Dispatchers.Main) {
         val request = WebRequest.Builder(job.url).cacheMode(WebRequest.CACHE_MODE_NO_STORE).addHeader("Accept-Encoding", "identity")
         if (offset > 0) request.addHeader("Range", "bytes=$offset-").addHeader("If-Range", job.validator.orEmpty())
         val result = GeckoWebExecutor((application as ZenBrowserApp).geckoRuntime).fetch(
-            request.build(), if (isPrivate) GeckoWebExecutor.FETCH_FLAGS_PRIVATE else GeckoWebExecutor.FETCH_FLAGS_NONE,
+            request.build(), flags,
         )
         val response = try {
             result.await()
@@ -390,7 +436,7 @@ class DownloadService : Service() {
 
     private fun drop(run: Run) {
         val download = stop(run) ?: return
-        Downloads.stopped(applicationContext, download.copy(secret = true)) // not stored: it goes at once
+        Downloads.stopped(applicationContext, download, keep = false) // it goes at once
         Downloads.discard(applicationContext, download.job.id)
     }
 
@@ -398,10 +444,11 @@ class DownloadService : Service() {
 
     private fun finished(run: Run, name: String, uri: Uri) {
         val job = run.download.job
+        val label = Downloads.secrets.label(job.id, name)
         runs.remove(job.id)
         Downloads.remove(applicationContext, job.id)
-        notifyDone(run.download, name, uri)
-        Downloads.report(DownloadResult.Saved(name, uri, job.mimeType))
+        notifyDone(run.download, label, uri)
+        Downloads.report(DownloadResult.Saved(label, uri, job.mimeType))
         if (!stopIfIdle()) updateForeground()
     }
 
@@ -410,10 +457,10 @@ class DownloadService : Service() {
         if (runs[job.id] !== run) return // paused or cancelled just before
         runs.remove(job.id)
         val stopped = run.download.copy(running = false, job = job.failed(reason))
-        Downloads.stopped(applicationContext, if (stopped.canPause) stopped else stopped.copy(secret = true))
-        if (!stopped.canPause) Downloads.discard(applicationContext, job.id)
+        Downloads.stopped(applicationContext, stopped, keep = stopped.canPause)
         notifyStopped(stopped)
-        Downloads.report(DownloadResult.Failed(job.fileName))
+        Downloads.report(DownloadResult.Failed(Downloads.secrets.label(job.id, job.fileName)))
+        if (!stopped.canPause) Downloads.discard(applicationContext, job.id, keepNotification = true)
         if (!stopIfIdle()) updateForeground()
     }
 
@@ -458,7 +505,7 @@ class DownloadService : Service() {
                 },
             )
             .setOnlyAlertOnce(true)
-            .setContentTitle(notificationTitle(download, job.fileName))
+            .setContentTitle(Downloads.secrets.label(job.id, job.fileName)) // it shows on the lock screen
             .setContentText(job.statusText(download.running))
             .setContentIntent(openDownloads())
         if (!failed) builder.setProgress(1000, job.permille ?: 0, download.running && job.permille == null)
@@ -474,7 +521,7 @@ class DownloadService : Service() {
         notifications.notify(download.job.id, STOPPED_ID, statusNotification(download).setAutoCancel(!download.canPause).build())
     }
 
-    private fun notifyDone(download: Download, name: String, uri: Uri) {
+    private fun notifyDone(download: Download, label: String, uri: Uri) {
         if (!notifications.areNotificationsEnabled()) return
         val open = PendingIntent.getActivity(
             this, 0, Downloads.openIntent(uri, download.job.mimeType),
@@ -484,7 +531,7 @@ class DownloadService : Service() {
             download.job.id, DONE_ID,
             NotificationCompat.Builder(this, CHANNEL_DONE)
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
-                .setContentTitle(notificationTitle(download, name))
+                .setContentTitle(label)
                 .setContentText("Download complete · Tap to open")
                 .setContentIntent(open)
                 .setAutoCancel(true)
@@ -504,6 +551,7 @@ class DownloadService : Service() {
 
     override fun onDestroy() {
         Downloads.stopRunning = null
+        Downloads.refreshNotification = null
         pauseAll()
         scope.cancel()
         super.onDestroy()
@@ -534,6 +582,3 @@ class DownloadService : Service() {
         }
     }
 }
-
-/** Notifications show on the lock screen, so a private or locked download does not say what it is there. */
-internal fun notificationTitle(download: Download, fileName: String): String = if (download.secret) "Private download" else fileName

@@ -171,6 +171,9 @@ interface FolderDao {
     @Query("UPDATE tab_folders SET isLocked = :locked WHERE id = :id")
     suspend fun setFolderLocked(id: String, locked: Boolean): Int
 
+    @Query("UPDATE tab_folders SET isLocked = 0 WHERE isLocked = 1")
+    suspend fun unlockAllFolders(): Int
+
     /** Tab groups left without tabs (see TabGroups.kt). */
     @Query("DELETE FROM tab_folders WHERE id NOT IN (SELECT parentId FROM tabs WHERE parentId IS NOT NULL)")
     suspend fun deleteEmptyFolders(): Int
