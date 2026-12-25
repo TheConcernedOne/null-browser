@@ -8,6 +8,8 @@ package app.zen.browser.ui.bookmarks
 
 import app.zen.browser.ui.theme.ZenSnackbarHost
 import app.zen.browser.ui.theme.ZenMenu
+import app.zen.browser.ui.main.FolderPicker
+import app.zen.browser.ui.main.currentFolders
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -125,9 +127,9 @@ class BookmarksActivity : ComponentActivity() {
     }
 }
 
-/** What the name sheet is for: a new folder (optionally filing [bookmark] in it) or renaming one. */
+/** What the name sheet is for: a new folder or renaming one. */
 private sealed interface NameTarget {
-    data class New(val bookmark: Bookmark? = null) : NameTarget
+    data object New : NameTarget
     data class Rename(val folder: BookmarkFolder) : NameTarget
 }
 
@@ -143,7 +145,8 @@ private fun BookmarksScreen(viewModel: BookmarksViewModel, onClose: () -> Unit, 
     val context = LocalContext.current
     val view = LocalView.current
     var nameTarget by remember { mutableStateOf<NameTarget?>(null) }
-    var moving by remember { mutableStateOf<Bookmark?>(null) }
+    // Bookmarks being moved: the picker takes a list, so a multi-select can reuse it.
+    var moving by remember { mutableStateOf<List<Bookmark>>(emptyList()) }
     var deleting by remember { mutableStateOf<FolderRow?>(null) }
     var folderMenu by remember { mutableStateOf(false) }
     // Searching looks through every folder, so the open folder only shows while the search is empty.
@@ -153,8 +156,9 @@ private fun BookmarksScreen(viewModel: BookmarksViewModel, onClose: () -> Unit, 
         snackbar.currentSnackbarData?.dismiss()
         if (snackbar.showSnackbar(message, action, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onAction()
     }
-    fun moveTo(bookmark: Bookmark, folder: BookmarkFolder?) = scope.launch {
-        if (viewModel.moveBookmark(bookmark, folder?.id)) say("Moved to ${folder?.name ?: "Bookmarks"}", "Undo") { viewModel.undoMove(bookmark) }
+    fun moveTo(bookmarks: List<Bookmark>, folderId: String?, folderName: String?) = scope.launch {
+        val moved = bookmarks.filter { viewModel.moveBookmark(it, folderId) }
+        if (moved.isNotEmpty()) say("Moved to ${folderName ?: "Bookmarks"}", "Undo") { moved.forEach { viewModel.undoMove(it) } }
     }
     fun deleteFolder(row: FolderRow, withBookmarks: Boolean) = scope.launch {
         val undo = viewModel.deleteFolder(row.folder, withBookmarks)
@@ -179,7 +183,7 @@ private fun BookmarksScreen(viewModel: BookmarksViewModel, onClose: () -> Unit, 
                 },
                 actions = {
                     if (inFolder == null) {
-                        IconButton(onClick = { nameTarget = NameTarget.New() }) {
+                        IconButton(onClick = { nameTarget = NameTarget.New }) {
                             Icon(Icons.Outlined.CreateNewFolder, contentDescription = "New folder")
                         }
                     } else Box {
@@ -253,7 +257,7 @@ private fun BookmarksScreen(viewModel: BookmarksViewModel, onClose: () -> Unit, 
                                     ?.setPrimaryClip(ClipData.newPlainText("Link", bookmark.url))
                                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) say("Link copied")
                             },
-                            onMove = { moving = bookmark },
+                            onMove = { moving = listOf(bookmark) },
                             onDelete = {
                                 scope.launch {
                                     viewModel.delete(bookmark)
@@ -279,17 +283,16 @@ private fun BookmarksScreen(viewModel: BookmarksViewModel, onClose: () -> Unit, 
                 nameTarget = null
                 scope.launch {
                     if (rename != null) viewModel.renameFolder(rename.folder.id, name)
-                    else viewModel.createFolder(name)?.let { created -> (target as NameTarget.New).bookmark?.let { moveTo(it, created) } }
+                    else viewModel.createFolder(name)
                 }
             },
         )
     }
 
-    moving?.let { bookmark ->
-        MoveSheet(bookmark, folders.map { it.folder },
-            onPick = { moving = null; moveTo(bookmark, it) },
-            onNew = { moving = null; nameTarget = NameTarget.New(bookmark) },
-            onDismiss = { moving = null })
+    if (moving.isNotEmpty()) {
+        MoveSheet(moving, folders.map { it.folder }, onCreateFolder = viewModel::createFolder,
+            onPick = { id, name -> val picked = moving; moving = emptyList(); moveTo(picked, id, name) },
+            onDismiss = { moving = emptyList() })
     }
 
     deleting?.let { row ->
@@ -401,34 +404,20 @@ private fun FolderNameSheet(
     }
 }
 
+/** The one folder picker, in a sheet. A folder that no longer exists (after a restore) reads as the top level. */
 @Composable
 private fun MoveSheet(
-    bookmark: Bookmark, folders: List<BookmarkFolder>,
-    onPick: (BookmarkFolder?) -> Unit, onNew: () -> Unit, onDismiss: () -> Unit,
+    bookmarks: List<Bookmark>, folders: List<BookmarkFolder>,
+    onCreateFolder: suspend (String) -> BookmarkFolder?, onPick: (id: String?, name: String?) -> Unit, onDismiss: () -> Unit,
 ) {
-    // A folder that no longer exists (after a restore) means the bookmark shows at the top level.
-    val current = folders.firstOrNull { it.id == bookmark.folderId }
+    val current = currentFolders(bookmarks, folders)
     ZenBottomSheet(onDismiss) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = ZenSpacing.xl)) {
             Text("Move to folder", Modifier.padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.s), style = MaterialTheme.typography.titleMedium)
-            MoveRow(Icons.Default.Star, "Bookmarks", current == null) { onPick(null) }
-            folders.forEach { MoveRow(Icons.Outlined.Folder, it.name, it.id == current?.id) { onPick(it) } }
-            MoveRow(Icons.Outlined.CreateNewFolder, "New folder", false, onNew)
+            var created by remember { mutableStateOf<BookmarkFolder?>(null) }
+            FolderPicker(folders, current, onCreateFolder = { n -> onCreateFolder(n).also { created = it } }) { id ->
+                onPick(id, folders.firstOrNull { it.id == id }?.name ?: created?.takeIf { it.id == id }?.name)
+            }
         }
-    }
-}
-
-@Composable
-private fun MoveRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = ZenSize.touchTarget)
-            .semantics(mergeDescendants = true) { contentDescription = if (selected) "$label, selected" else label }
-            .clickable(onClick = onClick)
-            .padding(horizontal = ZenSpacing.l, vertical = ZenSpacing.s),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        Text(label, Modifier.weight(1f).padding(start = ZenSpacing.m), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (selected) Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
     }
 }
