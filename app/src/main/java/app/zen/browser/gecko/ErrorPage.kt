@@ -38,6 +38,16 @@ private fun String.escapeHtml() = buildString(length) {
 private fun retryHref(failedUrl: String?): String? =
     failedUrl?.takeIf { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
 
+/** The logo, the same shapes as `ic_pocket_zen.xml` (a test compares them); a page in Gecko cannot use that drawable. */
+private const val LOGO = """<svg width="56" height="56" viewBox="0 0 108 108" fill="none" aria-hidden="true"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="40.03" y1="1.84" x2="67.97" y2="106.16"><stop offset="0" stop-color="#3C3C3C"/><stop offset="0.25" stop-color="#292929"/><stop offset="0.5" stop-color="#1D1D1D"/><stop offset="0.75" stop-color="#161616"/><stop offset="1" stop-color="#0F0F0F"/></linearGradient></defs>
+<path fill="url(#g)" d="M23.7,0L84.3,0C98.5,0 108,9.5 108,23.7L108,84.3C108,98.5 98.5,108 84.3,108L23.7,108C9.5,108 0,98.5 0,84.3L0,23.7C0,9.5 9.5,0 23.7,0Z"/>
+<g stroke="#F1EDE1">
+<path stroke-width="3.38" d="M74.02,91.01L33.98,91.01A6.94,6.94 0 0 1 27.38,86.22L15,48.13A6.94,6.94 0 0 1 17.52,40.37L49.92,16.84A6.94,6.94 0 0 1 58.08,16.84L90.48,40.37A6.94,6.94 0 0 1 93,48.13L80.62,86.22A6.94,6.94 0 0 1 74.02,91.01Z"/>
+<path stroke-width="3.04" d="M71.58,81.76L41.17,84.48A5.69,5.69 0 0 1 35.42,81.04L23.44,52.95A5.69,5.69 0 0 1 24.93,46.42L47.95,26.35A5.69,5.69 0 0 1 54.62,25.75L80.82,41.44A5.69,5.69 0 0 1 83.45,47.59L76.63,77.36A5.69,5.69 0 0 1 71.58,81.76Z"/>
+<path stroke-width="2.3" d="M69.29,72.89L48.11,78.13A4.55,4.55 0 0 1 43.15,76.12L31.63,57.59A4.55,4.55 0 0 1 32.01,52.26L46.06,35.57A4.55,4.55 0 0 1 51.25,34.28L71.47,42.49A4.55,4.55 0 0 1 74.29,47.03L72.73,68.79A4.55,4.55 0 0 1 69.29,72.89Z"/>
+<path stroke-width="1.99" d="M61.28,69.45L46.72,69.45A2.91,2.91 0 0 1 43.95,67.43L39.45,53.59A2.91,2.91 0 0 1 40.51,50.33L52.29,41.77A2.91,2.91 0 0 1 55.71,41.77L67.49,50.33A2.91,2.91 0 0 1 68.55,53.59L64.05,67.43A2.91,2.91 0 0 1 61.28,69.45Z"/>
+</g></svg>"""
+
 fun errorPageHtml(failedUrl: String?, failure: LoadFailure): String {
     val retry = retryHref(failedUrl)
     val shown = (failedUrl ?: "").escapeHtml()
@@ -47,14 +57,14 @@ fun errorPageHtml(failedUrl: String?, failure: LoadFailure): String {
 <style>
 :root{color-scheme:light dark}
 body{font-family:sans-serif;margin:0;padding:56px 24px;background:#fcfaf8;color:#231e22}
-svg{display:block;margin:0 0 24px}.r1{stroke:#9a4f28}.r2,.r3{stroke:#231e22}
+svg{display:block;margin:0 0 24px}
 h1{font-size:1.4em;margin:0 0 12px}
 p{line-height:1.5;margin:0 0 12px}
 .url{color:#5a5156;word-break:break-all;font-size:.9em}
 a{display:inline-block;margin-top:20px;padding:13px 24px;border-radius:14px;background:#9a4f28;color:#fff;text-decoration:none;font-weight:600}
-@media (prefers-color-scheme:dark){body{background:#211e24;color:#ede7ec}.url{color:#b8afb6}a{background:#f4b48a;color:#4a2612}.r1{stroke:#f4b48a}.r2,.r3{stroke:#ede7ec}}
+@media (prefers-color-scheme:dark){body{background:#211e24;color:#ede7ec}.url{color:#b8afb6}a{background:#f4b48a;color:#4a2612}}
 </style></head><body>
-<svg width="48" height="48" viewBox="0 0 48 48" fill="none" aria-hidden="true"><circle class="r1" cx="24" cy="24" r="22" stroke-width="2"/><circle class="r2" cx="24" cy="24" r="15" stroke-width="1.5" opacity=".4"/><circle class="r3" cx="24" cy="24" r="8.5" stroke-width="1.25" opacity=".22"/></svg>
+$LOGO
 <h1>${failure.title.escapeHtml()}</h1>
 <p>${failure.hint.escapeHtml()}</p>
 <p class="url">$shown</p>

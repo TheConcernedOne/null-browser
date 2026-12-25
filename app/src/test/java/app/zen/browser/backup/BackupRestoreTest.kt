@@ -346,6 +346,21 @@ class BackupRestoreTest {
         assertEquals(listOf("c"), column(locked, "SELECT id FROM recently_closed"))
     }
 
+    /** Some queries ask for exactly 1, so any other "true" would show a locked group. */
+    @Test fun aLockIsOneOrZero() = runTest {
+        val file = database(listOf("UPDATE tab_folders SET isLocked = 7")) { it.folderDao().insertFolder(TabFolder(id = "secret", title = "Secret", isLocked = true)) }
+        val restored = restore(file, prefs = FakePrefs(mapOf(PrefKeys.PRIVATE_TABS_PASSCODE to "mine")))
+        assertEquals(listOf("1"), column(restored, "SELECT isLocked FROM tab_folders"))
+    }
+
+    @Test fun tooManyClosedTabsAreRefused() = runTest {
+        val file = database(listOf(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i <= 10000) INSERT INTO recently_closed " +
+                "SELECT 'c' || i, NULL, 'closed', 'https://c.example/', NULL, 0, 1, 1, 1, NULL FROM n",
+        ))
+        assertEquals(BackupError.DAMAGED, (runCatching { restore(file) }.exceptionOrNull() as? BackupException)?.error)
+    }
+
     /** For the line in the confirm dialog. */
     @Test fun lockedGroupsAreNoticedBeforeTheRestore() = runTest {
         BackupRestore.checkDatabase(context, database { it.folderDao().insertFolder(TabFolder(id = "g", title = "Open")) }, live)

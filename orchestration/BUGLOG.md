@@ -1019,3 +1019,30 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-25: the lock is a file Windows holds open and closes when its process ends, so it is never stale.
 - test: checked by hand with a killed owner.
 - tags: build, windows
+
+## BUG-112: the error page and the website still drew the old logo
+- status: FIXED (v1.2.0, before the release).
+- symptom: "Can't reach this page" showed the old rings (owner, 2026-12-25).
+- where: `gecko/ErrorPage.kt`, `website/index.html`, `website/styles.css`.
+- found by: the owner.
+- root cause: the page drew its own rings in CSS, so the new logo never reached it.
+- fix: 2026-12-25: it draws the same shapes as `ic_pocket_zen.xml`; the website picture uses the private tab icon. Launcher, splash, notification, widget and README pictures were checked and are the new logo.
+- test: `ErrorPageTest.showsTheLogoOfTheApp`.
+- tags: logo, error page, website
+
+## BUG-113: a made-up backup could hold any number of closed tabs, or a lock value that is not 0 or 1
+- status: FIXED (v1.2.0, before the release).
+- symptom: none seen.
+- where: `backup/BackupRestore.kt`.
+- found by: the fourth release audit.
+- root cause: the row limit skipped `recently_closed`, and `isLocked` was only cast to a number.
+- fix: 2026-12-25: the limit covers it, and any value other than 0 is stored as 1.
+- test: `BackupRestoreTest.tooManyClosedTabsAreRefused`, `BackupRestoreTest.aLockIsOneOrZero`.
+- tags: backup, locks
+
+## BUG-114: smaller findings of the fourth release audit
+- status: OPEN (planned for v1.2.1).
+- symptom: none seen.
+- found by: the fourth release audit.
+- open: (1) restored tabs of another workspace can end in a new group without a lock (`backup/`); (2) a damaged restore marker can leave a file that was not there before (`backup/DbBackup.kt`); (3) a download first paused after its moved tab closed keeps the old group (`service/DownloadService.kt`); (4) the export checks the passcode before, not after, it copies the database; (5) killing the holder of the build lock leaves its Gradle running (`orchestration/bin/gradle-lock.ps1`).
+- tags: backup, downloads, locks, build

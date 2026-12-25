@@ -174,7 +174,7 @@ object BackupRestore {
                 db.execSQL("DELETE FROM main.tab_folders WHERE isLocked != 0")
                 db.execSQL("VACUUM") // nothing deleted lingers in free pages
             }
-            for (table in listOf("tabs", "tab_folders", "bookmark_folders")) {
+            for (table in listOf("tabs", "tab_folders", "bookmark_folders", "recently_closed")) {
                 db.rawQuery("SELECT COUNT(*) FROM main.`$table`", null).use { if (it.moveToFirst() && it.getInt(0) > MAX_LISTED) damaged() }
             }
         }
@@ -197,6 +197,7 @@ object BackupRestore {
                 name in EMPTIED -> "NULL"
                 name == "homeUrl" -> "CASE WHEN ${web(name)} THEN CAST(`$name` AS TEXT) END"
                 type == "TEXT" -> "substr(CAST(`$name` AS TEXT), 1, $MAX_TEXT)"
+                name == "isLocked" -> "CAST(`$name` AS INTEGER) != 0" // some queries ask for exactly 1
                 name in TIMES -> "max(0, min($now, CAST(`$name` AS INTEGER)))"
                 type == "INTEGER" -> "max(-$MAX_NUMBER, min($MAX_NUMBER, CAST(`$name` AS INTEGER)))"
                 else -> "CAST(`$name` AS $type)"
