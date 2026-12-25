@@ -174,8 +174,8 @@ class TabLocksTest {
         val old = shown.map { it.copy(lastAccessed = 0) }
         assertTrue(inactiveTabIds(old, null, CloseInactiveTabs.WEEK, System.currentTimeMillis())
             .none { it == "in-a" || it == "in-b" })
-        val (normal, private) = shown.partition { !it.isIncognito }
-        assertNull(tabAfterClosing(normal, private, "plain", setOf("plain", "in-ordinary"), selectNext = false))
+        val (normal, rest) = shown.partition { !it.isIncognito }
+        assertNull(tabAfterClosing(normal, rest, "plain", setOf("plain", "in-ordinary"), selectNext = false))
     }
 
     @Test fun lockedGroupIdsForCodeWithoutLocks() {
