@@ -17,6 +17,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import app.zen.browser.ZenBrowserApp
+import app.zen.browser.passwords.loginOrigin
 import app.zen.browser.service.MediaCommand
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.Autocomplete
@@ -405,6 +406,7 @@ class ZenGeckoSession(
 
             override fun onLoginSelect(session: GeckoSession, request: PromptDelegate.AutocompleteRequest<Autocomplete.LoginSelectOption>): GeckoResult<PromptDelegate.PromptResponse> {
                 if (planLoginSelect(request.options.map { it.hint }, offerGenerated()) is LoginSelectPlan.None) return GeckoResult.fromValue(request.dismiss())
+                val page = loginOrigin(contentUrl ?: currentUrl).orEmpty()
                 return offerPrompt(request, createModel = { raw, response ->
                     @Suppress("UNCHECKED_CAST")
                     val options = (raw as PromptDelegate.AutocompleteRequest<Autocomplete.LoginSelectOption>).options.toList()
@@ -414,7 +416,7 @@ class ZenGeckoSession(
                             PagePrompt.LoginSelect(pagePromptHost(saved.first().value.origin), saved, response)
                         }
                         is LoginSelectPlan.Generate -> PagePrompt.GeneratedPassword(
-                            pagePromptHost(options[plan.index].value.origin), options[plan.index], loginStorage::approve,
+                            pagePromptHost(page), page, loginStorage::approve,
                             { entry -> withContext(Dispatchers.IO) { runCatching { loginStorage.repository.save(entry.toInput()) }.getOrDefault(false) } },
                             response,
                         )

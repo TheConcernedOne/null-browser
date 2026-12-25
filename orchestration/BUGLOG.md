@@ -758,3 +758,13 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - root cause: only private tabs are kept from storing these choices, not tabs of locked groups.
 - fix: none yet.
 - tags: privacy, locks, permissions
+
+## BUG-086: the suggested strong password never appeared, and would have been saved twice
+- status: FIXED (v1.2.0, before the release).
+- symptom: tapping a new-password field never opened "Use a strong password", on any site.
+- where: `gecko/ZenGeckoSession.kt` (`onLoginSelect`), `gecko/PagePrompts.kt`, `passwords/LoginRepository.kt` (`existing`).
+- found by: the phone check on a real sign-up page.
+- root cause: Gecko's generated option has an empty origin (`GeckoViewAutocomplete.sys.mjs`, `_parseSelectOptions`). The app asked `canSave("")`, which is always false, and dropped the prompt. Behind it: the saved entry had no form action, so the later submit would not have matched it and would have made a second login.
+- fix: the page's own origin is used; the entry has an empty form action (any form of the site), and the submitted form completes that same login.
+- test: `LoginRepositoryTest.aGeneratedPasswordIsSavedForThePageAndCompletedByTheSentForm`; the prompt itself needs a real page, so it stays a phone check.
+- tags: passwords, prompts, gecko

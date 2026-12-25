@@ -10,6 +10,8 @@ import androidx.lifecycle.MutableLiveData
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.zen.browser.db.ZenDatabase
+import app.zen.browser.gecko.generatedEntry
+import app.zen.browser.gecko.toInput
 import app.zen.browser.importer.FirefoxLoginsCsv
 import app.zen.browser.importer.ImportResult
 import app.zen.browser.prefs.PrefKeys
@@ -76,6 +78,26 @@ class LoginRepositoryTest {
         // A different password for a named account is a different login, as before.
         repository.save(LoginInput(null, form, form, null, "lee", "Other-2pass-xx88"), 300)
         assertEquals(2, database.loginDao().getAll().size)
+    }
+
+    /** BUG-086: Gecko's option has no site, so the entry is built from the page; the sent form then completes the same login. */
+    @Test fun aGeneratedPasswordIsSavedForThePageAndCompletedByTheSentForm() = runTest {
+        val site = "https://accounts.example.com"
+        val entry = generatedEntry(site, "Gen-3rat-ed77-Pass")
+        assertTrue(repository.canSave(entry.origin, privateMode = false))
+        assertTrue(repository.save(entry.toInput(), 100))
+        val first = database.loginDao().getAll().single()
+        assertEquals(site, first.origin)
+        assertEquals("", first.formActionOrigin)
+        assertTrue(repository.save(LoginInput(null, site, "https://login.example.com", null, "sam", "Gen-3rat-ed77-Pass"), 200))
+        val row = database.loginDao().getAll().single()
+        assertEquals(first.guid, row.guid)
+        assertEquals("sam", row.username)
+        assertEquals("https://login.example.com", row.formActionOrigin)
+        // Another password on the same site stays a login of its own.
+        repository.save(entry.toInput(), 300)
+        repository.save(LoginInput(null, site, "https://login.example.com", null, "lee", "Other-2pass-xx88"), 400)
+        assertEquals(3, database.loginDao().getAll().size)
     }
 
     @Test fun updateWithoutGuidMatchesAccountAndAnotherUsernameCreatesAnotherLogin() = runTest {

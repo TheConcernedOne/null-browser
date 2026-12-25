@@ -70,9 +70,11 @@ class LoginRepository internal constructor(
         val action = actionOrigin(input.formActionOrigin)
         fun sameForm(row: SavedLogin) = row.httpRealm == input.httpRealm && row.formActionOrigin == action
         rows.firstOrNull { it.username == input.username && sameForm(it) }?.let { return it }
-        // A generated password is saved before the page has a user name; when the name comes later it is the same login.
-        if (input.username.isEmpty()) return null
-        return rows.firstOrNull { it.username.isEmpty() && sameForm(it) && decrypt(it) == input.password }
+        // A generated password is saved before the user name and the form's action are known (an empty action); when the
+        // form is sent with them it is the same login.
+        return rows.firstOrNull {
+            it.username.isEmpty() && (sameForm(it) || it.formActionOrigin == "" && input.httpRealm == null) && decrypt(it) == input.password
+        }
     }
 
     /** Called only after explicit save consent; recheck preferences/exceptions in case Settings changed. */

@@ -134,19 +134,18 @@ sealed class PagePrompt private constructor(val host: String, internal val respo
      * Gecko offered a generated password for a new-password field (hint GENERATED). The text comes from the caller. The
      * login is saved first and only then handed to Gecko, so a failed save fills nothing; the approval is given just
      * before that, so Gecko's own save callback for the same entry is accepted (it is then an update of the same row).
+     * Gecko's option carries no site (its origin is empty), so [origin] is the page's (BUG-086).
      */
     class GeneratedPassword internal constructor(
-        host: String, private val offered: Autocomplete.LoginSelectOption,
+        host: String, val origin: String,
         private val approve: (Autocomplete.LoginEntry) -> Unit,
         private val save: suspend (Autocomplete.LoginEntry) -> Boolean,
         response: PagePromptResponse,
     ) : PagePrompt(host, response) {
-        val origin: String get() = offered.value.origin
-
         /** False when it could not be saved (nothing was filled and the prompt stays open). */
         suspend fun use(password: String): Boolean {
             if (!active) return false
-            val entry = withPassword(offered.value, password)
+            val entry = generatedEntry(origin, password)
             if (!save(entry)) return false
             answer {
                 approve(entry)
@@ -179,11 +178,9 @@ internal fun planLoginSelect(hints: List<Int>, offerGenerated: Boolean): LoginSe
     }
 }
 
-/** A new entry for the same site and form; no guid, so it is a new login. */
-internal fun withPassword(entry: Autocomplete.LoginEntry, password: String): Autocomplete.LoginEntry =
-    Autocomplete.LoginEntry.Builder()
-        .origin(entry.origin).formActionOrigin(entry.formActionOrigin).httpRealm(entry.httpRealm)
-        .username(entry.username).password(password).build()
+/** A new login (no guid) for [origin]. The form's action is not known yet: an empty one matches any form of the site. */
+internal fun generatedEntry(origin: String, password: String): Autocomplete.LoginEntry =
+    Autocomplete.LoginEntry.Builder().origin(origin).formActionOrigin("").username("").password(password).build()
 
 /** All callers run on Main. Mark before calling Gecko, which can synchronously trigger other callbacks. */
 internal class PromptOnce {
