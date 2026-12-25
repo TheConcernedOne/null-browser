@@ -1,4 +1,4 @@
-# SPEC: v1.2.0 look and behaviour (approved by the owner 2026-12-26, with the corrections below)
+# SPEC: v1.2.0 look and behaviour (approved by the owner 2026-12-25, with the corrections below)
 
 ## Corrections (these win over everything below and over the mock)
 
