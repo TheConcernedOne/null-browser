@@ -327,12 +327,6 @@ class MainViewModel @Inject constructor(
         return true
     }
 
-    /** The tab manager closed: what was opened there locks again, unless the user went on to one of its tabs. */
-    fun relockUnused() {
-        locks.lockAll(except = currentTab()?.let { locks.state.value.keyOf(it) })
-        locksChanged()
-    }
-
     /** Every tab group row. The locks hear of a change before anything that shows groups or their tabs does. */
     private val storedGroups: StateFlow<List<TabFolder>> = folderDao.getAllFolders(DEFAULT_WORKSPACE_ID)
         .onEach { locks.setGroups(it); locksChanged() }

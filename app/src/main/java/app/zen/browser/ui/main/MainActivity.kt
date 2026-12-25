@@ -411,7 +411,6 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
 
     fun closeTray() {
         trayOpen = false
-        viewModel.relockUnused()
     }
     val snackbar = remember { SnackbarHostState() }
     val addressFocus = remember { FocusRequester() }
@@ -756,7 +755,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         onEditGroup = viewModel::editGroup,
         onUngroup = viewModel::ungroup,
         onDeleteGroup = viewModel::deleteGroup,
-        onRestoreClosedTab = { id -> viewModel.restoreClosedTab(id); closeTray(); viewModel.lockAll() },
+        onRestoreClosedTab = { id -> viewModel.restoreClosedTab(id); closeTray() },
     )
     val toolbarActions = ToolbarActions(
         onNavigate = viewModel::loadUrl,

@@ -175,10 +175,9 @@ class TabLocks(
 
     fun lock(key: String) = set(_state.value.let { it.copy(open = it.open - key) })
 
-    /** Locks everything, or everything but [except]. */
-    fun lockAll(except: String? = null) {
+    fun lockAll() {
         lockings++
-        set(_state.value.let { it.copy(open = it.open.filterTo(HashSet()) { key -> key == except }) })
+        set(_state.value.copy(open = emptySet()))
     }
 }
 

@@ -69,14 +69,12 @@ class TabLocksTest {
         assertEquals(listOf("plain", "in-ordinary", "private", "locked-private"), locks.shown())
     }
 
-    @Test fun lockAllClosesEverythingButTheException() = runTest {
+    @Test fun lockAllClosesEverything() = runTest {
         val locks = newLocks()
         listOf("a", "b", PRIVATE_LOCK).forEach { locks.unlock(it, "1234") }
         assertEquals(all.map { it.id }, locks.shown())
 
-        locks.lockAll(except = locks.state.value.keyOf(inB))
-        assertEquals(listOf("plain", "in-ordinary", "in-b", "private"), locks.shown())
-        locks.lockAll(except = locks.state.value.keyOf(plain))
+        locks.lockAll()
         assertEquals(listOf("plain", "in-ordinary", "private"), locks.shown())
         assertFalse(locks.state.value.contentOpen)
     }
