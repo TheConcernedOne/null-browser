@@ -24,7 +24,7 @@ fun siteKey(url: String?): String? {
 private val SCHEME_AND_AUTHORITY = Regex("^(https?)://([^/?#]*)", RegexOption.IGNORE_CASE)
 
 /**
- * Desktop or mobile for a page on [host]. [override] is a choice made in a private tab for this page's host:
+ * Desktop or mobile for a page on [host]. [override] is a choice made in a private or locked tab for this page's host:
  * it wins for that tab, and is never saved.
  */
 fun desiredDesktop(sites: List<String>, host: String?, override: Boolean?): Boolean =
@@ -37,8 +37,8 @@ fun desiredDesktop(sites: List<String>, host: String?, override: Boolean?): Bool
  */
 fun desktopAfterLocation(desired: Boolean, current: Boolean): Boolean? = desired.takeIf { it != current }
 
-/** Private tabs read the list but never write to it. */
-fun shouldSaveDesktopChoice(isPrivate: Boolean, host: String?): Boolean = !isPrivate && host != null
+/** Private and locked tabs ([isSecret]) read the list but never write to it: Settings and backups show it. */
+fun shouldSaveDesktopChoice(isSecret: Boolean, host: String?): Boolean = !isSecret && host != null
 
 fun parseDesktopSites(stored: String): List<String> = stored.split('\n').map(String::trim).filter(String::isNotEmpty).distinct()
 

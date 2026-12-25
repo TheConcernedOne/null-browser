@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.asFlow
 import androidx.lifecycle.viewModelScope
 import app.zen.browser.ZenBrowserApp
+import app.zen.browser.db.FolderDao
 import app.zen.browser.db.ZenDatabase
 import app.zen.browser.gecko.CookiePolicy
 import app.zen.browser.gecko.EngineConfig
@@ -46,6 +47,7 @@ import app.zen.browser.ui.theme.saveQuickPick
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -281,11 +283,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun savePasscode(hash: String) {
-        viewModelScope.launch {
-            prefs.savePasscode(hash)
-            // Turned off: the groups become ordinary ones, and a later passcode does not lock them again.
-            if (hash.isEmpty()) database.folderDao().unlockAllFolders()
-        }
+        viewModelScope.launch { storePasscode(prefs, database.folderDao(), hash) }
     }
 
     /** Tab deletion is handed back to MainActivity only after the other selected operations succeed. */
@@ -331,6 +329,16 @@ class SettingsViewModel @Inject constructor(
         const val TAB_VIEW_GRID = "grid"
         const val TAB_VIEW_LIST = "list"
     }
+}
+
+/**
+ * Stores [hash], or turns the passcode off when it is empty: the groups become ordinary ones, and a later passcode does
+ * not lock them again. Groups first: if the app dies in between, the passcode is still on and turning it off again
+ * finishes the job. Closing the screen cancels neither write.
+ */
+internal suspend fun storePasscode(prefs: PreferencesRepository, folders: FolderDao, hash: String) = withContext(NonCancellable) {
+    if (hash.isEmpty()) folders.unlockAllFolders()
+    prefs.savePasscode(hash)
 }
 
 internal fun browsingDataFlags(targets: Set<SettingsViewModel.ClearTarget>): Long =
