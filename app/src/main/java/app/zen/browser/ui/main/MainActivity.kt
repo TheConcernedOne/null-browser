@@ -309,7 +309,6 @@ class MainActivity : ComponentActivity() {
                 when (request) {
                     ShortcutRequest.NewTab -> viewModel.createNewTab()
                     ShortcutRequest.NewPrivateTab -> viewModel.requestPrivateTab()
-                    ShortcutRequest.FocusAddress -> { viewModel.awaitStartup(); viewModel.focusAddress() }
                     else -> {
                         viewModel.awaitStartup()
                         viewModel.screenRequest.value = request
@@ -535,6 +534,11 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         when (screenRequest) {
             ShortcutRequest.Bookmarks -> historyLauncher.launch(Intent(context, BookmarksActivity::class.java))
             ShortcutRequest.Downloads -> context.startActivity(Intent(context, DownloadsActivity::class.java))
+            ShortcutRequest.FocusAddress, ShortcutRequest.NewPrivateTab -> {
+                trayOpen = false
+                viewModel.privateTabPending = screenRequest == ShortcutRequest.NewPrivateTab
+                runCatching { addressFocus.requestFocus() }
+            }
             else -> return@LaunchedEffect
         }
         viewModel.screenRequest.value = null
@@ -702,7 +706,6 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.restoreClosedTab()
                 }
-                BrowserEvent.FocusAddress -> { trayOpen = false; runCatching { addressFocus.requestFocus() } }
                 is BrowserEvent.BookmarkChanged -> scope.launch {
                     if (event.isPrivate && viewModel.privateHidden.value) return@launch
                     snackbar.currentSnackbarData?.dismiss()

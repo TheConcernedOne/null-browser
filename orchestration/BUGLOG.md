@@ -503,3 +503,11 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: partial, branch `feat/small-parts`: the sheet's request (`BookmarkChangedSaver`, never for a private tab), title and folder survive a recreated activity. Open until the phone check.
 - tried and dropped: ignoring any dismissal within 1 s of a size change. It was a timing guess that touched every sheet.
 - tags: compose, sheets, rotation
+
+## BUG-056: "New private tab" from the launcher could do nothing at a cold start
+- symptom: none seen; found while reviewing the widget. With the app closed and private tabs locked, the shortcut's request to focus the address field could be dropped, and the waiting private tab forgotten.
+- where: `ui/main/MainViewModel.kt` (`requestPrivateTab`, `createNewTab`), `ui/main/MainActivity.kt` (`screenRequest`).
+- root cause: focus was a one-off event, and events sent before the screen collects them are lost.
+- fix: 2026-12-25 (branch `feat/small-parts`): focus requests go through `screenRequest`, which keeps the request until the screen takes it. No test: `MainViewModel` cannot be built in a JVM test. Phone check: widget and shortcut with the app closed.
+- tried and failed: none.
+- tags: shortcuts, widget, startup, address-bar

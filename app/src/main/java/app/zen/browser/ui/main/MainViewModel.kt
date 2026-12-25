@@ -137,8 +137,6 @@ sealed interface BrowserEvent {
         enum class Kind { Saved, Removed, Moved }
         val added: Boolean get() = kind == Kind.Saved
     }
-    /** A blank tab was opened: put the cursor in the address field. */
-    data object FocusAddress : BrowserEvent
 }
 
 const val NEW_TAB_URL = "about:blank"
@@ -225,7 +223,8 @@ class MainViewModel @Inject constructor(
     /** Shows the Quit row in the menu. */
     val clearOnExit = prefState(PrefKeys.CLEAR_ON_EXIT, false)
 
-    /** Small wins: a launcher shortcut that opens Bookmarks or Downloads; the screen takes it and clears it. */
+    /** Something the screen must do: open Bookmarks or Downloads, or put the cursor in the address field. Kept until the
+     *  screen takes it, because at a cold start it is asked before the screen exists. */
     val screenRequest = MutableStateFlow<ShortcutRequest?>(null)
 
     /** Call after every lock or unlock: whatever belongs to a tab that is hidden now leaves the screen. */
@@ -277,13 +276,9 @@ class MainViewModel @Inject constructor(
     /** A "New private tab" shortcut waiting for the passcode; memory only, forgotten when the address bar loses focus. */
     var privateTabPending = false
 
-    /** The widget's search bar: put the cursor in the address field. */
-    fun focusAddress() { _events.tryEmit(BrowserEvent.FocusAddress) }
-
     fun requestPrivateTab() {
         if (!privateHidden.value) { createNewTab(isPrivate = true); return }
-        privateTabPending = true
-        _events.tryEmit(BrowserEvent.FocusAddress)
+        screenRequest.value = ShortcutRequest.NewPrivateTab // the passcode is typed in the address field
     }
 
     /** Suspends while the passcode hash is checked off the main thread; the caller must not search the text until it returns. */
@@ -936,7 +931,7 @@ class MainViewModel @Inject constructor(
             previousTabs[tab.id] = _currentTabId.value
             if (select) {
                 showTab(tab)
-                if (url == NEW_TAB_URL) _events.tryEmit(BrowserEvent.FocusAddress)
+                if (url == NEW_TAB_URL) screenRequest.value = ShortcutRequest.FocusAddress
             }
             discardAdoptedGlance(tab.id)
             if (announce && !isHidden(tab)) _events.tryEmit(BrowserEvent.TabOpened(tab.id, isPrivate))
