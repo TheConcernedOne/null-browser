@@ -604,9 +604,9 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - symptom: a download still running when its history was cleared came back in the stored downloads after its next progress write.
 - where: `service/DownloadService.kt` (`Downloads.forget`, `Downloads.stopped`).
 - root cause: `forget` deleted the stored job, but the running download kept writing its progress and upserted the row again.
-- fix: 2026-12-25 (branch `fix/logic-1.2.0`): a `forgotten` set holds the ids of running downloads whose history was cleared; `stopped` skips them, and `remove` drops the id.
+- fix: 2026-12-25 (branch `fix/logic-1.2.0`): the ids of running downloads whose history was cleared are remembered (first a `forgotten` set in `Downloads`, now `SecretDownloads.historyCleared`); `Downloads.stopped` skips them.
 - tried and failed: none.
-- no automated test: none in `app/src/test` covers `Downloads.forget` (grep, 2026-12-25).
+- test: `DownloadNamingTest.aRunningDownloadWithClearedHistoryIsNotStoredAgain`.
 - tags: downloads, history, privacy
 
 ## BUG-069: A download kept its name after the group of its closed tab was locked
@@ -632,3 +632,129 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-25: `toggleableState` on the row, as in the bookmark menu.
 - no-test: there are no Compose UI tests in the unit suite; checked on the phone (`checkable` in the UI dump).
 - tags: accessibility, menu
+
+## BUG-072: Crafted ids in a backup were used as file names
+- symptom: a backup file whose row ids hold `../` could make the restore or the thumbnail cleanup touch files outside their folder.
+- where: `backup/BackupRestore.kt`, `ui/main/ThumbnailStore.kt`.
+- found by: the release audit.
+- root cause: ids from the file were trusted as names.
+- fix: 2026-12-25: rows with ids the app never makes are dropped, and a thumbnail id that leaves its folder touches no file.
+- test: `BackupRestoreTest.rowsWithIdsTheAppNeverMakesAreDropped`, `ThumbnailDeletionTest.anIdThatLeavesTheFolderTouchesNoFile`.
+- tags: backup, security
+
+## BUG-073: A restore stopped half way could not be recovered
+- symptom: an error or a kill in the middle of a restore left a mix of two snapshots.
+- where: `backup/DbBackup.kt` (`restorePending`).
+- found by: the release audit.
+- root cause: the originals were replaced file by file, with nothing to go back to.
+- fix: 2026-12-25: the originals are kept until the restore is complete; the next start finishes or undoes it.
+- test: `DbBackupTest.restore_killedAtAnyStep_isFinishedOrUndoneByTheNextStart` and the other `restore_*` tests.
+- tags: backup, data-loss
+
+## BUG-074: The export form could change during the passcode check
+- symptom: changing the form while the passcode was checked could write locked groups into a file without a password.
+- where: `ui/settings/BackupViewModel.kt` (`ExportForm`, export).
+- found by: the release audit.
+- root cause: the choice was read from the form after the slow check, not when Export was tapped.
+- fix: 2026-12-25: the choice made when Export was tapped is the one used.
+- test: `BackupExportTest.theChoiceIsTheOneMadeWhenExportWasTapped`, `anUnprotectedFileNeverTakesLockedGroups`.
+- tags: backup, locks
+
+## BUG-075: Locked groups were restored on a phone without a passcode
+- symptom: a restore put locked groups on a phone that had no passcode, so nothing could lock or open them.
+- where: `backup/BackupRestore.kt`, `ui/settings/BackupViewModel.kt`, `ui/settings/BackupUi.kt`.
+- found by: the release audit.
+- root cause: the restore did not check for a passcode.
+- fix: 2026-12-25: such groups are left out and the restore says so before it starts.
+- test: `BackupRestoreTest.lockedGroupsAreLeftOutWhereNothingWouldLockThem`, `lockedGroupsAreNoticedBeforeTheRestore`.
+- tags: backup, locks
+
+## BUG-076: A shorter file after HTTP 416 was published as complete
+- symptom: resuming a download after the server's file got shorter ended as a finished, wrong file.
+- where: `service/DownloadTransfer.kt` (`resumeStep`), `service/DownloadFiles.kt`.
+- found by: the release audit.
+- root cause: a 416 answer was read as "done" without comparing the length.
+- fix: 2026-12-25: a file is complete only at its recorded length; a shorter one is not published.
+- test: `DownloadTransferTest.aFileThatGotShorterIsNotPublished`, `aFileIsOnlyCompleteAtItsRecordedLength`.
+- tags: downloads
+
+## BUG-077: The `.zenpart` name hid and deleted a finished download on Android 8-9
+- symptom: a finished file whose name ended in `.zenpart` was hidden from the list and removed by the clean-up.
+- where: `service/DownloadFiles.kt`, `service/DownloadList.kt`.
+- found by: the release audit.
+- root cause: partial files were told apart by name, in the same folder as finished ones.
+- fix: 2026-12-25: partial files live in their own `.partial` folder; the clean-up takes only unknown files there.
+- test: `DownloadFilesTest.theCleanUpTakesOnlyUnknownPartialFiles`.
+- tags: downloads, android-8-9
+
+## BUG-078: A restored paused download was not hidden by a later group lock
+- symptom: after a restart, a paused download from a tab in a group kept its name when the group was locked later.
+- where: `service/DownloadService.kt` (`SecretDownloads`), `model/DownloadJob.kt`, `ui/main/MainViewModel.kt`.
+- found by: the release audit.
+- root cause: the stored job did not hold its tab or group; concealing also ran before the groups were known.
+- fix: 2026-12-25: the job stores the tab id and group id (DB v7), and concealing waits until the groups are known.
+- test: `DownloadNamingTest.aRestoredDownloadStillFollowsItsGroup`.
+- tags: downloads, locked-groups, privacy
+
+## BUG-079: The bookmark message and sheet of a locked page were not locked
+- symptom: the bookmark message, the bookmark sheet and its saved state could show or keep a page of a locked tab.
+- where: `ui/main/BookmarkNewTab.kt` (`BookmarkChangedSaver`), `ui/main/MainViewModel.kt`, `ui/main/MainActivity.kt`.
+- found by: the release audit.
+- root cause: they followed the private flag only, not the lock of the tab.
+- fix: 2026-12-25: they follow the lock of the tab they came from, and a locked page never enters the saved state.
+- test: `BookmarkChangedSaverTest.aLockedGroupsSheetIsNeverSavedOpenOrNot`, `whatIsTypedInTheSheetFollowsTheSameRule`.
+- tags: locks, privacy
+
+## BUG-080: The Desktop site host of a locked tab was stored
+- symptom: a Desktop site choice in a locked tab wrote its host into the stored list.
+- where: `ui/main/DesktopSites.kt` (`shouldSaveDesktopChoice`), `ui/main/MainViewModel.kt`.
+- found by: the release audit.
+- root cause: only private tabs were kept out of the list.
+- fix: 2026-12-25: a choice in a private or locked tab stays in memory.
+- test: `DesktopSitesTest.privateAndLockedNeverWrite`.
+- tags: locks, privacy
+
+## BUG-081: Turning the passcode off could stop between two writes
+- symptom: leaving the screen while the passcode was turned off could leave the groups locked without a passcode.
+- where: `ui/settings/SettingsViewModel.kt`.
+- found by: the release audit.
+- root cause: the passcode and the group locks were removed in two writes that the screen could cancel.
+- fix: 2026-12-25: it finishes when the screen closes, and the groups stay locked until it does.
+- test: `StorePasscodeTest.turningItOffFinishesWhenTheScreenCloses`.
+- tags: locks, passcode
+
+## BUG-082: Closing a tab and listing it in Recently closed were two writes
+- symptom: a failure or kill between the two lost the tab or listed it twice.
+- where: `db/RecentlyClosedDao.kt`, `ui/main/RecentlyClosedStore.kt`, `ui/main/MainViewModel.kt`.
+- found by: the release audit.
+- root cause: the tab row was deleted and the closed row added separately.
+- fix: 2026-12-25: both happen in one transaction.
+- test: `RecentlyClosedStoreTest.aClosedTabJoinsTheListInTheSameWrite`, `aCloseThatFailsHalfwayChangesNothing`.
+- tags: recently-closed, data-loss
+
+## BUG-083: Closed tabs older than 30 days were still shown while the app ran
+- symptom: the 30-day limit was applied only at start.
+- where: `ui/main/RecentlyClosedStore.kt`, `db/RecentlyClosedDao.kt`.
+- found by: the release audit.
+- root cause: the list read all rows and only `prune` at start dropped old ones.
+- fix: 2026-12-25: an entry older than 30 days is neither listed nor reopened.
+- test: `RecentlyClosedStoreTest.anExpiredTabIsNeitherListedNorReopened`.
+- tags: recently-closed, privacy
+
+## BUG-084: Text typed in a page's own prompt is kept in the saved instance state
+- status: OPEN (low). It was in v1.1.0 too.
+- symptom: text typed into a page's own prompt (for example a prompt or a login field) is written into Android's saved instance state, also for private and locked pages.
+- where: `ui/main/PagePromptUi.kt` (lines 325, 415, 477).
+- found by: the release audit.
+- root cause: those fields use `rememberSaveable`.
+- fix: none yet.
+- tags: privacy, prompts, saved-state
+
+## BUG-085: "Always allow" and "Never save" chosen in a locked group's tab are stored
+- status: OPEN (low).
+- symptom: "Always allow" for a site permission and "Never save" for passwords, chosen in a tab of a locked group, are stored and show in Site settings / Passwords.
+- where: `gecko/ZenGeckoSession.kt` (`allowSitePermission`, the login prompt).
+- found by: the release audit.
+- root cause: only private tabs are kept from storing these choices, not tabs of locked groups.
+- fix: none yet.
+- tags: privacy, locks, permissions

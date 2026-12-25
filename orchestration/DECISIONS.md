@@ -195,3 +195,4 @@ Owner: "build the release APK (0.6.2)". `releaseTag` goes from `v1.0.0` to `v0.6
 - The backup password is optional. Locked groups go into a backup file only with a file password plus the locked tabs passcode.
 - Recently closed keeps 25 tabs for up to 30 days.
 - Split view (v1.3.0) is stacked upright and side by side in landscape.
+- A restore on a phone without a passcode leaves locked groups out and says so before it restores.
