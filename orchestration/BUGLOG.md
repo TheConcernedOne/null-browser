@@ -608,3 +608,27 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - tried and failed: none.
 - no automated test: none in `app/src/test` covers `Downloads.forget` (grep, 2026-12-25).
 - tags: downloads, history, privacy
+
+## BUG-069: A download kept its name after the group of its closed tab was locked
+- symptom: a tab is moved into a group after its page loaded, a download starts there, the tab is closed and the group is locked. The notification, the Downloads list and the stored job still name the file.
+- where: `service/DownloadService.kt` (`SecretDownloads.conceal`), `ui/main/MainViewModel.kt` (`offerDownload`).
+- root cause (read in code, not seen on a phone): the download remembered the tab as it was when its session was made, without the later group.
+- fix: 2026-12-25: a download is offered with the tab as it is now, and what it remembers follows the tab for as long as the tab is open.
+- test: `DownloadNamingTest.aClosedTabsDownloadFollowsTheGroupItWasLastIn`.
+- tags: downloads, locked-groups, privacy
+
+## BUG-070: The restart after a stuck clear dropped running downloads
+- symptom: Quit while a file downloads, reopen, the engine does not answer for 60 s, the app restarts itself: the partial file is deleted as an orphan.
+- where: `privacy/ClearOnExit.kt` (`restartApp`).
+- root cause (read in code): the process ended without stopping its downloads, so no job was stored for them. The restore of a backup already did stop them.
+- fix: 2026-12-25: `Downloads.pauseAll()` first, for at most 3 s. A link that opened the app is still lost by such a restart (accepted: it needs an engine that hangs for a minute).
+- no-test: it needs a real process restart.
+- tags: downloads, clear-on-exit
+
+## BUG-071: TalkBack did not say whether Desktop site is on
+- symptom: the Desktop site row in the page menu had no on/off state for a screen reader.
+- where: `ui/main/ZenChrome.kt`.
+- root cause: `ZenSwitch` only draws; every other row gives the state itself, this one did not.
+- fix: 2026-12-25: `toggleableState` on the row, as in the bookmark menu.
+- no-test: there are no Compose UI tests in the unit suite; checked on the phone (`checkable` in the UI dump).
+- tags: accessibility, menu

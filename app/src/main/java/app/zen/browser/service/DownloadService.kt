@@ -126,8 +126,14 @@ internal class SecretDownloads {
     operator fun contains(id: String) = id in secret
     fun label(id: String, name: String): String = if (id in secret) PRIVATE_FILE_LABEL else name
 
-    /** The downloads that [hides] makes secret now. */
-    fun conceal(hides: (Tab) -> Boolean): List<String> = origins.filter { hides(it.value) }.keys.filter(secret::add)
+    /**
+     * The downloads that [hides] makes secret now. [current] is a tab as it is now, null once it is closed: a closed tab
+     * keeps the group it was last in, so locking that group later still hides its download.
+     */
+    fun conceal(current: (Tab) -> Tab?, hides: (Tab) -> Boolean): List<String> {
+        origins.replaceAll { _, tab -> current(tab) ?: tab }
+        return origins.filter { hides(it.value) }.keys.filter(secret::add)
+    }
 
     fun forget(id: String) { origins -= id; secret -= id }
 }
@@ -224,8 +230,8 @@ object Downloads {
     }
 
     /** Call when a lock or a tab's group changed: what is locked now loses its stored job and its name. Main thread. */
-    fun conceal(context: Context, hides: (Tab) -> Boolean) {
-        for (id in secrets.conceal(hides)) {
+    fun conceal(context: Context, current: (Tab) -> Tab?, hides: (Tab) -> Boolean) {
+        for (id in secrets.conceal(current, hides)) {
             store(context) { it.delete(id) }
             _active.update { list -> list.map { if (it.job.id == id) it.copy(secret = true) else it } }
             DownloadService.cancelNotification(context, id)

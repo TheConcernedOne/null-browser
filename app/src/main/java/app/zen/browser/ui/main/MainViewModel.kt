@@ -734,7 +734,7 @@ class MainViewModel @Inject constructor(
         }
         // Its own collector: a closed tab has no locked id, but its download can still belong to a group.
         viewModelScope.launch {
-            combine(storedTabs, locks.state) { _, _ -> }.collect { Downloads.conceal(getApplication(), ::hidesDownload) }
+            combine(storedTabs, locks.state) { _, _ -> }.collect { Downloads.conceal(getApplication(), { anyTab(it.id) }, ::hidesDownload) }
         }
         viewModelScope.launch {
             locks.state.map { if (it.hasPasscode) it.lockedGroupIds.orEmpty() else emptySet() }.distinctUntilChanged().collect { groups ->
@@ -1928,7 +1928,8 @@ class MainViewModel @Inject constructor(
     /** A download of [tab], which may have closed or been locked since, must not be named or stored. */
     private fun hidesDownload(tab: Tab): Boolean = tab.isIncognito || locks.state.value.keyOf(anyTab(tab.id) ?: tab) != null
 
-    private fun offerDownload(tab: Tab, session: ZenGeckoSession, response: WebResponse, fromNavigation: Boolean) {
+    private fun offerDownload(wired: Tab, session: ZenGeckoSession, response: WebResponse, fromNavigation: Boolean) {
+        val tab = anyTab(wired.id) ?: wired // its group can have changed since the session was made
         val tabId = tab.id
         val body = response.body
         if (body == null) {

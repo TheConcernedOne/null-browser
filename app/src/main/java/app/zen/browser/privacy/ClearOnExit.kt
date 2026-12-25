@@ -14,6 +14,7 @@ import app.zen.browser.db.ZenDatabase
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.service.Downloads
+import app.zen.browser.service.Downloads
 import app.zen.browser.ui.main.MainActivity
 import app.zen.browser.ui.main.ThumbnailStore
 import app.zen.browser.ui.settings.SettingsViewModel.ClearTarget
@@ -31,6 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.mozilla.geckoview.GeckoRuntime
 import java.io.File
 import kotlin.coroutines.Continuation
@@ -146,7 +148,7 @@ class ExitClear(
     /** The browser's own store, so a picture it is still saving cannot outlive the clear. */
     private val thumbnails: ThumbnailStore,
     private val stuckAfterMs: Long = STUCK_AFTER_MS,
-    private val restart: () -> Unit = { restartApp(context) },
+    private val restart: suspend () -> Unit = { restartApp(context) },
     /** Deletes the shared targets and returns the ones that failed ([clearBrowsingData]). */
     private val clearData: suspend (Set<ClearTarget>) -> List<ClearTarget>,
 ) {
@@ -276,7 +278,9 @@ class ExitClear(
     }
 }
 
-private fun restartApp(context: Context) {
+private suspend fun restartApp(context: Context) {
+    // A running download would lose its partial file; stopped, it can go on after the restart.
+    withTimeoutOrNull(3_000) { Downloads.pauseAll() }
     context.startActivity(Intent.makeRestartActivityTask(ComponentName(context, MainActivity::class.java)))
     Process.killProcess(Process.myPid())
 }

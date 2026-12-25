@@ -125,11 +125,19 @@ class DownloadNamingTest {
         secrets.add(offer("a"))
         secrets.add(offer("b"))
         assertEquals("secret (1).pdf", secrets.label("a", "secret (1).pdf"))
-        assertEquals(listOf("a"), secrets.conceal { it.id == "tab-a" })
-        assertEquals("reported once", emptyList<String>(), secrets.conceal { it.id == "tab-a" })
-        secrets.conceal { false }
+        assertEquals(listOf("a"), secrets.conceal({ it }) { it.id == "tab-a" })
+        assertEquals("reported once", emptyList<String>(), secrets.conceal({ it }) { it.id == "tab-a" })
+        secrets.conceal({ it }) { false }
         assertEquals(PRIVATE_FILE_LABEL, secrets.label("a", "secret (1).pdf"))
         assertEquals("secret.pdf", secrets.label("b", "secret.pdf"))
+    }
+
+    /** BUG-069: the copy from when the download began still said "no group". */
+    @Test fun aClosedTabsDownloadFollowsTheGroupItWasLastIn() {
+        val secrets = SecretDownloads()
+        secrets.add(offer("a"))
+        assertEquals(emptyList<String>(), secrets.conceal({ it.copy(parentId = "work") }) { false }) // moved into a group
+        assertEquals(listOf("a"), secrets.conceal({ null }) { it.parentId == "work" }) // closed, then the group is locked
     }
 
     @Test fun aPrivateDownloadIsNeverNamed() {
