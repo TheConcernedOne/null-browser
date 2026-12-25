@@ -7,13 +7,13 @@
 
 $RiskyPatterns = @(
   '^app/schemas/'
-  '/zen/browser/(db|passwords|backup|importer|provider|updates)/'
+  '/zen/browser/(db|passwords|backup|importer|privacy|provider|updates)/'
   'Passcode\w*\.(kt|java)$'
   '/gecko/(Extension\w*|LoginStorage|ZenGeckoSession)\.kt$'
   '/res/xml/'
   '(Password|ImportFirefox|Backup)\w*\.kt$'
   '/(MainActivity|SettingsActivity|ZenBrowserApp)\.kt$'   # permission, passcode and restore code
-  '/(HistoryRules|HistoryViewModel|HistoryEntry|PrivateTabs|TabLocks|RecentlyClosedStore|EngineSettings|SavedLogin|PagePrompts)\.kt$'   # history, private tabs, tracking settings, logins
+  '/(HistoryRules|HistoryViewModel|HistoryEntry|PrivateTabs|TabLocks|RecentlyClosedStore|EngineSettings|SavedLogin|PagePrompts|UploadCopies)\.kt$'   # history, private tabs, tracking settings, logins
   '/(LinkInApps|ExternalLinks|IncomingIntent|DownloadNaming|DownloadList|DownloadsActivity)\.kt$'   # links and file names from outside
   '/(PagePromptUi|DownloadService|DownloadTransfer|DownloadFiles|ThumbnailStore|DownloadsViewModel|ExtensionPromptUi|GeckoPrefs|HistoryActivity)\.kt$'   # page prompts, downloads, stored page thumbnails, extension prompts, gecko prefs, history screen
   '/assets/extensions/'
