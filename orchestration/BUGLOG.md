@@ -423,3 +423,27 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-25 (branch `feat/sessions-data`): `solution`, `js_challenge`, `jsc_token`, `jsc_orig_r` and `captcha` go on reddit.com, its subdomains and redd.it only; saved addresses are cleaned on load as before. Test: `EssentialsTest.redditChallengeParamsGoOnRedditOnly`.
 - tried and failed: none.
 - tags: essentials, privacy, reddit
+
+## BUG-046: A key typed while the address bar auto-completed was lost
+- symptom: typing fast in the address bar sometimes dropped a letter at the moment the host completion appeared (open since v1.1.0).
+- where: `ui/main/ZenChrome.kt` (`BrowserToolbar`), `ui/main/AddressField.kt`, `ui/main/AddressSuggestions.kt`.
+- root cause: the field was value-based and a `LaunchedEffect` wrote the whole completed value a frame after the key, over a newer value that already held the next key.
+- fix: 2026-12-26 (branch `feat/address-field`): state-based `BasicTextField`; the completion is made inside the key's own edit (`InputTransformation`) from a host list kept in memory; a late suggestion result edits the live buffer and only if it still holds the same text. Tests: `AddressSuggestionsTest` (`fastTypingKeepsEveryKeyAndCompletesTheRest`, deletion, paste, www, IDN), `AddressSelectAllTest`. Not tried on a phone.
+- tried and failed: none.
+- tags: address-bar, race, compose
+
+## BUG-047: Toolbar options stacked in two columns at 360dp and 1.3x text, from a guess
+- symptom: the four page buttons in the menu sheet went to 2 columns whenever screen width / font scale was under 320, whether or not the labels fit.
+- where: `ui/main/ZenChrome.kt` (`menuActionColumns`).
+- root cause: the column count came from screen width and font scale, not from the width available and the words to fit.
+- fix: 2026-12-26 (branch `feat/address-field`): 4, 2 or 1 columns from the measured sheet width and the widest word, 12dp padding each side. Test: `MenuActionColumnsTest`.
+- tried and failed: none.
+- tags: menu, layout, font-scale
+
+## BUG-048: New tab page pushed the mark under the status bar with the keyboard up
+- symptom: with the keyboard open and Essentials filling the screen, the mark slid up under the status bar.
+- where: `ui/main/BrowserViewport.kt` (`NewTabPage`).
+- root cause (from the code, not seen on a phone): the page scrolls from the bottom (`reverseScrolling`); the keyboard shrinks the page, the content overflows, and the top (the mark) is the part that leaves the view.
+- fix: 2026-12-26 (branch `feat/address-field`): while the keyboard is visible the page scrolls from the top. Phone check needed.
+- tried and failed: none.
+- tags: new-tab, keyboard, insets
