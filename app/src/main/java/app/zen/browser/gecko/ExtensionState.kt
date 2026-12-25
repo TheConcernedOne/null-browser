@@ -24,6 +24,25 @@ internal fun isExtensionDownload(url: String, contentType: String? = null): Bool
     addonUri(url)?.path?.endsWith(".xpi", true) == true || isAmoInstallUrl(url) ||
         contentType?.substringBefore(';')?.trim().equals("application/x-xpinstall", true)
 
+/** The tab whose page started the add-on install. When a lock hides that tab, the prompt and messages go with it. */
+internal class InstallSource {
+    private var tabId: String? = null
+    var cancelled = false
+        private set
+
+    fun start(tabId: String?) {
+        this.tabId = tabId
+        cancelled = false
+    }
+
+    /** True once, when the tab is hidden. */
+    fun hide(isHidden: (tabId: String) -> Boolean): Boolean {
+        if (cancelled || tabId?.let(isHidden) != true) return false
+        cancelled = true
+        return true
+    }
+}
+
 /** The effective browser action for the visible tab, after applying extension defaults. */
 data class ExtensionBrowserAction(val title: String, val enabled: Boolean, val badgeText: String)
 

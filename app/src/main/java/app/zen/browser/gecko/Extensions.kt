@@ -60,6 +60,7 @@ class Extensions(private val preferences: PreferencesRepository) {
     private var busyId: String? = null
     private var promptHost: Any? = null
     private var nextPromptId = 0L
+    private val installSource = InstallSource()
     private var promptResult: GeckoResult<WebExtension.PermissionPromptResponse>? = null
     private var promptTimeout: Job? = null
 
@@ -96,7 +97,7 @@ class Extensions(private val preferences: PreferencesRepository) {
                     return GeckoResult.fromValue(WebExtension.PermissionPromptResponse(true, true, false))
                 }
                 // Only an AMO install started here may request approval from a resumed prompt host.
-                if (promptHost == null || !_installing.value || promptResult != null) {
+                if (promptHost == null || !_installing.value || promptResult != null || installSource.cancelled) {
                     return GeckoResult.fromValue(WebExtension.PermissionPromptResponse(false, false, false))
                 }
                 val result = GeckoResult<WebExtension.PermissionPromptResponse>()
@@ -304,7 +305,16 @@ class Extensions(private val preferences: PreferencesRepository) {
         install(UBLOCK_INSTALL_URL)
     }
 
-    fun install(url: String) {
+    /** The tab that started the install is hidden by a lock now: decline it, asked already or not, and say nothing. */
+    fun cancelInstallFrom(isHidden: (tabId: String) -> Boolean) {
+        if (!installSource.hide(isHidden)) return
+        _pendingPrompt.value?.let { answerInstall(it.id, false) }
+        _installError.value = null
+    }
+
+    /** [tabId]: the tab whose page asks, null for Settings. */
+    fun install(url: String, tabId: String? = null) {
+        if (!_installing.value) installSource.start(tabId)
         if (!isAmoInstallUrl(url)) {
             _installError.value = "Pocket Zen only installs add-ons from addons.mozilla.org"
             return
@@ -323,7 +333,7 @@ class Extensions(private val preferences: PreferencesRepository) {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    if (_installError.value == null) {
+                    if (_installError.value == null && !installSource.cancelled) {
                         _installError.value = "Couldn't install this add-on. Check your connection and try again."
                     }
                     Log.w(TAG, "Add-on install failed or was cancelled", error)

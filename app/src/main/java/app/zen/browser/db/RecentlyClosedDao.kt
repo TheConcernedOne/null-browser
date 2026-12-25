@@ -38,6 +38,10 @@ interface RecentlyClosedDao {
     @Query("DELETE FROM recently_closed WHERE closedAt >= :since")
     suspend fun deleteSince(since: Long): Int
 
+    /** With the lock of a tab group: a locked tab is never listed. */
+    @Query("DELETE FROM recently_closed WHERE parentId IN (:groupIds)")
+    suspend fun deleteGroups(groupIds: List<String>): Int
+
     @Query("DELETE FROM recently_closed")
     suspend fun clear(): Int
 }
