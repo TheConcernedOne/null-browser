@@ -80,6 +80,7 @@ class ZenBrowserApp : Application(), Configuration.Provider {
         // Once, so the first frame already shows the right toolbar mode (a small local DataStore read).
         if (isMainProcess()) runBlocking { app.zen.browser.prefs.migrateToolbarMode(preferencesRepository) }
         if (isMainProcess()) app.zen.browser.service.Downloads.restore(this)
+        if (isMainProcess()) app.zen.browser.gecko.deleteOldUploads(app.zen.browser.gecko.uploadRoot(this))
         registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             private var started = 0
 
