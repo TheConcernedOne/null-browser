@@ -135,6 +135,7 @@ import app.zen.browser.prefs.PreferencesRepository
 import javax.inject.Inject
 import androidx.lifecycle.asFlow
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class SettingsActivity : ComponentActivity() {

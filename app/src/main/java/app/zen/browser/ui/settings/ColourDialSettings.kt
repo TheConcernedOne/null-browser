@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -205,16 +206,17 @@ internal fun ColourDialSettings(viewModel: SettingsViewModel) {
             Text("Grain", style = MaterialTheme.typography.bodyLarge)
             Text("$grain%", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        val slider = remember { SliderState(grain.toFloat(), 19, 0f..100f) }
+        LaunchedEffect(grain) { slider.value = grain.toFloat() } // also when the colours are reset
         Slider(
-            value = grain.toFloat(),
+            state = slider,
             onValueChange = {
+                slider.value = it
                 grain = it.roundToInt()
                 // The dots on the wheel may only stand for a quick pick, so the ground comes from the saved ones.
                 groundPreview = GroundPreview(chrome.ground, grain / 100f)
             },
             onValueChangeFinished = { viewModel.set(PrefKeys.COLOUR_GRAIN, grain) },
-            valueRange = 0f..100f,
-            steps = 19,
             modifier = Modifier.padding(horizontal = ZenSpacing.l).heightIn(min = ZenSize.touchTarget)
                 .semantics { contentDescription = "Grain"; stateDescription = "$grain percent" },
             thumb = { Box(Modifier.size(28.dp).zenRaised(CircleShape).background(Color.White, CircleShape)) },

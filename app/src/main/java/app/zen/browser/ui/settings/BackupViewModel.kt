@@ -116,7 +116,7 @@ class BackupViewModel @Inject constructor(
     fun openExport() {
         viewModelScope.launch {
             val passcode = prefs.readPasscodeFailClosed()
-            val locked = lockedGroupIds(database.tabDao().getAllFolders(DEFAULT_WORKSPACE_ID).first(), passcode)
+            val locked = lockedGroupIds(database.folderDao().getAllFolders(DEFAULT_WORKSPACE_ID).first(), passcode)
             form = ExportForm(if (locked.isEmpty()) "" else passcode)
         }
     }
