@@ -26,6 +26,11 @@ interface DownloadJobDao {
     @Query("UPDATE download_jobs SET sourceGroupId = :groupId WHERE id = :id")
     suspend fun setSourceGroup(id: String, groupId: String?)
 
+    /** The downloads of locked groups. An open tab's own group counts; a closed tab keeps the group it was last in. */
+    @Query("SELECT job.id FROM download_jobs AS job LEFT JOIN tabs AS source ON source.id = job.sourceTabId " +
+        "WHERE (CASE WHEN source.id IS NULL THEN job.sourceGroupId ELSE source.parentId END) IN (SELECT id FROM tab_folders WHERE isLocked = 1)")
+    suspend fun idsInLockedGroups(): List<String>
+
     @Query("DELETE FROM download_jobs WHERE id = :id")
     suspend fun delete(id: String): Int
 }

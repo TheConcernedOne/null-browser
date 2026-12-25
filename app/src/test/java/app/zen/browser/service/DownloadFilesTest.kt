@@ -4,6 +4,9 @@
 
 package app.zen.browser.service
 
+import java.util.concurrent.Callable
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -30,5 +33,27 @@ class DownloadFilesTest {
         assertFalse(orphan.exists())
         assertEquals("notes (1).zenpart", folder.publish(paused, name).name)
         assertEquals("no download can be called like the folder", "partial", sanitizeFileName(".partial"))
+    }
+
+    @Test fun downloadsThatFinishTogetherKeepTheirOwnFile() {
+        val count = 8
+        val pool = Executors.newFixedThreadPool(count)
+        try {
+            repeat(50) { round ->
+                val together = CyclicBarrier(count)
+                val files = pool.invokeAll(List(count) { index ->
+                    Callable {
+                        val folder = DownloadFolder(tmp.root) // each download has its own
+                        together.await()
+                        val file = folder.create("$round.txt").apply { writeText("$index") }
+                        together.await()
+                        folder.publish(file, "$round.txt")
+                    }
+                }).map { it.get() }
+                assertEquals(List(count) { "$it" }, files.map { it.readText() })
+            }
+        } finally {
+            pool.shutdownNow()
+        }
     }
 }

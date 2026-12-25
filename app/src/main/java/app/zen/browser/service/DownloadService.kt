@@ -28,6 +28,8 @@ import app.zen.browser.db.ZenDatabase
 import app.zen.browser.model.DownloadJob
 import app.zen.browser.model.DownloadJobState
 import app.zen.browser.model.Tab
+import app.zen.browser.prefs.PreferencesRepositoryImpl
+import app.zen.browser.prefs.readPasscodeFailClosed
 import app.zen.browser.ui.downloads.DownloadsActivity
 import app.zen.browser.ui.main.await
 import java.io.IOException
@@ -99,8 +101,12 @@ data class Download(
     /** What lists and buttons call it. */
     val name: String get() = if (secret) PRIVATE_FILE_LABEL else job.fileName
 
-    /** A blob:, data: or PDF download cannot be asked for again. */
-    val canPause: Boolean get() = job.url.startsWith("https://", ignoreCase = true) || job.url.startsWith("http://", ignoreCase = true)
+    /**
+     * A blob:, data: or PDF download cannot be asked for again. Nor can one of a tab with its own cookie jar (a locked
+     * private tab): it could only be asked for without cookies.
+     */
+    val canPause: Boolean get() = (fetchFlags and GeckoWebExecutor.FETCH_FLAGS_ANONYMOUS) == 0 &&
+        (job.url.startsWith("https://", ignoreCase = true) || job.url.startsWith("http://", ignoreCase = true))
 }
 
 sealed interface DownloadResult {
@@ -155,6 +161,19 @@ internal class SecretDownloads {
     }
 
     fun forget(id: String) { origins -= id; secret -= id; cleared -= id }
+}
+
+/**
+ * The stored downloads that can go on. The others lose their row: the file is gone or was finished just before the
+ * process died, or the group was locked just before. Without a passcode a stored lock has no effect.
+ */
+internal suspend fun recoverJobs(dao: DownloadJobDao, files: PartialFiles, hasPasscode: Boolean): List<DownloadJob> {
+    val locked = if (hasPasscode) dao.idsInLockedGroups() else emptyList()
+    return dao.observeAll().first().mapNotNull { job ->
+        val size = if (job.id in locked) null else files.size(job.destinationUri)
+        if (size == null) dao.delete(job.id)
+        size?.let { job.copy(bytesDone = minOf(job.bytesDone, it)) }
+    }
 }
 
 /**
@@ -281,11 +300,7 @@ object Downloads {
     @Synchronized
     fun restore(context: Context): Job = restoring ?: store(context) { dao ->
         val files = DownloadFiles(context)
-        val jobs = dao.observeAll().first().mapNotNull { job ->
-            val size = files.size(job.destinationUri)
-            if (size == null) dao.delete(job.id)
-            size?.let { job.copy(bytesDone = minOf(job.bytesDone, it)) }
-        }
+        val jobs = recoverJobs(dao, files, PreferencesRepositoryImpl(context).readPasscodeFailClosed().isNotEmpty())
         jobs.forEach { secrets.restore(it); show(Download(it, running = false)) }
         DownloadService.cancelNotificationsExcept(context, jobs.map { it.id }.toSet())
         files.deleteOrphans(jobs.map { it.destinationUri })
