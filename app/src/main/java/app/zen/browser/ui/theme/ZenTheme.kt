@@ -31,6 +31,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
@@ -384,14 +385,22 @@ private val ZenShapes = Shapes(
 /** Style for the address field; matches bodyLarge but never scales below a readable size. */
 val AddressTextStyle = TextStyle(fontFamily = ZenTextFont, fontSize = 16.sp, lineHeight = 22.sp)
 
+/** The dots and grain last read, kept for the process: a new activity's first frame has not read the preferences yet. */
+private object LastGround {
+    var dots: String? = null
+    var grain = 0
+}
+
 @Composable
 fun ZenTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val prefs = remember(context) { (context.applicationContext as ZenBrowserApp).preferencesRepository }
     val modePref by remember(prefs) { prefs.observe(PrefKeys.THEME, ThemeMode.DEFAULT.pref) }.observeAsState()
     val accentPref by remember(prefs) { prefs.observe(PrefKeys.PALETTE, ZenAccent.DEFAULT.pref) }.observeAsState()
-    val dotsPref by remember(prefs) { prefs.observe(PrefKeys.COLOUR_DOTS, "") }.observeAsState()
-    val grain by remember(prefs) { prefs.observe(PrefKeys.COLOUR_GRAIN, 0) }.observeAsState(0)
+    val dotsPref by remember(prefs) { prefs.observe(PrefKeys.COLOUR_DOTS, "") }.observeAsState(LastGround.dots)
+    val grain by remember(prefs) { prefs.observe(PrefKeys.COLOUR_GRAIN, 0) }.observeAsState(LastGround.grain)
+    // The next activity starts with these, so its ground is tinted from the first frame.
+    SideEffect { LastGround.dots = dotsPref; LastGround.grain = grain }
     val reduceMotionPref by remember(prefs) { prefs.observe(PrefKeys.REDUCE_MOTION, false) }.observeAsState(false)
 
     val dark = when (ThemeMode.fromPref(modePref)) {

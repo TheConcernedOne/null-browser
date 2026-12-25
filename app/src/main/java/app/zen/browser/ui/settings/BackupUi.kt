@@ -64,6 +64,7 @@ import app.zen.browser.ui.main.PocketZenMark
 import app.zen.browser.ui.main.zenGround
 import app.zen.browser.ui.theme.ZenBottomSheet
 import app.zen.browser.ui.theme.ZenButton
+import app.zen.browser.ui.theme.ZenButtonPair
 import app.zen.browser.ui.theme.ZenSpacing
 import app.zen.browser.ui.theme.ZenTextField
 import java.text.DateFormat
@@ -199,10 +200,7 @@ private fun BackupSheet(title: String, onDismiss: () -> Unit, content: @Composab
 
 @Composable
 private fun SheetButtons(confirm: String, enabled: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = ZenSpacing.s), Arrangement.spacedBy(ZenSpacing.s)) {
-        ZenButton(onDismiss, Modifier.weight(1f).heightIn(min = 56.dp)) { Text("Cancel") }
-        ZenButton(onConfirm, Modifier.weight(1f), main = true, enabled = enabled) { Text(confirm) }
-    }
+    Box(Modifier.padding(top = ZenSpacing.s)) { ZenButtonPair("Cancel", onDismiss, confirm, onConfirm, enabled) }
 }
 
 @Composable

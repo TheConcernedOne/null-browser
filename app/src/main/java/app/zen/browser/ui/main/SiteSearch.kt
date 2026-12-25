@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.defaultMinSize
@@ -33,6 +35,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.zen.browser.ui.theme.ZenRadius
@@ -121,10 +124,11 @@ fun SiteSearchChip(site: SearchSite, onExit: () -> Unit, modifier: Modifier = Mo
         contentAlignment = Alignment.Center,
     ) {
         val shape = RoundedCornerShape(ZenRadius.pill)
-        Row(Modifier.height(32.dp).zenRaised(shape).clip(shape).padding(start = 10.dp, end = 6.dp),
+        Row(Modifier.heightIn(min = 32.dp).zenRaised(shape).clip(shape).padding(start = 10.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ZenSpacing.xs)) {
             SiteMark(site, 16.dp)
-            Text(site.name, style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
+            Text(site.name, Modifier.widthIn(max = 120.dp), style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
             Icon(Icons.Default.Close, contentDescription = null, Modifier.size(16.dp))
         }
     }
