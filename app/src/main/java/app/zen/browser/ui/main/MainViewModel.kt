@@ -242,6 +242,8 @@ class MainViewModel @Inject constructor(
         if (downloadOfferTab?.let(::isHidden) == true) cancelDownload()
         for ((id, session) in sessions) session.allowExtensionInstall = !isHiddenTab(id)
         getApplication<ZenBrowserApp>().extensions.cancelInstallFrom(::isHiddenTab)
+        // [_launchedPagePrompt] stays until its picker returns, or that late answer could go to the next prompt.
+        dismissHiddenPrompts(pendingPagePrompts, ::isHiddenTab)
         // Changing the tab closes its Glance card too.
         if (anyTab(_currentTabId.value)?.let(::isHidden) == true) showTab(tabs.maxByOrNull { it.lastAccessed })
     }
@@ -320,15 +322,17 @@ class MainViewModel @Inject constructor(
         locksChanged()
     }
 
-    /** Stores the first passcode and uses it at once, so a lock can follow. False when there is one already. */
+    /** Stores the first passcode and uses it at once, so a lock can follow. False when there is one already or it could not be stored. */
     suspend fun setFirstPasscode(input: String): Boolean {
         val hash = withContext(Dispatchers.Default) { hashPasscode(input) }
         if (locks.passcode.isNotEmpty()) return false
-        prefs.savePasscode(hash)
-        setLockAllPrivate(prefs.get(PrefKeys.LOCK_ALL_PRIVATE_TABS, true))
-        locks.setPasscode(hash)
-        locksChanged()
-        return true
+        val stored = storeLockChange({ prefs.savePasscode(hash); prefs.get(PrefKeys.LOCK_ALL_PRIVATE_TABS, true) }) { lockAll ->
+            setLockAllPrivate(lockAll)
+            locks.setPasscode(hash)
+            locksChanged()
+        }
+        if (!stored) _events.tryEmit(BrowserEvent.Message("Couldn't save the passcode. Try again."))
+        return stored
     }
 
     /** Every tab group row. The locks hear of a change before anything that shows groups or their tabs does. */
@@ -608,7 +612,7 @@ class MainViewModel @Inject constructor(
     }
 
     /** System picker results belong to the launching request, even after rotation or switching tabs. */
-    fun pagePromptById(id: String): PagePrompt? = pendingPagePrompts.values.asSequence().flatten().firstOrNull { it.id == id }
+    fun pagePromptById(id: String): PagePrompt? = answerablePrompt(pendingPagePrompts, id, ::isHiddenTab)
 
     val searchEngine: StateFlow<String> = prefState(PrefKeys.SEARCH_ENGINE, "duckduckgo")
     val searchCustomTemplate: StateFlow<String> = prefState(PrefKeys.SEARCH_CUSTOM_TEMPLATE, "")
@@ -1475,11 +1479,14 @@ class MainViewModel @Inject constructor(
         return true
     }
 
-    /** Makes a locked group an ordinary one. Needs the passcode, unless the group is open. */
+    /**
+     * Makes a locked group an ordinary one. Needs the passcode, unless the group is open; false when that did not open it.
+     * If the change cannot be stored the group stays locked and a message says so.
+     */
     suspend fun removeLock(groupId: String, input: String = ""): Boolean {
         if (!opens(groupId, input)) return false
-        folderDao.setFolderLocked(groupId, false)
-        locks.forgetGroupLock(groupId)
+        val stored = storeLockChange({ folderDao.setFolderLocked(groupId, false) }) { locks.forgetGroupLock(groupId) }
+        if (!stored) _events.tryEmit(BrowserEvent.Message("Couldn't remove the lock. Try again."))
         return true
     }
 

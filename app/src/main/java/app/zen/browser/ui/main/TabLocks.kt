@@ -8,9 +8,11 @@ import app.zen.browser.model.Tab
 import app.zen.browser.model.TabFolder
 import app.zen.browser.prefs.PASSCODE_UNREADABLE
 import app.zen.browser.prefs.PasscodeChecker
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 
 /** The key of the locked private tabs. The key of a locked tab group is its id (a UUID, so never this). */
 const val PRIVATE_LOCK = "private"
@@ -229,6 +231,16 @@ class TabLocks(
         lockings++
         set(_state.value.copy(open = emptySet()))
     }
+}
+
+/**
+ * Stores a lock change and then [apply]s it in memory. Closing the screen that asked cancels neither, so the two cannot
+ * differ. False when it could not be stored; then nothing is applied.
+ */
+internal suspend fun <T> storeLockChange(store: suspend () -> T, apply: (T) -> Unit): Boolean = withContext(NonCancellable) {
+    val stored = try { store() } catch (_: Exception) { return@withContext false }
+    apply(stored)
+    true
 }
 
 /** How many private tabs are open in each set, and whether the locked ones may be shown. */

@@ -8,13 +8,17 @@ import app.zen.browser.db.RecentlyClosedDao
 import app.zen.browser.model.RecentlyClosedTab
 import app.zen.browser.model.Tab
 import app.zen.browser.model.toRecentlyClosed
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 const val RECENTLY_CLOSED_LIMIT = 25
 const val RECENTLY_CLOSED_MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000
+private const val EXPIRY_CHECK_MS = 60_000L
 
 /**
  * Recently closed tabs, kept in Room so they survive a restart: the last [RECENTLY_CLOSED_LIMIT] closed in the last 30
@@ -24,7 +28,17 @@ const val RECENTLY_CLOSED_MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000
 internal class RecentlyClosedStore(private val dao: RecentlyClosedDao, private val clock: () -> Long = System::currentTimeMillis) {
     private val writes = Mutex()
 
-    val tabs: Flow<List<Tab>> = dao.observeAll().map { rows -> rows.filter { it.closedAt >= oldest() }.map { it.toTab() } }
+    /** Also emits when an entry gets too old while the list stays open. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val tabs: Flow<List<Tab>> = dao.observeAll().transformLatest { rows ->
+        while (true) {
+            val listed = rows.filter { it.closedAt >= oldest() }
+            emit(listed.map { it.toTab() })
+            val nextExpiry = (listed.minOfOrNull { it.closedAt } ?: break) + RECENTLY_CLOSED_MAX_AGE_MS + 1
+            // At most a minute: delay() stands still while the phone sleeps, the clock does not.
+            delay((nextExpiry - clock()).coerceAtMost(EXPIRY_CHECK_MS))
+        }
+    }.distinctUntilChanged()
 
     private fun oldest() = clock() - RECENTLY_CLOSED_MAX_AGE_MS
 

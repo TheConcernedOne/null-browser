@@ -9,7 +9,9 @@ import app.zen.browser.model.TabFolder
 import app.zen.browser.prefs.CloseInactiveTabs
 import app.zen.browser.prefs.PASSCODE_UNREADABLE
 import app.zen.browser.prefs.PasscodeChecker
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -334,6 +336,28 @@ class TabLocksTest {
         val unknown = starting.state.value
         starting.setGroups(groups)
         assertFalse(starting.state.value.hidesMoreThan(unknown)) // they were hidden already
+    }
+
+    /** "Remove lock" and the first passcode, asked from a sheet that closes while the change is being stored. */
+    @Test fun aLockChangeFinishesWhenItsSheetCloses() = runTest {
+        val reached = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val done = mutableListOf<String>()
+        val sheet = launch {
+            storeLockChange({ reached.complete(Unit); gate.await(); done += "stored" }) { done += "applied" }
+            done += "lock that was asked for"
+        }
+        reached.await()
+        sheet.cancel()
+        gate.complete(Unit)
+        sheet.join()
+        assertEquals(listOf("stored", "applied", "lock that was asked for"), done)
+    }
+
+    @Test fun aLockChangeThatCannotBeStoredIsNotApplied() = runTest {
+        var applied = false
+        assertFalse(storeLockChange<Unit>({ throw IllegalStateException("disk full") }) { applied = true })
+        assertFalse(applied)
     }
 
     @Test fun ordinaryPrivateTabsNeedThePasscodeOnlyWithLockAll() {

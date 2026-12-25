@@ -151,6 +151,7 @@ internal fun LockPromptUi(prompt: LockPrompt, locks: TrayLocks, onPrompt: (LockP
             onDismiss = { onPrompt(null) },
             onTurnOff = {},
             onSave = { input ->
+                // Once this returns, the lock below follows even if the dialog has closed meanwhile: nothing here suspends.
                 locks.onFirstPasscode(input)
                 prompt.groupId?.let(locks.onLockGroup)
                 if (prompt.tabIds.isNotEmpty()) locks.onLockTabs(prompt.tabIds)
