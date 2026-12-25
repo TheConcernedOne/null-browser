@@ -480,6 +480,14 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - tried and failed: none.
 - tags: privacy, downloads, notifications, locks
 
+## BUG-053: Clearing history in Settings left pictures of closed tabs on disk
+- symptom: none visible; the page pictures of closed tabs stayed in the cache folder until the next start.
+- where: `privacy/ClearOnExit.kt` (`clearBrowsingData`).
+- root cause: the shared clear deleted the closed-tab rows but had no thumbnail store.
+- fix: 2026-12-25 (branch `feat/tab-locks`): it gets the process-wide store and deletes every picture without an open tab (`clearHistory`). Test: `ExitClearTest.clearingHistoryTakesPicturesOfClosedTabsAtOnce`.
+- tried and failed: none.
+- tags: privacy, history, thumbnails
+
 ## BUG-054: A Glance opened from a locked tab named its page in the media notification
 - symptom: none seen; found in the code while merging. Media playing on the card, or on its page while a tab took it over, showed title and site.
 - where: `ui/main/MainViewModel.kt` (the collector behind `MediaPlaybackController.setLockedTabs`).

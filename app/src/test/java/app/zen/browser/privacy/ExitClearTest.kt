@@ -170,6 +170,22 @@ class ExitClearTest {
         assertFalse(pending.exists())
     }
 
+    /** Settings > Delete browsing data too, which is not followed by a start that would sweep them. */
+    @Test fun clearingHistoryTakesPicturesOfClosedTabsAtOnce() = runBlocking<Unit> {
+        addTab("open")
+        database.recentlyClosedDao().insert(listOf(
+            Tab(id = "closed", url = "https://closed.example/").toRecentlyClosed(closedAt = 1, sessionState = null)!!))
+        val folder = File(context.cacheDir, "thumbnails").apply { mkdirs() }
+        listOf("open", "closed").forEach { File(folder, "$it.webp").writeText("x") }
+
+        assertTrue(clearHistory(database, ThumbnailStore(context)))
+
+        assertFalse(File(folder, "closed.webp").exists())
+        assertTrue(File(folder, "open.webp").exists())
+        assertTrue(database.recentlyClosedDao().observeAll().first().isEmpty())
+        assertEquals(setOf("open"), tabIds())
+    }
+
     @Test fun lockedGroupsLoseTheirTabsPicturesAndClosedTabsToo() = runBlocking<Unit> {
         assertTrue(start())
         database.folderDao().insertFolder(TabFolder(id = "locked", title = "Locked", isLocked = true))

@@ -285,7 +285,7 @@ class SettingsViewModel @Inject constructor(
         _deleting.value = true
         viewModelScope.launch {
             try {
-                val failed = clearBrowsingData(getApplication<ZenBrowserApp>().geckoRuntime, database, selected)
+                val failed = getApplication<ZenBrowserApp>().let { clearBrowsingData(it.geckoRuntime, database, it.thumbnails, selected) }
                 if (ClearTarget.PERMISSIONS in selected && ClearTarget.PERMISSIONS !in failed) prefs.update(PrefKeys.DESKTOP_SITES, "")
                 _clearResult.value = ClearResult(ClearTarget.OPEN_TABS in selected, failed)
             } finally {

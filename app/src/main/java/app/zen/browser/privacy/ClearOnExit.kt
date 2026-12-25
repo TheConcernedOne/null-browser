@@ -63,7 +63,9 @@ fun itemsToEnable(current: Set<ExitClearItem>): Set<ExitClearItem> = current.ifE
  * Deletes the chosen browsing data and returns the targets that failed. The one body behind the manual
  * "Delete browsing data" button and Clear on exit. Open tabs are not handled here.
  */
-suspend fun clearBrowsingData(runtime: GeckoRuntime, database: ZenDatabase, selected: Set<ClearTarget>): List<ClearTarget> {
+suspend fun clearBrowsingData(
+    runtime: GeckoRuntime, database: ZenDatabase, thumbnails: ThumbnailStore, selected: Set<ClearTarget>,
+): List<ClearTarget> {
     val failed = mutableListOf<ClearTarget>()
     val flags = browsingDataFlags(selected)
     if (flags != 0L) {
@@ -77,7 +79,7 @@ suspend fun clearBrowsingData(runtime: GeckoRuntime, database: ZenDatabase, sele
     }
     if (ClearTarget.HISTORY in selected) {
         try {
-            withContext(Dispatchers.IO) { database.historyDao().deleteAll(); database.recentlyClosedDao().clear() }
+            if (!clearHistory(database, thumbnails)) failed += ClearTarget.HISTORY
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -94,6 +96,13 @@ suspend fun clearBrowsingData(runtime: GeckoRuntime, database: ZenDatabase, sele
         }
     }
     return failed
+}
+
+/** Visits, closed tabs, and the page pictures of tabs that are not open. False when a picture is left. */
+internal suspend fun clearHistory(database: ZenDatabase, thumbnails: ThumbnailStore): Boolean = withContext(Dispatchers.IO) {
+    database.historyDao().deleteAll()
+    database.recentlyClosedDao().clear()
+    thumbnails.deleteExcept(database.tabDao().allTabs().mapTo(HashSet()) { it.id })
 }
 
 private suspend fun clearEngineData(runtime: GeckoRuntime, flags: Long) = suspendCancellableCoroutine<Unit> { continuation ->
