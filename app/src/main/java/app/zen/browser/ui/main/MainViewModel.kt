@@ -1635,22 +1635,6 @@ internal fun tabTitleFor(title: String, url: String?): String? = when {
     else -> displayHost(url).ifBlank { null }
 }
 
-/** Normal metadata only, retained until process death even if the browser activity is finished and reopened. */
-internal object RecentlyClosedStore {
-    val tabs = MutableStateFlow<List<Tab>>(emptyList())
-    val states = mutableMapOf<String, GeckoSession.SessionState?>()
-
-    /** Clear on exit: closed tabs keep URLs, titles and page state, so they go with history and open tabs. */
-    fun clear() {
-        tabs.value = emptyList()
-        states.clear()
-    }
-}
-
-/** Newest close batch first; within a batch, the most recently used tab first. Private metadata never enters it. */
-internal fun recentlyClosedTabs(previous: List<Tab>, closing: List<Tab>): List<Tab> =
-    (closing.sortedByDescending { it.lastAccessed } + previous).filterNot { it.isIncognito }.distinctBy { it.id }.take(10)
-
 /** Only a fresh tab's initial document download may remove the tab; explicit Save link/image never does. */
 internal fun shouldCloseDownloadTab(
     openedForUrl: Boolean,
