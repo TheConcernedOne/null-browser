@@ -899,3 +899,123 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-25: the list is computed again at the next expiry, and at least every minute, because `delay()` stands still while the phone sleeps.
 - test: `RecentlyClosedStoreTest.anEntryLeavesTheOpenListWhenItExpires`.
 - tags: recently-closed, privacy, flow
+
+## BUG-100: a crafted backup could freeze the app at every start
+- status: FIXED (v1.2.0, before the release).
+- symptom: none seen; the app would hang at start for good.
+- where: `ui/main/RecentlyClosedStore.kt` (`tabs`), `backup/BackupRestore.kt` (`copyTable`).
+- found by: the third release audit.
+- root cause: closing time + 30 days overflowed, so `delay()` got a negative number and the loop (from BUG-099) spun on Main; restore copied numbers unchecked.
+- fix: 2026-12-25: the wait is overflow-free and 1 to 60 s; restored times are kept within 0..now and other numbers within 1e9.
+- test: `RecentlyClosedStoreTest.aClosingTimeInTheFutureDoesNotKeepTheListBusy`, `BackupRestoreTest.numbersOutOfRangeAreBroughtBackIntoIt`.
+- tags: backup, restore, recently-closed, anr, overflow
+
+## BUG-101: a restored Clear on exit choice could hold any text
+- status: FIXED (v1.2.0, before the release).
+- symptom: none seen; up to 1 MB of junk in the settings.
+- where: `backup/BackupRestore.kt` (`buildSettings`).
+- found by: the third release audit.
+- root cause: the set was checked by key and type, not by value (as BUG-093).
+- fix: 2026-12-25: only `ExitClearItem` values are kept.
+- test: `BackupRestoreTest.onlyKnownItemsOfClearOnExitComeBack`.
+- tags: backup, restore, settings
+
+## BUG-102: the export password stayed in memory when the file could not be opened
+- status: FIXED (v1.2.0, before the release).
+- symptom: none seen.
+- where: `ui/settings/BackupViewModel.kt` (`saveBackup`).
+- found by: the third release audit.
+- root cause: the wipe was inside the write step, which is skipped when opening the file fails (as BUG-094).
+- fix: 2026-12-25: wiped when the save job ends, however it ends.
+- test: `BackupExportTest.thePasswordIsWipedWhenTheFileCannotBeOpened`.
+- tags: backup, password, privacy
+
+## BUG-103: a failed restore that could not be undone opened mixed data
+- status: FIXED (v1.2.0, before the release).
+- symptom: none seen; half old, half restored data, and a later start could overwrite newer changes.
+- where: `backup/DbBackup.kt` (`rollBack`, `restorePendingOnStart`, `undoUnfinished`).
+- found by: the third release audit.
+- root cause: the failed undo was only logged and the start went on; the undo trusted the marker text.
+- fix: 2026-12-25: the undo is tried again before anything opens the data, else the app does not start; old copies are put back whatever the marker says; the marker is synced to disk.
+- test: `BackupRestoreTest.theAppDoesNotStartOnARestoreThatCannotBeUndone`, `DbBackupTest.restore_withADamagedMarker_putsTheOriginalsBack`.
+- tags: backup, restore, startup, data-loss
+
+## BUG-104: an export could include locked groups after the passcode changed
+- status: FIXED (v1.2.0, before the release).
+- symptom: none seen.
+- where: `ui/settings/BackupViewModel.kt` (`Export`), `backup/DbBackup.kt` (`stageSanitised`).
+- found by: the third release audit.
+- root cause: only a yes/no was kept from the passcode check, while the database is copied after the file picker returns.
+- fix: 2026-12-25: the verified hash goes along and must equal the stored one at copy time, else the export fails.
+- test: `BackupSanitiseTest.nothingIsExportedOnAPasscodeThatIsNoLongerTheOne`.
+- tags: backup, export, locks, passcode
+
+## BUG-105: a second suggested password for a site replaced the first
+- status: FIXED (v1.2.0, before the release).
+- symptom: none seen; a password saved without a user name was overwritten by the next suggestion on the same site.
+- where: `passwords/LoginRepository.kt` (`existing`).
+- found by: the third release audit.
+- root cause: suggested logins have neither user name nor form action, so all of a site matched each other.
+- fix: 2026-12-25: only the same password makes two of them the same login.
+- test: `LoginRepositoryTest.aSecondGeneratedPasswordNeverReplacesTheFirst`.
+- tags: passwords, data-loss
+
+## BUG-106: a passcode that could not be saved was treated as saved
+- status: FIXED (v1.2.0, before the release).
+- symptom: none seen; with full storage a group looked locked but opened without a passcode after a restart.
+- where: `prefs/PreferencesRepositoryImpl.kt` (`update`), `prefs/PasscodeLock.kt` (`savePasscode`), `ui/settings/SettingsViewModel.kt` (`storePasscode`).
+- found by: the third release audit.
+- root cause: `update` swallows IOException, so the callers' error handling never ran.
+- fix: 2026-12-25: `savePasscode` uses the throwing `updateOrThrow`; `storePasscode` reports a failure and locks the groups again.
+- test: `PreferencesRepositoryImplTest.aPasscodeThatCannotBeStoredThrows`, `StorePasscodeTest.aFailedWriteIsReportedAndKeepsTheLocks`.
+- tags: locks, passcode, datastore
+
+## BUG-107: an unlocked locked private tab could start an add-on install
+- status: FIXED (v1.2.0, before the release).
+- symptom: none seen.
+- where: `ui/main/MainViewModel.kt` (`locksChanged`, `sessionFor`), `ui/main/TabLocks.kt`.
+- found by: the third release audit.
+- root cause: the guard of BUG-095 looked only at visibility, and a new session started with it on.
+- fix: 2026-12-25: `LockState.mayInstallFrom` is used on every lock change and for every session before its page loads.
+- test: `TabLocksTest.aLockedPrivateTabNeverStartsAnInstall`.
+- tags: extensions, private-tabs, locks
+
+## BUG-108: a stopped download could show its name after its tab moved, closed, and the new group was locked
+- status: FIXED (v1.2.0, before the release).
+- symptom: none seen.
+- where: `db/DownloadJobDao.kt`, `db/RecentlyClosedDao.kt` (`close`), `ui/main/MainViewModel.kt`.
+- found by: the third release audit.
+- root cause: the download's group was written in a separate, queued update.
+- fix: 2026-12-25: closing a tab first writes its group to its stored downloads, in the same transaction.
+- test: `DownloadRecoveryTest.aTabMovedAndClosedJustBeforeTheKillStillHidesItsDownload`.
+- tags: downloads, locks, privacy, room
+
+## BUG-109: a download paused before it had a file disappeared at restart
+- status: FIXED (v1.2.0, before the release).
+- symptom: none seen.
+- where: `service/DownloadService.kt` (`recoverJobs`, `launchRun`).
+- found by: the third release audit.
+- root cause: an empty file address was read as "the file is gone".
+- fix: 2026-12-25: an empty address with 0 bytes is kept and starts from zero.
+- test: `DownloadRecoveryTest.aDownloadPausedBeforeItHadAFileStartsFromZero`.
+- tags: downloads, recovery
+
+## BUG-110: "Remove lock" closed its sheet as a success when the write failed
+- status: FIXED (v1.2.0, before the release).
+- symptom: none seen.
+- where: `ui/main/MainViewModel.kt` (`removeLock`), `ui/main/TabLocks.kt` (`removeGroupLock`), `ui/main/LockSheets.kt`.
+- found by: the third release audit.
+- root cause: it returned true whatever the write did, and did not check the row count.
+- fix: 2026-12-25: it says what happened; on a failure the sheet stays open with the reason.
+- test: `RemoveGroupLockTest.nothingChangedIsNotASuccess`, `LockedTrayTest.onlyARemovedLockClosesThePasscodeSheet`.
+- tags: locks, room, sheets
+
+## BUG-111: two waiting builds could both take a stale build lock
+- status: FIXED (v1.2.0, before the release).
+- symptom: none seen; two builds at once run out of memory.
+- where: `orchestration/bin/gradle-lock.ps1`.
+- found by: the third release audit.
+- root cause: a stale lock folder was read and deleted in separate steps (also after BUG-096).
+- fix: 2026-12-25: the lock is a file Windows holds open and closes when its process ends, so it is never stale.
+- test: checked by hand with a killed owner.
+- tags: build, windows
