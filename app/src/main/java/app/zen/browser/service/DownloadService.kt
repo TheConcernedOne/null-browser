@@ -117,10 +117,25 @@ sealed interface DownloadResult {
 internal class SecretDownloads {
     private val origins = ConcurrentHashMap<String, Tab>()
     private val secret = ConcurrentHashMap.newKeySet<String>()
+    /** Running downloads whose history was cleared: stopping them must not store them again. */
+    private val cleared = ConcurrentHashMap.newKeySet<String>()
 
     fun add(offer: DownloadOffer) {
         offer.tab?.let { origins[offer.id] = it }
         if (offer.secret) secret += offer.id
+    }
+
+    /** A stored download of an earlier process. */
+    fun restore(job: DownloadJob) {
+        job.sourceTabId?.let { origins[job.id] = Tab(id = it, parentId = job.sourceGroupId) }
+    }
+
+    fun historyCleared(id: String) { cleared += id }
+
+    /** What may be stored of a stopped [job], with where it came from; null when nothing may. */
+    fun toStore(job: DownloadJob): DownloadJob? = when {
+        job.id in secret || job.id in cleared -> null
+        else -> origins[job.id]?.let { job.copy(sourceTabId = it.id, sourceGroupId = it.parentId) } ?: job
     }
 
     operator fun contains(id: String) = id in secret
@@ -128,14 +143,18 @@ internal class SecretDownloads {
 
     /**
      * The downloads that [hides] makes secret now. [current] is a tab as it is now, null once it is closed: a closed tab
-     * keeps the group it was last in, so locking that group later still hides its download.
+     * keeps the group it was last in, so locking that group later still hides its download. [moved] hears of each download
+     * whose tab is in another group now.
      */
-    fun conceal(current: (Tab) -> Tab?, hides: (Tab) -> Boolean): List<String> {
-        origins.replaceAll { _, tab -> current(tab) ?: tab }
+    fun conceal(current: (Tab) -> Tab?, moved: (id: String, groupId: String?) -> Unit = { _, _ -> }, hides: (Tab) -> Boolean): List<String> {
+        for ((id, tab) in origins) {
+            val now = current(tab) ?: continue
+            if (origins.replace(id, now) != null && now.parentId != tab.parentId) moved(id, now.parentId)
+        }
         return origins.filter { hides(it.value) }.keys.filter(secret::add)
     }
 
-    fun forget(id: String) { origins -= id; secret -= id }
+    fun forget(id: String) { origins -= id; secret -= id; cleared -= id }
 }
 
 /**
@@ -158,8 +177,6 @@ object Downloads {
     internal var stopRunning: (() -> Unit)? = null
     internal var refreshNotification: (() -> Unit)? = null
     internal val secrets = SecretDownloads()
-    /** Running downloads whose history was cleared: stopping them must not store them again. Until [remove]. */
-    private val forgotten = ConcurrentHashMap.newKeySet<String>()
 
     /** MimeTypeMap first, then the built-in table. */
     val mimeLookup = object : MimeLookup {
@@ -223,15 +240,18 @@ object Downloads {
             }
         }
 
-    /** Keeps a stopped download, across a restart too if [keep] and it is not secret. */
+    /** Keeps a stopped download, across a restart too if [keep] and [SecretDownloads.toStore] allows it. */
     internal fun stopped(context: Context, download: Download, keep: Boolean = true) {
         show(download.copy(running = false))
-        if (keep) store(context) { if (download.job.id !in secrets && download.job.id !in forgotten) it.upsert(download.job) }
+        if (keep) store(context) { dao -> secrets.toStore(download.job)?.let { dao.upsert(it) } }
     }
 
     /** Call when a lock or a tab's group changed: what is locked now loses its stored job and its name. Main thread. */
     fun conceal(context: Context, current: (Tab) -> Tab?, hides: (Tab) -> Boolean) {
-        for (id in secrets.conceal(current, hides)) {
+        val restored = restore(context)
+        // The stored downloads are still being read: again when they are known.
+        if (!restored.isCompleted) restored.invokeOnCompletion { scope.launch(Dispatchers.Main) { conceal(context, current, hides) } }
+        for (id in secrets.conceal(current, { id, group -> store(context) { it.setSourceGroup(id, group) } }, hides)) {
             store(context) { it.delete(id) }
             _active.update { list -> list.map { if (it.job.id == id) it.copy(secret = true) else it } }
             DownloadService.cancelNotification(context, id)
@@ -243,7 +263,6 @@ object Downloads {
     internal fun remove(context: Context, id: String) {
         _active.update { list -> list.filterNot { it.job.id == id } }
         secrets.forget(id)
-        forgotten -= id
         store(context) { it.delete(id) }
     }
 
@@ -267,7 +286,7 @@ object Downloads {
             if (size == null) dao.delete(job.id)
             size?.let { job.copy(bytesDone = minOf(job.bytesDone, it)) }
         }
-        jobs.forEach { show(Download(it, running = false)) }
+        jobs.forEach { secrets.restore(it); show(Download(it, running = false)) }
         DownloadService.cancelNotificationsExcept(context, jobs.map { it.id }.toSet())
         files.deleteOrphans(jobs.map { it.destinationUri })
     }.also { restoring = it }
@@ -285,7 +304,7 @@ object Downloads {
     suspend fun forget(context: Context, matches: (DownloadJob) -> Boolean) {
         restore(context).join()
         for (download in _active.value.filter { !it.isPrivate && matches(it.job) }) {
-            if (download.running) { forgotten += download.job.id; store(context) { it.delete(download.job.id) } } else discard(context, download.job.id)
+            if (download.running) { secrets.historyCleared(download.job.id); store(context) { it.delete(download.job.id) } } else discard(context, download.job.id)
         }
         rows.withLock { }
     }

@@ -91,6 +91,9 @@ class RecentlyClosedDaoTest {
 
         assertEquals(later, jobs.get("j"))
         assertEquals(listOf(later), jobs.observeAll().first())
+        jobs.setSourceGroup("j", "work")
+        jobs.setSourceGroup("not stored", "work")
+        assertEquals(listOf(later.copy(sourceGroupId = "work")), jobs.observeAll().first())
         jobs.delete("j")
         assertNull(jobs.get("j"))
     }

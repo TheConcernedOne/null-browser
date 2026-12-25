@@ -23,6 +23,9 @@ data class DownloadJob(
     val validator: String?,
     val state: DownloadJobState,
     val createdAt: Long = System.currentTimeMillis(),
+    /** The tab it came from and the group that tab was last in: locking that group later must still hide it. */
+    val sourceTabId: String? = null,
+    val sourceGroupId: String? = null,
 )
 
 /** Paused, or why it failed. Stored by name. */

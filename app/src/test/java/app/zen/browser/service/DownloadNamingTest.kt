@@ -4,6 +4,8 @@
 
 package app.zen.browser.service
 
+import app.zen.browser.model.DownloadJob
+import app.zen.browser.model.DownloadJobState
 import app.zen.browser.model.Tab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -138,6 +140,37 @@ class DownloadNamingTest {
         secrets.add(offer("a"))
         assertEquals(emptyList<String>(), secrets.conceal({ it.copy(parentId = "work") }) { false }) // moved into a group
         assertEquals(listOf("a"), secrets.conceal({ null }) { it.parentId == "work" }) // closed, then the group is locked
+    }
+
+    private fun job(id: String) = DownloadJob(id = id, url = "https://a.example/secret.pdf", fileName = "secret.pdf", mimeType = "application/pdf",
+        destinationUri = "", totalBytes = null, bytesDone = 1, validator = null, state = DownloadJobState.PAUSED)
+
+    /** The process ended while the download was paused, and its tab is closed. */
+    @Test fun aRestoredDownloadStillFollowsItsGroup() {
+        val before = SecretDownloads()
+        before.add(offer("a"))
+        val moves = mutableListOf<Pair<String, String?>>()
+        repeat(2) { before.conceal({ it.copy(parentId = "work") }, { id, group -> moves += id to group }) { false } }
+        assertEquals("told once, for the stored row", listOf<Pair<String, String?>>("a" to "work"), moves)
+        val stored = before.toStore(job("a"))!!
+        assertEquals("tab-a" to "work", stored.sourceTabId to stored.sourceGroupId)
+
+        val after = SecretDownloads()
+        after.restore(stored)
+        assertEquals(stored, after.toStore(stored))
+        assertEquals(listOf("a"), after.conceal({ null }) { it.parentId == "work" })
+        assertNull("a secret download is not stored", after.toStore(stored))
+    }
+
+    /** BUG-068 */
+    @Test fun aRunningDownloadWithClearedHistoryIsNotStoredAgain() {
+        val secrets = SecretDownloads()
+        secrets.add(offer("a"))
+        secrets.add(offer("b"))
+        secrets.historyCleared("a")
+        assertNull(secrets.toStore(job("a")))
+        assertEquals("secret.pdf", secrets.toStore(job("b"))?.fileName)
+        assertEquals("cleared is not secret", "secret.pdf", secrets.label("a", "secret.pdf"))
     }
 
     @Test fun aPrivateDownloadIsNeverNamed() {

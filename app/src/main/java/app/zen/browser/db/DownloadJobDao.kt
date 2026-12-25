@@ -22,6 +22,10 @@ interface DownloadJobDao {
     @Query("SELECT * FROM download_jobs WHERE id = :id")
     suspend fun get(id: String): DownloadJob?
 
+    /** Does nothing for a download that is not stored. */
+    @Query("UPDATE download_jobs SET sourceGroupId = :groupId WHERE id = :id")
+    suspend fun setSourceGroup(id: String, groupId: String?)
+
     @Query("DELETE FROM download_jobs WHERE id = :id")
     suspend fun delete(id: String): Int
 }

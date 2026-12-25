@@ -95,7 +95,8 @@ abstract class ZenDatabase : RoomDatabase() {
                 database.execSQL(
                     "CREATE TABLE IF NOT EXISTS `download_jobs` (`id` TEXT NOT NULL, `url` TEXT NOT NULL, `fileName` TEXT NOT NULL, " +
                         "`mimeType` TEXT NOT NULL, `destinationUri` TEXT NOT NULL, `totalBytes` INTEGER, `bytesDone` INTEGER NOT NULL, " +
-                        "`validator` TEXT, `state` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                        "`validator` TEXT, `state` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                        "`sourceTabId` TEXT, `sourceGroupId` TEXT, PRIMARY KEY(`id`))"
                 )
             }
         }
