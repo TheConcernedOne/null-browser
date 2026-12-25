@@ -33,4 +33,20 @@ class HistorySuggestionsTest {
             assertEquals(emptyList<HistoryEntry>(), dao.suggest("%", 6))
         } finally { db.close() }
     }
+
+    /** BUG-065: the site is a condition of the query, so other sites cannot use up the limit. */
+    @Test fun aSiteLimitsTheRowsBeforeTheyAreCounted() = runTest {
+        val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), ZenDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try {
+            val dao = db.historyDao()
+            listOf(HistoryEntry("https://cats.example/", "Cats", 100, 90), HistoryEntry("https://notyoutube.com/cats", "Cats", 100, 80),
+                HistoryEntry("https://cats.example/?u=https://www.youtube.com/", "Cats", 100, 70),
+                HistoryEntry("https://www.youtube.com/watch?v=1", "Cats", 10, 1),
+                HistoryEntry("https://youtube.com", "Cats", 9, 1),
+                HistoryEntry("https://www.youtube.com/watch?v=2", "Dogs", 10, 1)).forEach { dao.insertVisit(it) }
+            assertEquals(listOf("https://www.youtube.com/watch?v=1", "https://youtube.com"), dao.suggest("cats", 2, "youtube.com").map { it.url })
+            assertEquals("https://cats.example/", dao.suggest("cats", 1).single().url)
+        } finally { db.close() }
+    }
 }

@@ -79,11 +79,15 @@ sealed class PagePrompt private constructor(val host: String, internal val respo
             if (uris.isEmpty()) return dismiss()
             val app = context.applicationContext
             val picked = if (multiple) uris else uris.take(1)
+            val folder = java.io.File(uploadRoot(app), UUID.randomUUID().toString())
             Thread {
-                val files = copyForUpload(app, picked)
+                val files = copyForUpload(app, picked, folder)
                 Handler(Looper.getMainLooper()).post {
+                    var handed = false
                     if (files.isEmpty()) dismiss()
-                    else answer { (it as PromptDelegate.FilePrompt).confirm(app, files.toTypedArray()) }
+                    // Does nothing if the page, its tab or a crash ended the prompt meanwhile.
+                    else answer { prompt -> (prompt as PromptDelegate.FilePrompt).confirm(app, files.toTypedArray()).also { handed = true } }
+                    response.uploads.settle(folder, handed)
                 }
             }.start()
         }
@@ -192,7 +196,7 @@ internal class PromptOnce {
     }
 }
 
-internal class PagePromptResponse(var prompt: PromptDelegate.BasePrompt) {
+internal class PagePromptResponse(var prompt: PromptDelegate.BasePrompt, val uploads: UploadCopies = UploadCopies()) {
     val id: String = UUID.randomUUID().toString()
     val result = GeckoResult<PromptDelegate.PromptResponse>()
     private val once = PromptOnce()
@@ -226,25 +230,17 @@ internal class PagePromptResponse(var prompt: PromptDelegate.BasePrompt) {
     }
 }
 
-private const val UPLOAD_DIR = "upload"
-private const val UPLOAD_MAX_AGE_MS = 24 * 60 * 60 * 1000L
-
-/** Copies picked files to cache/upload/<random>/<name>; copies older than a day are removed first. */
-private fun copyForUpload(context: Context, uris: List<Uri>): List<Uri> {
-    val root = java.io.File(context.cacheDir, UPLOAD_DIR)
-    val now = System.currentTimeMillis()
-    root.listFiles()?.filter { now - it.lastModified() > UPLOAD_MAX_AGE_MS }?.forEach { it.deleteRecursively() }
-    return uris.mapNotNull { uri ->
-        runCatching {
-            val name = uploadFileName(context, uri)
-            val dir = java.io.File(root, UUID.randomUUID().toString()).apply { mkdirs() }
-            val target = java.io.File(dir, name)
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                target.outputStream().use { input.copyTo(it) }
-            } ?: return@runCatching null
-            Uri.fromFile(target)
-        }.getOrNull()
-    }
+/** Copies picked files to [folder]/<number>/<name>: two of them can have the same name. */
+private fun copyForUpload(context: Context, uris: List<Uri>, folder: java.io.File): List<Uri> = uris.mapIndexedNotNull { index, uri ->
+    runCatching {
+        val name = uploadFileName(context, uri)
+        val dir = java.io.File(folder, "$index").apply { mkdirs() }
+        val target = java.io.File(dir, name)
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            target.outputStream().use { input.copyTo(it) }
+        } ?: return@runCatching null
+        Uri.fromFile(target)
+    }.getOrNull()
 }
 
 private fun uploadFileName(context: Context, uri: Uri): String {

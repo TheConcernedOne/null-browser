@@ -108,6 +108,7 @@ class ZenGeckoSession(
     var pageScrollY: Int = 0
         private set
     private val pendingPrompts = mutableMapOf<PagePromptResponse, PagePrompt>()
+    private val uploads = UploadCopies()
     private var destroyed = false
     private val privateMode = isIncognito
     private val loginStorage = (appContext as ZenBrowserApp).loginStorage
@@ -144,6 +145,9 @@ class ZenGeckoSession(
 
     /** The content process for this tab crashed or was killed; [recover] brings it back. */
     var crashed = false
+
+    /** False once the content process crashed or was killed, whoever listened: Gecko closes the session with it. */
+    val alive: Boolean get() = !crashed && session.isOpen
 
     /** On screen ([setVisible]). */
     private var visible = false
@@ -768,6 +772,7 @@ class ZenGeckoSession(
         media.close()
         session.setMediaSessionDelegate(null)
         dismissPrompts()
+        uploads.close()
         promptScope.cancel()
         attachedView?.get()?.let(::detachView)
         extensions.detachSession(session)
@@ -781,7 +786,7 @@ class ZenGeckoSession(
         createModel: ((PromptDelegate.BasePrompt, PagePromptResponse) -> PagePrompt)? = null,
         prepare: (suspend (PagePrompt) -> Boolean)? = null,
     ): GeckoResult<PromptDelegate.PromptResponse> {
-        val response = PagePromptResponse(raw)
+        val response = PagePromptResponse(raw, uploads)
         if (destroyed) {
             response.dismiss()
             return response.result

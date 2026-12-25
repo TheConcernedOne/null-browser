@@ -4,13 +4,17 @@
 
 package app.zen.browser.privacy
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.os.Process
 import android.util.Log
 import app.zen.browser.ZenBrowserApp
 import app.zen.browser.db.ZenDatabase
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.service.Downloads
+import app.zen.browser.ui.main.MainActivity
 import app.zen.browser.ui.main.ThumbnailStore
 import app.zen.browser.ui.settings.SettingsViewModel.ClearTarget
 import app.zen.browser.ui.settings.browsingDataFlags
@@ -18,18 +22,21 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import org.mozilla.geckoview.GeckoRuntime
 import java.io.File
+import kotlin.coroutines.Continuation
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.coroutines.suspendCoroutine
 
 /**
  * What "Clear on exit" can delete. Passwords and bookmarks are not in this list on purpose: [clearTargetsFor] drops
@@ -108,17 +115,20 @@ internal suspend fun clearHistory(database: ZenDatabase, thumbnails: ThumbnailSt
     thumbnails.deleteExcept(database.tabDao().allTabs().mapTo(HashSet()) { it.id })
 }
 
-private suspend fun clearEngineData(runtime: GeckoRuntime, flags: Long) = suspendCancellableCoroutine<Unit> { continuation ->
+private suspend fun clearEngineData(runtime: GeckoRuntime, flags: Long) = untilAnswered<Unit> { answer ->
     // Exactly one global engine call, with the union of the selected GeckoView flags.
     runtime.storageController.clearData(flags).accept(
-        { if (continuation.isActive) continuation.resume(Unit) },
-        { error ->
-            if (continuation.isActive) {
-                continuation.resumeWithException(error ?: IllegalStateException("Gecko data deletion failed"))
-            }
-        },
+        { answer.resume(Unit) },
+        { error -> answer.resumeWithException(error ?: IllegalStateException("Gecko data deletion failed")) },
     )
 }
+
+/**
+ * Waits for the engine even when cancelled: a clear it has started cannot be stopped, so whoever waits for this coroutine
+ * must not go on and write data that the clear would still delete.
+ */
+internal suspend fun <T> untilAnswered(ask: (Continuation<T>) -> Unit): T =
+    withContext(NonCancellable) { suspendCoroutine { ask(it) } }
 
 /**
  * Clear on exit. "Exit" is: Quit, backing out of the last screen (both end in [clearIfPending] from
@@ -135,10 +145,14 @@ class ExitClear(
     private val prefs: PreferencesRepository,
     /** The browser's own store, so a picture it is still saving cannot outlive the clear. */
     private val thumbnails: ThumbnailStore,
+    private val stuckAfterMs: Long = STUCK_AFTER_MS,
+    private val restart: () -> Unit = { restartApp(context) },
     /** Deletes the shared targets and returns the ones that failed ([clearBrowsingData]). */
     private val clearData: suspend (Set<ClearTarget>) -> List<ClearTarget>,
 ) {
     private val pendingFile get() = File(context.noBackupFilesDir, "clear_pending")
+    /** The last start had to restart the app because the engine did not answer. */
+    private val stuckFile get() = File(context.noBackupFilesDir, "clear_stuck")
     private val mutex = Mutex()
     /** The user left the last run and no new one has started. True in a new process: whatever ran before is gone. */
     @Volatile private var left = true
@@ -161,8 +175,8 @@ class ExitClear(
     /** The browser screen is finishing. The next start then clears what [clearIfPending] has not. */
     fun leave() { left = true }
 
-    private fun mark() {
-        try { pendingFile.createNewFile() } catch (error: Exception) { Log.w(TAG, "Could not set the clear flag", error) }
+    private fun mark(file: File = pendingFile) {
+        try { file.createNewFile() } catch (error: Exception) { Log.w(TAG, "Could not set a clear flag", error) }
     }
 
     /** Call with [mutex] held. True when everything chosen was deleted. Removes the flag only on success. */
@@ -213,15 +227,26 @@ class ExitClear(
     }.also { exitJob = it }
 
     /**
-     * Before the first tab is restored: clear what the last run left, then flag this run. A run that cannot finish in
-     * [START_CAP_MS] continues without clearing; the flag stays, so the next start tries again. Returns false when it failed.
+     * Before the first tab is restored: clear what the last run left, then flag this run. Returns false when it failed; the
+     * flag stays, so the next start tries again.
+     *
+     * It never opens while the engine is still clearing. An engine that does not answer in [stuckAfterMs] is only gone for
+     * sure with its process: the app restarts, and that start skips the clear, so nobody is locked out of the browser.
      */
-    suspend fun startGate(setClearing: (Boolean) -> Unit): Boolean {
+    suspend fun startGate(setClearing: (Boolean) -> Unit): Boolean = coroutineScope {
+        val watchdog = launch {
+            delay(stuckAfterMs)
+            Log.w(TAG, "The engine did not answer; restarting without the clear")
+            mark(stuckFile)
+            restart()
+        }
         // An exit clear still running would delete what this run is about to restore. Its flag stays, so it is redone here.
+        if (exitJob?.isActive == true || mutex.isLocked) setClearing(true)
         exitJob?.cancelAndJoin()
-        return mutex.withLock {
+        val cleared = mutex.withLock {
             val lastRunLeft = left
             left = false
+            val wasStuck = stuckFile.delete()
             try {
                 // An unreadable setting must keep the flag, not read as "off".
                 val enabled = prefs.getOrNull(PrefKeys.CLEAR_ON_EXIT, false) ?: return@withLock false
@@ -230,8 +255,7 @@ class ExitClear(
                 var ok = true
                 if (shouldClearOnStart(true, pendingFile.exists(), lastRunLeft)) {
                     setClearing(true)
-                    ok = try { withTimeoutOrNull(START_CAP_MS) { clear(items) } == true } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { false }
-                    setClearing(false)
+                    ok = !wasStuck && try { clear(items) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { false }
                 }
                 mark()
                 ok
@@ -240,10 +264,19 @@ class ExitClear(
                 throw cancelled
             }
         }
+        watchdog.cancel()
+        setClearing(false)
+        cleared
     }
 
     private companion object {
         const val TAG = "ClearOnExit"
-        const val START_CAP_MS = 20_000L
+        /** Far longer than a clear takes. */
+        const val STUCK_AFTER_MS = 60_000L
     }
+}
+
+private fun restartApp(context: Context) {
+    context.startActivity(Intent.makeRestartActivityTask(ComponentName(context, MainActivity::class.java)))
+    Process.killProcess(Process.myPid())
 }

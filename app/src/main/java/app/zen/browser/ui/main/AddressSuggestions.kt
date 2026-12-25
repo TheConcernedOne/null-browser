@@ -33,7 +33,10 @@ import app.zen.browser.ui.theme.ZenSpacing
 data class AddressSuggestion(val url: String, val title: String, val tabId: String? = null, val isBookmark: Boolean = false)
 data class AddressSuggestionResult(val query: String = "", val rows: List<AddressSuggestion> = emptyList(), val completionHosts: List<String> = emptyList())
 
-/** Local matching/ranking only. Never includes private tab metadata in a normal tab, or Essentials in a private one. */
+/**
+ * Local matching/ranking only. Never includes private tab metadata in a normal tab, or Essentials in a private one.
+ * With [site], only that site's pages from history and bookmarks.
+ */
 fun addressSuggestions(
     query: String,
     tabs: List<Tab>,
@@ -41,18 +44,21 @@ fun addressSuggestions(
     isPrivate: Boolean,
     limit: Int = 6,
     bookmarks: List<Bookmark> = emptyList(),
+    site: SearchSite? = null,
 ): AddressSuggestionResult {
     val text = query.trim()
     if (text.isEmpty()) return AddressSuggestionResult(query)
-    val matchingTabs = tabs.filter { (if (isPrivate) !it.isEssential else !it.isIncognito) && it.url != NEW_TAB_URL &&
+    // The site first: a row that will not show must not use up the limit, or hide another one with its address.
+    fun fits(url: String) = site == null || belongsToSite(url, site)
+    val matchingTabs = tabs.filter { site == null && (if (isPrivate) !it.isEssential else !it.isIncognito) && it.url != NEW_TAB_URL &&
         (it.url.contains(text, true) || it.title.contains(text, true)) }
     // The host-prefix key is computed once per row, not once per comparison (displayHost allocates).
-    val matchingBookmarks = bookmarks.filter { it.url.contains(text, true) || it.title.contains(text, true) }
+    val matchingBookmarks = bookmarks.filter { fits(it.url) && (it.url.contains(text, true) || it.title.contains(text, true)) }
         .map { it to displayHost(it.url).startsWith(text, true) }
         .sortedWith(compareByDescending<Pair<Bookmark, Boolean>> { it.second }
             .thenByDescending { it.first.createdAt }.thenBy { it.first.url })
         .map { it.first }
-    val ranked = history.filter { it.url.contains(text, true) || it.title.orEmpty().contains(text, true) }
+    val ranked = history.filter { fits(it.url) && (it.url.contains(text, true) || it.title.orEmpty().contains(text, true)) }
         .map { it to displayHost(it.url).startsWith(text, true) }
         .sortedWith(compareByDescending<Pair<HistoryEntry, Boolean>> { it.second }
             .thenByDescending { it.first.visitCount }.thenByDescending { it.first.lastVisitedAt }.thenBy { it.first.url })

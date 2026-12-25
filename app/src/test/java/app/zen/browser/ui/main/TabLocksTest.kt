@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -41,6 +42,7 @@ class TabLocksTest {
             if (loaded) it.setGroups(groups)
         }
 
+    private suspend fun TabLocks.opens(key: String, input: String) = unlock(key, input) == PasscodeResult.OPENED
     private fun TabLocks.shown() = state.value.visible(all).map { it.id }
 
     @Test fun lockedGroupsAndLockedPrivateTabsStartHidden() {
@@ -54,15 +56,15 @@ class TabLocksTest {
 
     @Test fun eachLockOpensOnItsOwn() = runTest {
         val locks = newLocks()
-        assertFalse(locks.unlock("a", "9999"))
+        assertFalse(locks.opens("a", "9999"))
         assertFalse(locks.state.value.contentOpen)
 
-        assertTrue(locks.unlock("a", "1234"))
+        assertTrue(locks.opens("a", "1234"))
         assertEquals(listOf("plain", "in-ordinary", "in-a", "private"), locks.shown())
         assertEquals(setOf("b"), locks.state.value.hiddenGroupIds)
         assertTrue(locks.state.value.contentOpen)
 
-        assertTrue(locks.unlock(PRIVATE_LOCK, "1234"))
+        assertTrue(locks.opens(PRIVATE_LOCK, "1234"))
         assertEquals(listOf("plain", "in-ordinary", "in-a", "private", "locked-private"), locks.shown())
 
         locks.lock("a")
@@ -83,8 +85,76 @@ class TabLocksTest {
     @Test fun aCheckThatEndsAfterLockAllOpensNothing() = runTest {
         lateinit var locks: TabLocks
         locks = newLocks { locks.lockAll() }
-        assertTrue(locks.unlock("a", "1234"))
+        assertEquals(PasscodeResult.LATE, locks.unlock("a", "1234"))
         assertFalse(locks.state.value.contentOpen)
+    }
+
+    /** BUG-064: such an answer also took the lock of the group away for good. */
+    @Test fun aCheckThatEndsAfterARelockIsNotAWrongPasscodeAndNotAGrant() = runTest {
+        lateinit var locks: TabLocks
+        var relock = true
+        locks = newLocks { if (relock) locks.lock("a") }
+        assertEquals(PasscodeResult.LATE, locks.unlock("a", "1234"))
+        assertEquals(setOf("a", "b"), locks.state.value.hiddenGroupIds)
+        relock = false
+        assertEquals(PasscodeResult.WRONG, locks.unlock("a", "9999"))
+        assertEquals(PasscodeResult.OPENED, locks.unlock("a", "1234"))
+    }
+
+    /** BUG-058: the group stayed visible, and its visits were recorded, until the database had answered. */
+    @Test fun lockingAGroupHoldsBeforeTheDatabaseSaysSo() = runTest {
+        val locks = newLocks()
+        val ordinary = groups.first()
+        locks.lockGroup("ordinary")
+        assertEquals(listOf("plain", "private"), locks.shown())
+        assertEquals("ordinary", locks.state.value.keyOf(inOpenGroup))
+        assertTrue(locks.state.value.isGroupHidden(ordinary)) // the row still says it is not locked
+
+        locks.setGroups(groups) // an answer from before the write
+        assertTrue(locks.state.value.isGroupHidden(ordinary))
+        assertTrue(locks.opens("ordinary", "1234"))
+        locks.setGroups(groups.map { it.copy(isLocked = true) })
+        assertEquals(setOf("ordinary"), locks.state.value.open)
+
+        locks.setGroups(groups) // the lock was removed since
+        assertFalse(locks.state.value.isGroupLocked(ordinary))
+    }
+
+    @Test fun aLockThatCouldNotBeStoredGoesAgain() {
+        val locks = newLocks()
+        locks.lockGroup("ordinary")
+        locks.lockGroup("a")
+        locks.forgetGroupLock("ordinary")
+        locks.forgetGroupLock("a") // its row says it is locked
+        assertEquals(listOf("plain", "in-ordinary", "private"), locks.shown())
+    }
+
+    /** BUG-057: an address typed in a locked tab loaded in the ordinary tab that a relock had put on screen. */
+    @Test fun aSubmittedAddressIsBoundToItsTabAndLock() = runTest {
+        val locks = newLocks()
+        locks.unlock(PRIVATE_LOCK, "1234")
+        val typed = locks.originOf(lockedPrivate.id, lockedPrivate)
+        assertEquals(typed, locks.originOf(lockedPrivate.id, lockedPrivate))
+        assertNotEquals(typed, locks.originOf(plain.id, plain))
+
+        locks.lockAll()
+        locks.unlock(PRIVATE_LOCK, "1234")
+        assertNotEquals(typed, locks.originOf(lockedPrivate.id, lockedPrivate)) // hidden in between
+
+        val ordinary = locks.originOf(plain.id, plain)
+        val grouped = locks.originOf(inOpenGroup.id, inOpenGroup)
+        locks.lockAll()
+        assertEquals(ordinary, locks.originOf(plain.id, plain)) // a relock is nothing to an ordinary tab
+        locks.lockGroup("ordinary")
+        assertNotEquals(grouped, locks.originOf(inOpenGroup.id, inOpenGroup))
+    }
+
+    /** BUG-059 */
+    @Test fun anAnswerMadeUnderOtherLocksIsDropped() = runTest {
+        val locks = newLocks()
+        locks.unlock("a", "1234")
+        assertEquals(listOf("plain", "in-ordinary", "in-a", "private"), locks.underSameLocks { state -> state.visible(all).map { it.id } })
+        assertNull(locks.underSameLocks { state -> state.visible(all).also { locks.lockAll() } })
     }
 
     /** An update must not show private tabs that the passcode hid: the setting is on until the user turns it off. */
@@ -108,7 +178,7 @@ class TabLocksTest {
         val locks = newLocks(passcode = "", lockAllPrivate = true)
         assertSame(all, locks.state.value.visible(all))
         assertFalse(locks.privateHidden.value)
-        assertFalse(locks.unlock("a", "1234"))
+        assertFalse(locks.opens("a", "1234"))
         assertNull(locks.state.value.keyOf(inA))
     }
 
@@ -128,8 +198,8 @@ class TabLocksTest {
         locks.unlock("a", "1234")
         locks.setPasscode("5678")
         assertEquals(setOf("a"), locks.state.value.open)
-        assertFalse(locks.unlock("b", "1234"))
-        assertTrue(locks.unlock("b", "5678"))
+        assertFalse(locks.opens("b", "1234"))
+        assertTrue(locks.opens("b", "5678"))
     }
 
     @Test fun unreadableSettingsLockEverythingAndNothingOpensIt() = runTest {
@@ -142,8 +212,8 @@ class TabLocksTest {
         assertTrue(locks.privateHidden.value)
         // With the real check: the stand-in for the hash accepts nothing, not even itself.
         val real = TabLocks(PASSCODE_UNREADABLE, false).apply { setGroups(groups) }
-        assertFalse(real.unlock("a", "1234"))
-        assertFalse(real.unlock("a", PASSCODE_UNREADABLE))
+        assertFalse(real.opens("a", "1234"))
+        assertFalse(real.opens("a", PASSCODE_UNREADABLE))
     }
 
     @Test fun beforeTheGroupsAreKnownEveryGroupedTabIsHidden() {

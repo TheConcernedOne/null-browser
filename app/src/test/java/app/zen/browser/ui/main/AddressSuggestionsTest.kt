@@ -44,6 +44,16 @@ class AddressSuggestionsTest {
         assertTrue(addressSuggestions(" ", emptyList(), history, false).rows.isEmpty())
     }
 
+    /** BUG-065: the filter ran on the finished six rows, so other sites and open tabs left nothing. */
+    @Test fun siteSearchFiltersBeforeItLimitsAndRemovesDuplicates() {
+        val site = matchSearchSite("youtube")!!
+        val page = "https://www.youtube.com/watch?v=1"
+        val others = (1..10).map { HistoryEntry("https://cats$it.example/", "Cats", lastVisitedAt = 100, visitCount = 50) }
+        val result = addressSuggestions("cats", listOf(Tab(id = "open", url = page, title = "Cats")),
+            others + HistoryEntry(page, "Cats", lastVisitedAt = 1), false, site = site)
+        assertEquals(listOf(AddressSuggestion(page, "Cats")), result.rows)
+    }
+
     private val hosts = listOf("github.com", "gitlab.com", "xn--bcher-kva.de", "bücher.de", "example.org")
 
     @Test fun completesOnlyHostPrefixesAndPreservesTypedCase() {

@@ -25,6 +25,19 @@ class StartClearGateTest {
     @Test fun theBrowserIsNotDrawnUnderTheOverlay() =
         assertTrue(source("MainActivity.kt").contains("if (!clearing) BrowserScreen(viewModel, pictureInPicture)"))
 
+    /** BUG-059: rows that name open tabs must go in the very frame a lock closes, not after the next key. */
+    @Test fun suggestionsEndWithTheLocksTheyWereMadeUnder() {
+        val chrome = source("ZenChrome.kt")
+        assertTrue(chrome.contains("var suggestions by remember(tab?.id, lockState)"))
+        assertTrue(chrome.contains("LaunchedEffect(typed, editing, tab?.id, lockState)"))
+    }
+
+    /** BUG-057: bound when Go is pressed, before the passcode check suspends. */
+    @Test fun aSubmittedAddressIsBoundBeforeThePasscodeCheck() {
+        val submit = source("ZenChrome.kt").substringAfter("val submit: () -> Unit").substringBefore("actions.onPrivatePasscode(typed)")
+        assertTrue(submit.contains("val load = actions.addressLoader()"))
+    }
+
     /** The flag protects the frame a stopped window still holds, so it may only change while the window draws. */
     @Test fun screenshotsStayBlockedWhileTheAppIsStopped() {
         val activity = source("MainActivity.kt")

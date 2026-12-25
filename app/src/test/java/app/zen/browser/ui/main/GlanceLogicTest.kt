@@ -64,6 +64,14 @@ class GlanceLogicTest {
         assertFalse(glanceCanAdopt(shown, crashed = true))
     }
 
+    /** BUG-062: the page's process can die, or its private set change, while the new tab is being stored. */
+    @Test fun theTabTakesOverOnlyALivePageFromItsOwnCookieJar() {
+        assertTrue(glanceStillAdoptable(null, null, alive = true))
+        assertTrue(glanceStillAdoptable("jar", "jar", alive = true))
+        assertFalse(glanceStillAdoptable(null, null, alive = false))
+        assertFalse(glanceStillAdoptable(null, "jar", alive = true))
+    }
+
     @Test fun promptsWaitWhileTheCardIsOpenAndAreKept() {
         val queue = listOf("a", "b")
         assertEquals(null, promptToShow(true, queue))

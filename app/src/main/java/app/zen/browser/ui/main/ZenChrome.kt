@@ -169,7 +169,8 @@ fun BrowserModeTheme(isPrivate: Boolean, content: @Composable () -> Unit) {
 }
 
 class ToolbarActions(
-    val onNavigate: (String) -> Unit,
+    /** Asked when an address is submitted; what it gives loads the address, or drops it if the tab or its lock changed since. */
+    val addressLoader: () -> (String) -> Unit,
     val onBack: () -> Unit,
     val onForward: () -> Unit,
     val onReload: () -> Unit,
@@ -190,7 +191,7 @@ class ToolbarActions(
     val onEssentialHome: () -> Unit = {},
     val onBookmarks: () -> Unit,
     val onAddToHomeScreen: () -> Unit,
-    /** Suspends while the passcode hash is checked off the main thread. */
+    /** True when the text is the passcode, whether or not it opened anything. Suspends while that is checked off the main thread. */
     val onPrivatePasscode: suspend (String) -> Boolean = { false },
     val onDownloads: () -> Unit = {},
     val onMenuVisibilityChange: (Boolean) -> Unit = {},
@@ -218,8 +219,10 @@ fun BrowserToolbar(
     focusRequester: FocusRequester,
     onFocusChange: (Boolean) -> Unit,
     actions: ToolbarActions,
-    suggest: suspend (String) -> AddressSuggestionResult,
+    suggest: suspend (String, SearchSite?) -> AddressSuggestionResult,
     onSwitchTab: (String) -> Unit,
+    /** Suggestions name open tabs, so they are only good for the locks they were made under. */
+    lockState: LockState = LockState(),
     isBookmarked: Boolean = false,
     privateHidden: Boolean = false,
     ublockAction: ExtensionBrowserAction? = null,
@@ -239,7 +242,7 @@ fun BrowserToolbar(
     val motion = ZenTheme.motion
     val pageUrl = tab?.url?.takeUnless { it == NEW_TAB_URL }.orEmpty()
     val field = remember(tab?.id) { AddressFieldState(pageUrl) }
-    var suggestions by remember(tab?.id) { mutableStateOf(AddressSuggestionResult()) }
+    var suggestions by remember(tab?.id, lockState) { mutableStateOf(AddressSuggestionResult()) }
     var focused by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
@@ -296,17 +299,17 @@ fun BrowserToolbar(
     val intent = remember(text, engine, customTemplate) { classifyAddressInput(text, engine, customTemplate) }
     val shownEngine = (intent as? AddressIntent.Search)?.engine ?: engine
     val editing = focused && text.trim() != pageUrl
-    LaunchedEffect(typed, editing, tab?.id) {
+    LaunchedEffect(typed, editing, tab?.id, lockState) {
         suggestions = AddressSuggestionResult()
-        if (editing && typed.isNotBlank() && field.site == null) {
-            val result = suggest(typed)
-            suggestions = result
-            field.hosts = (result.completionHosts + field.hosts).distinct().take(60)
-            field.completeLate(result.query)
-        } else if (editing && typed.isNotBlank()) {
+        if (editing && typed.isNotBlank()) {
             // Searching one site: only that site's own pages from local history and bookmarks, nothing from the network.
             val site = field.site
-            if (site != null) suggestions = suggest(typed).let { r -> r.copy(rows = r.rows.filter { belongsToSite(it.url, site) && it.tabId == null }) }
+            val result = suggest(typed, site)
+            suggestions = result
+            if (site == null) {
+                field.hosts = (result.completionHosts + field.hosts).distinct().take(60)
+                field.completeLate(result.query)
+            }
         }
     }
     // Keep the last meaningful intent so the hint's exit animation doesn't flash empty text.
@@ -321,6 +324,7 @@ fun BrowserToolbar(
         val typed = field.typed()
         val submitted = field.text
         val inSite = field.site
+        val load = actions.addressLoader()
         submitting = true
         submitScope.launch {
             try {
@@ -336,7 +340,7 @@ fun BrowserToolbar(
                 } else (inSite?.let { siteSearchUrl(it, submitted) } ?: resolveAddressInput(submitted, engine, customTemplate))?.let { target ->
                     keyboard?.hide()
                     focusManager.clearFocus()
-                    actions.onNavigate(target)
+                    load(target)
                 }
             } finally {
                 submitting = false
@@ -378,7 +382,7 @@ fun BrowserToolbar(
                     AddressSuggestionRows(suggestions.rows) { row ->
                         keyboard?.hide()
                         focusManager.clearFocus()
-                        if (row.tabId != null) onSwitchTab(row.tabId) else actions.onNavigate(row.url)
+                        if (row.tabId != null) onSwitchTab(row.tabId) else actions.addressLoader()(row.url)
                     }
                 }
             }

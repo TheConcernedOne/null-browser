@@ -38,11 +38,11 @@ internal class RecentlyClosedStore(private val dao: RecentlyClosedDao, private v
         Change(before, dao.ids().toSet())
     }
 
-    /** Removes the row and gives it back, for reopening. */
-    suspend fun take(id: String): RecentlyClosedTab? = writes.withLock { dao.get(id)?.also { dao.delete(id) } }
+    /** For reopening; the row stays until [reopen]. */
+    suspend fun get(id: String): RecentlyClosedTab? = dao.get(id)
 
-    /** Reopened by Undo instead. */
-    suspend fun remove(ids: Collection<String>) { if (ids.isNotEmpty()) writes.withLock { dao.deleteIds(ids.toList()) } }
+    /** Opens [tabs] again, chosen from the list or by Undo. In one write, so a tab is always in the list or open. */
+    suspend fun reopen(tabs: List<Tab>) { if (tabs.isNotEmpty()) writes.withLock { dao.reopen(tabs) } }
 
     /** At start: what is older than 30 days goes. */
     suspend fun prune(): Set<String> = writes.withLock {
