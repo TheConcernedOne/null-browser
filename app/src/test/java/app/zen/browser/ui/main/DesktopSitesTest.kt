@@ -64,4 +64,11 @@ class DesktopSitesTest {
         assertEquals(listOf("a", "b"), parseDesktopSites(" a\n\nb\na\n"))
         assertEquals(emptyList<String>(), parseDesktopSites(""))
     }
+
+    @Test fun aRestoredPageGetsItsSitesModeWithoutAReload() {
+        assertEquals(true, desktopAfterLocation(desired = true, current = false))
+        assertEquals(false, desktopAfterLocation(desired = false, current = true))
+        assertNull(desktopAfterLocation(desired = true, current = true))
+        assertNull(desktopAfterLocation(desired = false, current = false))
+    }
 }

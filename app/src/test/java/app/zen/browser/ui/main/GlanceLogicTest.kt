@@ -56,6 +56,14 @@ class GlanceLogicTest {
         assertFalse(glanceClosesAfterDownload(hasShownPage = true))
     }
 
+    @Test fun openInTabKeepsThePageOnlyWhenTheCardShowsOne() {
+        val shown = GlanceState("https://a.example/", false, hasShownPage = true)
+        assertTrue(glanceCanAdopt(shown, crashed = false))
+        assertFalse(glanceCanAdopt(shown.copy(hasShownPage = false), crashed = false))
+        assertFalse(glanceCanAdopt(shown.copy(failed = true), crashed = false))
+        assertFalse(glanceCanAdopt(shown, crashed = true))
+    }
+
     @Test fun promptsWaitWhileTheCardIsOpenAndAreKept() {
         val queue = listOf("a", "b")
         assertEquals(null, promptToShow(true, queue))

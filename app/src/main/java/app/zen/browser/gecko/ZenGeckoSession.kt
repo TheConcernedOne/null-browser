@@ -69,7 +69,7 @@ class ZenGeckoSession(
     /** False for a Glance preview and for locked private tabs: a page there must not start the browser-wide add-on install. */
     @Volatile var allowExtensionInstall: Boolean = true,
     /** The cookie jar (ui/main/PrivateTabs.kt, PrivateJars); null is the ordinary one. Fixed for the session's lifetime. */
-    private val contextId: String? = null,
+    val contextId: String? = null,
 ) {
 
     private val tag = "ZenGeckoSession[${tabId.take(8)}]"
@@ -134,6 +134,10 @@ class ZenGeckoSession(
         if (event == Lifecycle.Event.ON_DESTROY) releaseSelectionDelegate()
     }
     private var trackersBlocked = 0
+    /** What a tab that takes this session over (Glance, Open in tab) starts from, as the listeners it replaces last heard it. */
+    val trackerCount: Int get() = trackersBlocked
+    var security: SiteSecurity? = null
+        private set
 
     /** The content process for this tab crashed or was killed; [recover] brings it back. */
     var crashed = false
@@ -205,6 +209,7 @@ class ZenGeckoSession(
                     loadAttemptFailed = false
                     historyTitle = null
                     trackersBlocked = 0
+                    security = null
                     navigationListener?.onTrackersBlocked(0)
                 }
                 navigationListener?.onPageStart(url)
@@ -228,7 +233,9 @@ class ZenGeckoSession(
             }
 
             override fun onSecurityChange(session: GeckoSession, securityInfo: SecurityInformation) {
-                navigationListener?.onSecurityChange(securityInfo.toSiteSecurity())
+                val info = securityInfo.toSiteSecurity()
+                security = info
+                navigationListener?.onSecurityChange(info)
             }
 
             override fun onSessionStateChange(session: GeckoSession, state: GeckoSession.SessionState) {
@@ -641,6 +648,9 @@ class ZenGeckoSession(
         }
         refreshMediaActivity()
     }
+
+    /** Lets go of whichever view shows it: Glance hands its page to a tab, whose view attaches it next. */
+    fun detachFromView() { attachedView?.get()?.let(::detachView) }
 
     fun detachView(view: GeckoView) {
         if (attachedView?.get() === view) releaseSelectionDelegate()

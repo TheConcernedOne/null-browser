@@ -10,28 +10,24 @@ root = pathlib.Path(__file__).resolve().parents[3]
 fonts = root / "app/src/main/res/font"
 
 FEATURES = [
-    [("apps", "Essentials", "Your 8 favourite sites, always one tap away"),
-     ("tab", "Tabs", "Groups, pinned tabs, search and Undo"),
-     ("visibility_off", "Private tabs", "Not saved, with an optional passcode"),
-     ("fullscreen", "Full-screen browsing", "Swipe up for the address bar"),
-     ("extension", "Add-ons", "uBlock Origin and other Firefox add-ons"),
-     ("shield", "Privacy", "Tracking protection and HTTPS-Only mode")],
-    [("key", "Passwords", "Encrypted on the phone, with autofill"),
-     ("file_download", "Import from Firefox", "Bookmarks, history and passwords"),
-     ("chrome_reader_mode", "Reader view", "Clean articles without the clutter"),
-     ("translate", "Translation", "Pages translated on the phone"),
-     ("headphones", "Media", "Background audio and picture-in-picture"),
-     ("palette", "Your look", "Light or dark, five accent colours")],
+    [("apps", "Essentials and new tab", "Your sites, bookmarks or a blank page"),
+     ("tab", "Tabs", "Groups, pins, Undo, locked groups"),
+     ("preview", "Glance", "Peek at a link without leaving the page"),
+     ("fit_screen", "Compact mode", "One setting for how much toolbar you see"),
+     ("bookmarks", "Bookmarks", "Folders, and a new-tab page to match"),
+     ("extension", "Add-ons and Mods", "uBlock Origin and layout options"),
+     ("widgets", "Home screen", "Search widget and icon shortcuts")],
+    [("visibility_off", "Private tabs", "Not saved; lock some with a passcode"),
+     ("key", "Passwords", "Encrypted, with autofill and generator"),
+     ("shield", "Privacy", "Tracking protection and clear on exit"),
+     ("backup", "Backup", "To a file, with an optional password"),
+     ("palette", "Your look", "Light or dark, a colour dial, grain"),
+     ("chrome_reader_mode", "Reading", "Reader, translation, save as PDF"),
+     ("file_download", "Downloads", "Pause, resume and retry")],
 ]
 SOON = [
-    [("Glance", "Peek at a link without leaving the page"),
-     ("Compact mode", "One setting for how much toolbar you see"),
-     ("Launcher shortcuts", "New tab or private tab from the app icon"),
-     ("Save as PDF", "Keep a page to read later")],
-    [("Clear on exit", "Leave nothing behind when you close the app"),
-     ("Desktop site per website", "Remembered for each site"),
-     ("Bookmark folders", "And a new-tab page to match"),
-     ("Mods", "Options for layout, reading and gestures")],
+    [("Boosts", "Make a site look and read your way"),
+     ("Split view", "Two pages on one screen")],
 ]
 THEMES = {
     "dark": dict(text="#EDE6EA", muted="#B3AAB1", accent="#F6B58C", raised="linear-gradient(#373239,#29252C)", light="rgba(255,255,255,.13)",
@@ -64,7 +60,7 @@ b{{display:block;font:600 16px/22px T;letter-spacing:-.01em;color:{t['text']}}} 
 .step:last-child:after{{display:none}}
 </style><div class="{kind}">{items}</div>"""
 
-for kind, panels, height in (("features", FEATURES, 430), ("soon", SOON, 278)):
+for kind, panels, height in (("features", FEATURES, 500), ("soon", SOON, 150)):
     for n, rows in enumerate(panels, 1):
         for theme, t in THEMES.items():
             html = tmp / "panel.html"

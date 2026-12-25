@@ -28,6 +28,9 @@ fun sessionsOverBudget(tabSessions: Int, glanceOpen: Boolean, max: Int): Int =
 /** Gecko loads its own error document after a failure; that start must not clear the failed state. */
 fun glanceFailedAfterPageStart(failed: Boolean, startedUrl: String): Boolean = failed && startedUrl.startsWith(ERROR_PAGE_PREFIX)
 
+/** Open in tab hands the live page over only when the card shows a finished or loading page: not an error, a crash or a blank card. */
+fun glanceCanAdopt(state: GlanceState, crashed: Boolean): Boolean = state.hasShownPage && !state.failed && !crashed
+
 /** Back inside Glance steps back one page; on the first page it closes the card. */
 fun glanceBackClosesCard(canGoBack: Boolean): Boolean = !canGoBack
 

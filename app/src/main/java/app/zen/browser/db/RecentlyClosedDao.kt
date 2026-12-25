@@ -20,6 +20,26 @@ interface RecentlyClosedDao {
     @Query("SELECT * FROM recently_closed ORDER BY closedAt DESC, lastAccessed DESC, id ASC")
     fun observeAll(): Flow<List<RecentlyClosedTab>>
 
+    @Query("SELECT * FROM recently_closed WHERE id = :id")
+    suspend fun get(id: String): RecentlyClosedTab?
+
+    @Query("SELECT id FROM recently_closed")
+    suspend fun ids(): List<String>
+
+    @Query("SELECT id FROM recently_closed WHERE closedAt >= :since")
+    suspend fun idsSince(since: Long): List<String>
+
+    /** Every row with its page history: only for a delete-by-address, which has to look inside the history. */
+    @Query("SELECT * FROM recently_closed")
+    suspend fun all(): List<RecentlyClosedTab>
+
+    @Query("DELETE FROM recently_closed WHERE id IN (:ids)")
+    suspend fun deleteIds(ids: List<String>): Int
+
+    /** The row stays and reopens at its address. */
+    @Query("UPDATE recently_closed SET sessionState = NULL WHERE id = :id")
+    suspend fun dropState(id: String): Int
+
     @Query("DELETE FROM recently_closed WHERE id = :id")
     suspend fun delete(id: String): Int
 
@@ -38,9 +58,8 @@ interface RecentlyClosedDao {
     @Query("DELETE FROM recently_closed WHERE closedAt >= :since")
     suspend fun deleteSince(since: Long): Int
 
-    /** With the lock of a tab group: a locked tab is never listed. */
-    @Query("DELETE FROM recently_closed WHERE parentId IN (:groupIds)")
-    suspend fun deleteGroups(groupIds: List<String>): Int
+    @Query("SELECT id FROM recently_closed WHERE parentId IN (:groupIds)")
+    suspend fun idsInGroups(groupIds: List<String>): List<String>
 
     @Query("DELETE FROM recently_closed")
     suspend fun clear(): Int

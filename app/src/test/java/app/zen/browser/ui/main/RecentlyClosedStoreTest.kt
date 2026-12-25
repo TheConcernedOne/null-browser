@@ -1,0 +1,89 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package app.zen.browser.ui.main
+
+import android.app.Application
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import app.zen.browser.db.RecentlyClosedDao
+import app.zen.browser.db.ZenDatabase
+import app.zen.browser.model.Tab
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
+class RecentlyClosedStoreTest {
+    private lateinit var database: ZenDatabase
+    private lateinit var dao: RecentlyClosedDao
+    private var now = DAY * 100
+
+    @Before fun open() {
+        database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), ZenDatabase::class.java)
+            .allowMainThreadQueries().build()
+        dao = database.recentlyClosedDao()
+    }
+
+    @After fun close() = database.close()
+
+    private val store get() = RecentlyClosedStore(dao) { now }
+    private fun tab(id: String, used: Long = 0, private: Boolean = false) =
+        Tab(id = id, url = "https://example.com/$id", lastAccessed = used, isIncognito = private)
+    private suspend fun ids() = store.tabs.first().map { it.id }
+
+    @Test fun lastTwentyFiveStayAndOlderOnesGo() = runTest {
+        (1..30).forEach { n -> now += 1000; store.add(listOf(tab("t$n") to null)) }
+        assertEquals((30 downTo 6).map { "t$it" }, ids())
+    }
+
+    @Test fun nothingOlderThanThirtyDaysSurvivesTheStartPrune() = runTest {
+        store.add(listOf(tab("old") to null))
+        now += 29 * DAY
+        store.add(listOf(tab("new") to null))
+        now += 2 * DAY
+        assertEquals(setOf("old"), store.prune())
+        assertEquals(listOf("new"), ids())
+    }
+
+    @Test fun aBatchKeepsTheMostRecentlyUsedFirstAndReportsWhatLeft() = runTest {
+        val change = store.add(listOf(tab("a", 1) to null, tab("b", 3) to "s", tab("c", 2) to null, tab("p", 9, private = true) to null))
+        assertEquals(emptySet<String>(), change.before)
+        assertEquals(setOf("a", "b", "c"), change.after)
+        assertEquals(listOf("b", "c", "a"), ids())
+        assertEquals("s", store.take("b")!!.sessionState)
+        assertNull(store.take("b"))
+        assertEquals(listOf("c", "a"), ids())
+    }
+
+    @Test fun historyRangeAndAddressReachClosedTabs() = runTest {
+        now = 100; store.add(listOf(tab("a") to null))
+        now = 200; store.add(listOf(tab("b") to null, tab("c") to "{\"u\":\"https:\\/\\/example.com\\/b\"}"))
+        assertEquals(setOf("b"), store.forgetUrl("https://example.com/b"))
+        assertNull(dao.get("c")!!.sessionState) // passed through the address: the row stays, its history goes
+        assertEquals(setOf("c"), store.deleteSince(150))
+        assertEquals(listOf("a"), ids())
+        assertEquals(setOf("a"), store.deleteSince(null))
+        assertEquals(emptyList<String>(), ids())
+    }
+
+    /** The caller deletes the pictures of what it gets back; the saved page history goes with the row. */
+    @Test fun lockingAGroupTakesItsClosedTabsAway() = runTest {
+        store.add(listOf("a" to "locked", "b" to "plain", "c" to null).map { (id, group) -> tab(id).copy(parentId = group) to "state" })
+        assertEquals(setOf("a"), store.deleteGroups(setOf("locked", "other")))
+        assertNull(dao.get("a"))
+        assertEquals(setOf("b", "c"), ids().toSet())
+        assertEquals(emptySet<String>(), store.deleteGroups(setOf("locked")))
+    }
+
+    private companion object { const val DAY = 24L * 60 * 60 * 1000 }
+}

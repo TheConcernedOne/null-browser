@@ -7,7 +7,7 @@
 package app.zen.browser.ui.main
 
 import androidx.compose.foundation.background
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
@@ -33,6 +33,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -45,8 +48,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.ui.res.stringResource
@@ -110,11 +113,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
@@ -124,11 +129,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -151,9 +154,6 @@ internal val AddressRadius = 14.dp
 
 /** The tap that focuses the address field moves the caret just after focus lands and would undo select-all. */
 private const val SELECT_ALL_GRACE_MS = 250L
-
-/** While select-all is pending, a change that only moves the selection keeps everything selected; a typed key never does. */
-internal fun keepSelectAll(pending: Boolean, oldText: String, newText: String) = pending && oldText == newText
 
 /** Private chrome must not save UI state (including lazy-layout tab ids) into Android's instance-state bundle. */
 @Composable
@@ -238,12 +238,9 @@ fun BrowserToolbar(
 ) {
     val motion = ZenTheme.motion
     val pageUrl = tab?.url?.takeUnless { it == NEW_TAB_URL }.orEmpty()
-    var address by remember(tab?.id) { mutableStateOf(TextFieldValue(pageUrl)) }
-    var typedText by remember(tab?.id) { mutableStateOf(pageUrl) }
-    var deleting by remember(tab?.id) { mutableStateOf(false) }
+    val field = remember(tab?.id) { AddressFieldState(pageUrl) }
     var suggestions by remember(tab?.id) { mutableStateOf(AddressSuggestionResult()) }
     var focused by remember { mutableStateOf(false) }
-    var selectAllPending by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
 
@@ -274,7 +271,7 @@ fun BrowserToolbar(
     val swipeSide by remember(swipe) { derivedStateOf { sign(swipe.offsetPx) } }
 
     // Follow redirects and in-page navigation, but never overwrite what the user is typing.
-    LaunchedEffect(pageUrl) { if (!focused) address = TextFieldValue(pageUrl) }
+    LaunchedEffect(pageUrl) { if (!focused) field.set(pageUrl) }
     LaunchedEffect(focused) {
         onFocusChange(focused)
         if (focused) {
@@ -282,29 +279,34 @@ fun BrowserToolbar(
             withFrameNanos { }
             keyboard?.show()
             delay(SELECT_ALL_GRACE_MS)
-            selectAllPending = false
+            field.selectAllPending = false
         } else {
-            selectAllPending = false
-            address = TextFieldValue(pageUrl)
-            typedText = pageUrl
+            field.selectAllPending = false
+            field.set(pageUrl)
+            // Site search, and the hosts kept for completion, end with the focus (so does Back, which clears it).
+            field.exitSite()
+            field.hosts = emptyList()
         }
     }
 
-    val intent = remember(address.text, engine, customTemplate) { classifyAddressInput(address.text, engine, customTemplate) }
+    // Back closes the chip first, then the bar. Registered after the screen's own handler, so it is asked first.
+    BackHandler(enabled = field.site != null) { field.exitSite(restoreName = true) }
+    val text = field.text
+    val typed = field.typed()
+    val intent = remember(text, engine, customTemplate) { classifyAddressInput(text, engine, customTemplate) }
     val shownEngine = (intent as? AddressIntent.Search)?.engine ?: engine
-    val editing = focused && address.text.trim() != pageUrl
-    LaunchedEffect(typedText, editing, tab?.id) {
+    val editing = focused && text.trim() != pageUrl
+    LaunchedEffect(typed, editing, tab?.id) {
         suggestions = AddressSuggestionResult()
-        if (editing && typedText.isNotBlank()) {
-            suggestions = suggest(typedText)
-        }
-    }
-    LaunchedEffect(suggestions, address.composition, address.selection, deleting) {
-        if (editing && suggestions.query == typedText && address.text == typedText &&
-            address.composition == null && address.selection.collapsed) {
-            inlineHostCompletion(typedText, suggestions.completionHost, deleting, address.selection.end)?.let { completed ->
-                address = TextFieldValue(completed, TextRange(typedText.length, completed.length))
-            }
+        if (editing && typed.isNotBlank() && field.site == null) {
+            val result = suggest(typed)
+            suggestions = result
+            field.hosts = (result.completionHosts + field.hosts).distinct().take(60)
+            field.completeLate(result.query)
+        } else if (editing && typed.isNotBlank()) {
+            // Searching one site: only that site's own pages from local history and bookmarks, nothing from the network.
+            val site = field.site
+            if (site != null) suggestions = suggest(typed).let { r -> r.copy(rows = r.rows.filter { belongsToSite(it.url, site) && it.tabId == null }) }
         }
     }
     // Keep the last meaningful intent so the hint's exit animation doesn't flash empty text.
@@ -316,21 +318,22 @@ fun BrowserToolbar(
     val submit: () -> Unit = submit@{
         if (submitting) return@submit
         // Match what was typed even if inline host completion has selected a suggested suffix.
-        val typed = typedText
-        val submitted = address.text
+        val typed = field.typed()
+        val submitted = field.text
+        val inSite = field.site
         submitting = true
         submitScope.launch {
             try {
                 // Fail closed: the typed text goes nowhere (no search, no navigation) until the off-main-thread check answers.
                 if (actions.onPrivatePasscode(typed)) {
                     // Focus may have been lost while hashing: the focus effect already reset the bar to the page URL.
-                    address = TextFieldValue(if (focused) "" else pageUrl)
-                    typedText = if (focused) "" else pageUrl
+                    field.set(if (focused) "" else pageUrl)
+                    field.exitSite()
                     suggestions = AddressSuggestionResult()
                     lastIntent = AddressIntent.Empty
                     keyboard?.hide()
                     focusManager.clearFocus()
-                } else resolveAddressInput(submitted, engine, customTemplate)?.let { target ->
+                } else (inSite?.let { siteSearchUrl(it, submitted) } ?: resolveAddressInput(submitted, engine, customTemplate))?.let { target ->
                     keyboard?.hide()
                     focusManager.clearFocus()
                     actions.onNavigate(target)
@@ -343,7 +346,7 @@ fun BrowserToolbar(
 
     // Tapping the address of a page shows the tiles until something is typed; then suggestions take their place.
     val showEssentials = focused && pageUrl.isNotEmpty() && tab?.isIncognito != true && essentials.isNotEmpty() &&
-        (!editing || address.text.isBlank())
+        (!editing || text.isBlank())
     val openEssential = remember(essentialActions, keyboard, focusManager) {
         essentialActions?.let { given ->
             EssentialActions(
@@ -370,7 +373,8 @@ fun BrowserToolbar(
         ) {
             Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column {
-                    AddressHint(lastIntent, top = position == ToolbarPosition.BOTTOM)
+                    if (field.site == null) AddressHint(lastIntent, top = position == ToolbarPosition.BOTTOM)
+                    offeredSiteRow(typed, inSiteSearch = field.site != null)?.let { site -> SiteSearchRow(site) { field.enterSite(site) } }
                     AddressSuggestionRows(suggestions.rows) { row ->
                         keyboard?.hide()
                         focusManager.clearFocus()
@@ -413,17 +417,7 @@ fun BrowserToolbar(
                     }
                 }
                 BasicTextField(
-                    value = address,
-                    onValueChange = { new ->
-                        val selectionOnly = new.text == address.text
-                        if (!selectionOnly) {
-                            selectAllPending = false
-                            deleting = addressEditIsDeletion(address.text.length,
-                                kotlin.math.abs(address.selection.end - address.selection.start), new.text.length)
-                            typedText = new.text
-                        }
-                        address = if (keepSelectAll(selectAllPending, address.text, new.text)) new.copy(selection = TextRange(0, new.text.length)) else new
-                    },
+                    state = field.state,
                     modifier = Modifier
                         .weight(1f)
                         .padding(horizontal = ZenSpacing.xs)
@@ -437,20 +431,19 @@ fun BrowserToolbar(
                             }
                         }
                         .focusRequester(focusRequester)
+                        .onPreviewKeyEvent { field.onKey(it) }
                         .onFocusChanged {
                             // Select all now, not a frame later: a key typed in that frame would be selected and replaced by the next one.
-                            if (it.isFocused && !focused) {
-                                selectAllPending = true
-                                address = address.copy(selection = TextRange(0, address.text.length))
-                            }
+                            if (it.isFocused && !focused) field.focusGained()
                             focused = it.isFocused
                         },
-                    singleLine = true,
+                    inputTransformation = field.transformation,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     textStyle = AddressTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
-                    keyboardActions = KeyboardActions(onGo = { submit() }),
-                    decorationBox = { inner ->
+                    onKeyboardAction = { submit() },
+                    decorator = { inner ->
                         Box(
                             Modifier
                                 .fillMaxWidth()
@@ -469,14 +462,16 @@ fun BrowserToolbar(
                                     )
                                 }
                             }
+                            val inSite = field.site
                             AddressPill(
                                 isPrivate = tab?.isIncognito == true,
                                 pageUrl = pageUrl,
-                                text = address.text,
+                                text = text,
                                 focused = focused,
-                                placeholder = "Search ${shownEngine.label} or enter address",
+                                placeholder = inSite?.let { "Search ${it.name}" } ?: "Search ${shownEngine.label} or enter address",
+                                siteChip = if (inSite != null) ({ SiteSearchChip(inSite, onExit = { field.exitSite(restoreName = true) }) }) else null,
                                 runtime = runtime,
-                                onClear = { address = TextFieldValue(); typedText = ""; deleting = true },
+                                onClear = { field.clear() },
                                 onReload = actions.onReload,
                                 onStop = actions.onStop,
                                 onSiteInfo = actions.onSiteInfo,
@@ -533,6 +528,8 @@ private fun AddressPill(
     onStop: () -> Unit,
     onSiteInfo: () -> Unit,
     innerTextField: @Composable () -> Unit,
+    /** Drawn before the text while the field searches one site. */
+    siteChip: (@Composable () -> Unit)? = null,
     /** True while the pill is being swiped: the lock and reload icons hide so only the host moves. */
     swiping: Boolean = false,
     modifier: Modifier = Modifier,
@@ -575,6 +572,7 @@ private fun AddressPill(
                 Icon(Icons.Outlined.MenuBook, contentDescription = "Reader view",
                     tint = colors.primary, modifier = Modifier.padding(end = ZenSpacing.xs).size(18.dp))
             }
+            siteChip?.invoke()
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 // The editor always holds the full URL; while idle only the host is drawn over it.
                 Box(Modifier.alpha(if (idle) 0f else 1f)) { innerTextField() }
@@ -672,15 +670,29 @@ private fun ToolbarMenu(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = ZenSpacing.s).padding(bottom = ZenSpacing.l)) {
-            val pageActions = listOf<@Composable RowScope.() -> Unit>(
-                { MenuPageAction("Forward", Icons.AutoMirrored.Filled.ArrowForward, hasPage && runtime.canGoForward) { run(actions.onForward) } },
-                { MenuPageAction("Bookmark", if (isBookmarked) Icons.Default.Star else Icons.Outlined.StarBorder, hasPage) { run(actions.onToggleBookmark) } },
-                { MenuPageAction("Share", Icons.Outlined.Share, hasPage) { run(actions.onShare) } },
-                { MenuPageAction("Find in page", Icons.Default.Search, hasPage && hasSession && !runtime.crashed) { run(actions.onFind) } },
+            val pageActions = listOf(
+                MenuPageActionSpec("Forward", Icons.AutoMirrored.Filled.ArrowForward, hasPage && runtime.canGoForward) { run(actions.onForward) },
+                MenuPageActionSpec("Bookmark", if (isBookmarked) Icons.Default.Star else Icons.Outlined.StarBorder, hasPage) { run(actions.onToggleBookmark) },
+                MenuPageActionSpec("Share", Icons.Outlined.Share, hasPage) { run(actions.onShare) },
+                MenuPageActionSpec("Find in page", Icons.Default.Search, hasPage && hasSession && !runtime.crashed) { run(actions.onFind) },
             )
-            Column(Modifier.padding(bottom = ZenSpacing.m), Arrangement.spacedBy(ZenSpacing.s)) {
-                pageActions.chunked(menuActionColumns(LocalConfiguration.current.screenWidthDp, LocalDensity.current.fontScale)).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(ZenSpacing.s)) { row.forEach { it() } }
+            // Columns come from the width that is really there and the words that really have to fit, not from a screen-size guess.
+            BoxWithConstraints(Modifier.padding(bottom = ZenSpacing.m)) {
+                val density = LocalDensity.current
+                val measurer = rememberTextMeasurer()
+                val style = MaterialTheme.typography.labelMedium
+                val widestWord = remember(density, style) {
+                    pageActions.maxOf { a -> a.label.split(' ').maxOf { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width } }
+                }
+                val columns = menuActionColumns(constraints.maxWidth, widestWord, with(density) { ZenSpacing.s.roundToPx() },
+                    with(density) { MENU_LABEL_PADDING.roundToPx() })
+                Column(verticalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {
+                    pageActions.chunked(columns).forEach { row ->
+                        // Equal height in a row, so a label that wraps between words does not make one button shorter.
+                        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {
+                            row.forEach { MenuPageAction(it.label, it.icon, it.enabled, it.onClick) }
+                        }
+                    }
                 }
             }
             DropdownMenuItem(
@@ -798,8 +810,17 @@ private fun ToolbarMenu(
     }
 }
 
-/** Two per row on narrow screens and with large text, so no label shrinks or breaks inside a word. */
-internal fun menuActionColumns(screenWidthDp: Int, fontScale: Float): Int = if (screenWidthDp / fontScale < 320) 2 else 4
+/** Least space between a label and its button's edge, each side (owner, 2026-12-24). */
+private val MENU_LABEL_PADDING = 12.dp
+
+private class MenuPageActionSpec(val label: String, val icon: ImageVector, val enabled: Boolean, val onClick: () -> Unit)
+
+/**
+ * Buttons per row: 4 when the longest word of any label still has [padPx] on each side in a cell, else 2, else 1 (stacked).
+ * Labels may wrap between words, never inside one. Sizes are in pixels; [availablePx] is the width the buttons can use.
+ */
+internal fun menuActionColumns(availablePx: Int, widestWordPx: Int, gapPx: Int, padPx: Int): Int =
+    intArrayOf(4, 2).firstOrNull { (availablePx - gapPx * (it - 1)) / it >= widestWordPx + 2 * padPx } ?: 1
 
 @Composable
 private fun RowScope.MenuPageAction(label: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
@@ -807,13 +828,13 @@ private fun RowScope.MenuPageAction(label: String, icon: ImageVector, enabled: B
     val shape = RoundedCornerShape(ZenRadius.l)
     val interactions = remember { MutableInteractionSource() }
     Column(
-        Modifier.weight(1f).zenPress(interactions).zenRaised(shape).clip(shape)
+        Modifier.weight(1f).fillMaxHeight().zenPress(interactions).zenRaised(shape).clip(shape)
             .clickable(interactions, ripple(), enabled, role = Role.Button, onClick = onClick)
             .heightIn(min = ZenSize.touchTarget).padding(vertical = ZenSpacing.s),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, contentDescription = null, tint = tint)
-        Text(label, Modifier.padding(horizontal = ZenSpacing.xs), color = tint, style = MaterialTheme.typography.labelMedium,
+        Text(label, Modifier.padding(horizontal = MENU_LABEL_PADDING), color = tint, style = MaterialTheme.typography.labelMedium,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }

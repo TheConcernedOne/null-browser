@@ -384,7 +384,71 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - tried and failed: none.
 - tags: privacy, clear-on-exit, thumbnails, race
 
-## BUG-041: The browser could load a page and be used while Clear on exit was still deleting
+## BUG-041: Glance "Open in tab" reloaded the page
+- symptom: the new tab loaded the address again, so scroll position, page history, a video or a form on the card were lost and the page flashed.
+- where: `ui/main/MainViewModel.kt` (`glanceToTab`, `sessionFor`).
+- root cause: the card's engine session was destroyed and `createNewTab` made a new one; `sessionFor` also skipped the listener wiring for any session that already existed.
+- fix: 2026-12-25 (branch `feat/sessions-data`): the card is opened with the id its tab would have; `glanceToTab` keeps the live session and `sessionFor` takes it over through the same `wireSession` a new session uses (listeners, extension and permission state, runtime seeded from the session). A failed, crashed or still blank card loads the address instead (`glanceCanAdopt`). The tab lands after the tab the card came from (group and private set follow). Test: `GlanceLogicTest.openInTabKeepsThePageOnlyWhenTheCardShowsOne`. Phone check still needed.
+- tried and failed: none.
+- tags: glance, sessions, geckoview
+
+## BUG-042: Save as PDF could not be cancelled
+- symptom: a slow page left "Saving PDF…" with no way to stop it, and it went on after the tab was closed or left.
+- where: `ui/main/MainViewModel.kt` (`savePdf`).
+- root cause: the coroutine was fire-and-forget; no handle, no state.
+- fix: 2026-12-25 (branch `feat/sessions-data`): the job is kept, `pdfSaving` and `cancelPdf()` expose it, and it is cancelled when its tab closes or another tab is shown (`shouldCancelPdf`). Nothing is on disk before the hand-over to the download service, which has its own Cancel that deletes a partial file. Test: `SavePdfTest.aSaveStopsWhenItsPageLeavesTheScreenOrCloses`.
+- tried and failed: none.
+- tags: pdf, downloads
+
+## BUG-043: A page back from history ignored the site's remembered desktop mode
+- symptom: going back to a page restored from the back/forward cache showed the wrong mode in the menu, and the next load used it.
+- where: `ui/main/MainViewModel.kt` (`applyDesktopFor`, `listenerFor`).
+- root cause: the remembered mode was applied only from load requests, which a cache restore never makes.
+- fix: 2026-12-25 (branch `feat/sessions-data`): also applied from the location change (`desktopAfterLocation`), without a reload, so the shown page keeps its layout and no reload loop is possible. Test: `DesktopSitesTest.aRestoredPageGetsItsSitesModeWithoutAReload`.
+- tried and failed: none.
+- tags: desktop-mode, navigation
+
+## BUG-044: Recently closed was lost at restart, and history clearing left it in memory
+- symptom: closed tabs were gone after a restart; clearing history (Settings, History screen) left their addresses in the list, and their page pictures on disk.
+- where: `ui/main/RecentlyClosedStore.kt`, `ui/main/MainViewModel.kt`, `ui/history/HistoryViewModel.kt`, `privacy/ClearOnExit.kt`.
+- root cause: the list was a process-wide in-memory object (last 10) that no history deletion knew about.
+- fix: 2026-12-25 (branch `feat/sessions-data`): rows in Room (last 25, at most 30 days; pruned at start and on insert), never private tabs or tabs of a locked group; wiped by Clear on exit (tabs or history), Settings Clear history, and the History screen (all, a range, or one address, also inside a saved page history). Pictures leave with their entries; a start-up sweep removes the rest. Tests: `RecentlyClosedStoreTest`, `RecentlyClosedTabsTest`.
+- tried and failed: none.
+- tags: privacy, history, recently-closed, room
+
+## BUG-045: An Essential kept Reddit's one-time challenge code
+- symptom: an Essential added from Reddit after its bot check reopened with `?solution=…&js_challenge=1&jsc_token=…`.
+- where: `ui/main/Essentials.kt` (`withoutOneTimeParams`).
+- root cause: only `token` of the challenge's parameters was on the list; `solution` is too generic to list for every site.
+- fix: 2026-12-25 (branch `feat/sessions-data`): `solution`, `js_challenge`, `jsc_token`, `jsc_orig_r` and `captcha` go on reddit.com, its subdomains and redd.it only; saved addresses are cleaned on load as before. Test: `EssentialsTest.redditChallengeParamsGoOnRedditOnly`.
+- tried and failed: none.
+- tags: essentials, privacy, reddit
+
+## BUG-046: A key typed while the address bar auto-completed was lost
+- symptom: typing fast in the address bar sometimes dropped a letter at the moment the host completion appeared (open since v1.1.0).
+- where: `ui/main/ZenChrome.kt` (`BrowserToolbar`), `ui/main/AddressField.kt`, `ui/main/AddressSuggestions.kt`.
+- root cause: the field was value-based and a `LaunchedEffect` wrote the whole completed value a frame after the key, over a newer value that already held the next key.
+- fix: 2026-12-26 (branch `feat/address-field`): state-based `BasicTextField`; the completion is made inside the key's own edit (`InputTransformation`) from a host list kept in memory; a late suggestion result edits the live buffer and only if it still holds the same text. Tests: `AddressSuggestionsTest` (`fastTypingKeepsEveryKeyAndCompletesTheRest`, deletion, paste, www, IDN), `AddressSelectAllTest`. Not tried on a phone.
+- tried and failed: none.
+- tags: address-bar, race, compose
+
+## BUG-047: Toolbar options stacked in two columns at 360dp and 1.3x text, from a guess
+- symptom: the four page buttons in the menu sheet went to 2 columns whenever screen width / font scale was under 320, whether or not the labels fit.
+- where: `ui/main/ZenChrome.kt` (`menuActionColumns`).
+- root cause: the column count came from screen width and font scale, not from the width available and the words to fit.
+- fix: 2026-12-26 (branch `feat/address-field`): 4, 2 or 1 columns from the measured sheet width and the widest word, 12dp padding each side. Test: `MenuActionColumnsTest`.
+- tried and failed: none.
+- tags: menu, layout, font-scale
+
+## BUG-048: New tab page pushed the mark under the status bar with the keyboard up
+- symptom: with the keyboard open and Essentials filling the screen, the mark slid up under the status bar.
+- where: `ui/main/BrowserViewport.kt` (`NewTabPage`).
+- root cause (from the code, not seen on a phone): the page scrolls from the bottom (`reverseScrolling`); the keyboard shrinks the page, the content overflows, and the top (the mark) is the part that leaves the view.
+- fix: 2026-12-26 (branch `feat/address-field`): while the keyboard is visible the page scrolls from the top. Phone check needed.
+- tried and failed: none.
+- tags: new-tab, keyboard, insets
+
+## BUG-049: The browser could load a page and be used while Clear on exit was still deleting
 - symptom: none seen; ship audit finding 1. An intent, a shortcut or a tab tap during the start clear could load a page with the old cookies, and TalkBack or a keyboard could reach the screen under the clearing ring.
 - where: `ui/main/MainViewModel.kt` (`showTab`), `ui/main/MainActivity.kt` (`setContent`), `ui/main/ClearingOverlay.kt`.
 - root cause: only the callers that joined `startup` waited for the clear, and the overlay covered the browser without removing it.
@@ -392,7 +456,7 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - tried and failed: none.
 - tags: privacy, clear-on-exit, startup, accessibility
 
-## BUG-042: An add-on install prompt outlived the locked tab that asked for it
+## BUG-050: An add-on install prompt outlived the locked tab that asked for it
 - symptom: none seen; ship audit finding 3. The install prompt of a page in a private tab stayed on screen, or appeared, after private tabs were locked.
 - where: `gecko/Extensions.kt`, `gecko/ZenGeckoSession.kt`, `ui/main/MainViewModel.kt` (`locksChanged`).
 - root cause: the install did not know which tab it came from; a lock only stopped new installs, and only of private tabs.
@@ -400,18 +464,26 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - tried and failed: none.
 - tags: privacy, extensions, locks
 
-## BUG-043: A new tab in an open locked group could lock itself again at once
-- symptom: none seen; found while building the locks. Creating a tab in an open locked group and closing the tab manager could lock the group and drop the new tab from the screen.
-- where: `ui/main/MainViewModel.kt` (`currentTab`, `relockUnused`).
-- root cause: Room lists a new tab a moment after it is shown, so until then the current tab was unknown and its lock counted as unused.
+## BUG-051: The app did not know a new tab until the database listed it
+- symptom: none seen; found while building the locks. For a moment after a new tab was shown it had no current tab, so an address loaded at once could open a second tab, and nothing could tell whether the new tab was locked.
+- where: `ui/main/MainViewModel.kt` (`currentTab`, `anyTab`).
+- root cause: tabs are looked up in Room's list, which a new tab enters a moment after it is shown.
 - fix: 2026-12-25 (branch `feat/tab-locks`): `anyTab` falls back to the tab as it was shown (`shownTab`). No test: `MainViewModel` cannot be built in a JVM test.
 - tried and failed: none.
-- tags: locks, race, room
+- tags: tabs, locks, race, room
 
-## BUG-044: The download notification of a private tab named the file
+## BUG-052: The download notification of a private tab named the file
 - symptom: the progress, finished and failed notifications of a download from a private tab showed the file name, also on the lock screen.
 - where: `service/DownloadService.kt`.
 - root cause: the offer knew it was private, but nothing read that.
 - fix: 2026-12-25 (branch `feat/tab-locks`): notifications, result messages and the log use `DownloadOffer.label()`, "1 file" for a private or locked tab, asked each time. Test: `DownloadNamingTest.aLockedTabsDownloadStopsNamingItsFile`.
 - tried and failed: none.
 - tags: privacy, downloads, notifications, locks
+
+## BUG-054: A Glance opened from a locked tab named its page in the media notification
+- symptom: none seen; found in the code while merging. Media playing on the card, or on its page while a tab took it over, showed title and site.
+- where: `ui/main/MainViewModel.kt` (the collector behind `MediaPlaybackController.setLockedTabs`).
+- root cause: the locked ids came from Room's tab list, and a card or a new tab is not in it.
+- fix: 2026-12-25 (branch `feat/tab-locks`): the card, a page being handed over and the tab as shown count too. No test: `MainViewModel` cannot be built in a JVM test.
+- tried and failed: none.
+- tags: privacy, locks, glance, media

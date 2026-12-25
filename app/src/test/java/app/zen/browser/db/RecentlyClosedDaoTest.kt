@@ -95,14 +95,6 @@ class RecentlyClosedDaoTest {
         assertNull(jobs.get("j"))
     }
 
-    @Test fun lockingAGroupTakesItsClosedTabsAway() = runTest {
-        dao.insert(listOf("a" to "locked", "b" to "plain", "c" to null).map { (id, group) ->
-            tab(id).copy(parentId = group).toRecentlyClosed(1, null)!!
-        })
-        assertEquals(1, dao.deleteGroups(listOf("locked")))
-        assertEquals(setOf("b", "c"), ids().toSet())
-    }
-
     /** The passcode was switched off: the groups stay and are ordinary ones. */
     @Test fun unlockAllFoldersKeepsTheGroups() = runTest {
         val folders = database.folderDao()

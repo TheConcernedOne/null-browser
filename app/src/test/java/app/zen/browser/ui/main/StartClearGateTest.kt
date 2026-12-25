@@ -12,7 +12,7 @@ import org.junit.Test
 class StartClearGateTest {
     private fun source(name: String) = File("src/main/java/app/zen/browser/ui/main/$name").readText()
 
-    /** BUG-041: while Clear on exit still deletes, no path may put a tab on screen, because that loads its page. */
+    /** BUG-049: while Clear on exit still deletes, no path may put a tab on screen, because that loads its page. */
     @Test fun noTabIsShownBeforeTheStartClearIsOver() {
         val model = source("MainViewModel.kt")
         val showTab = model.substringAfter("private fun showTab(tab: Tab?) {").trimStart()
@@ -21,7 +21,7 @@ class StartClearGateTest {
         assertTrue(restore.contains("tabsReady = true"))
     }
 
-    /** BUG-041: a screen that is only covered can still be read by TalkBack and used with a keyboard. */
+    /** BUG-049: a screen that is only covered can still be read by TalkBack and used with a keyboard. */
     @Test fun theBrowserIsNotDrawnUnderTheOverlay() =
         assertTrue(source("MainActivity.kt").contains("if (!clearing) BrowserScreen(viewModel, pictureInPicture)"))
 

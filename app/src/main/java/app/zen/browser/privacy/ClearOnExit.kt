@@ -9,7 +9,6 @@ import android.util.Log
 import app.zen.browser.db.ZenDatabase
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
-import app.zen.browser.ui.main.RecentlyClosedStore
 import app.zen.browser.ui.main.ThumbnailStore
 import app.zen.browser.ui.settings.SettingsViewModel.ClearTarget
 import app.zen.browser.ui.settings.browsingDataFlags
@@ -78,7 +77,7 @@ suspend fun clearBrowsingData(runtime: GeckoRuntime, database: ZenDatabase, sele
     }
     if (ClearTarget.HISTORY in selected) {
         try {
-            withContext(Dispatchers.IO) { database.historyDao().deleteAll() }
+            withContext(Dispatchers.IO) { database.historyDao().deleteAll(); database.recentlyClosedDao().clear() }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -172,8 +171,8 @@ class ExitClear(
                             if (thumbnails.delete(it.id)) dao.deleteTab(it.id) else ok = false
                         }
                     }
-                    database.recentlyClosedDao().clear()
-                    // Closed tabs have no row any more, but their page pictures can still be on disk.
+                    database.recentlyClosedDao().clear() // closed tabs keep URLs, titles and page history
+                    // They have no row any more, but their page pictures can still be on disk.
                     if (!thumbnails.deleteExcept(dao.allTabs().mapTo(HashSet()) { it.id })) ok = false
                 }
                 ok
@@ -183,8 +182,6 @@ class ExitClear(
                 false
             }
         }
-        // Closed tabs keep URLs, titles and page state in memory.
-        if (openTabs || ExitClearItem.HISTORY in items) RecentlyClosedStore.clear()
         if (ok) pendingFile.delete()
         return ok
     }
