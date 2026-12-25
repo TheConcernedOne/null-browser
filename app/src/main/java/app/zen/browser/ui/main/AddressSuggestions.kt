@@ -31,7 +31,7 @@ import app.zen.browser.model.Tab
 import app.zen.browser.ui.theme.ZenSpacing
 
 data class AddressSuggestion(val url: String, val title: String, val tabId: String? = null, val isBookmark: Boolean = false)
-data class AddressSuggestionResult(val query: String = "", val rows: List<AddressSuggestion> = emptyList(), val completionHost: String? = null)
+data class AddressSuggestionResult(val query: String = "", val rows: List<AddressSuggestion> = emptyList(), val completionHosts: List<String> = emptyList())
 
 /** Local matching/ranking only. Never includes private tab metadata in a normal tab, or Essentials in a private one. */
 fun addressSuggestions(
@@ -60,18 +60,44 @@ fun addressSuggestions(
     val rows = matchingTabs.map { AddressSuggestion(it.url, it.title, it.id) } +
         matchingBookmarks.map { AddressSuggestion(it.url, it.title.ifBlank { displayHost(it.url) }, isBookmark = true) } +
         ranked.map { AddressSuggestion(it.url, it.title.orEmpty().ifBlank { displayHost(it.url) }) }
-    val completion = (matchingBookmarks.map { it.url } + ranked.map { it.url }).firstOrNull()
-    return AddressSuggestionResult(query, rows.distinctBy { it.url }.take(limit), completion?.let(::displayHost))
+    // Best first; the field keeps these in memory so inline completion needs no wait for the next result.
+    val hosts = (matchingBookmarks.map { it.url } + ranked.map { it.url }).map(::displayHost).distinct().take(COMPLETION_HOSTS)
+    return AddressSuggestionResult(query, rows.distinctBy { it.url }.take(limit), hosts)
 }
 
-fun inlineHostCompletion(text: String, host: String?, deleting: Boolean, cursor: Int): String? {
-    if (deleting || cursor != text.length || text.isBlank() || text.any { it.isWhitespace() || it in "/:?#@" }) return null
-    return host?.takeIf { it.length > text.length && it.startsWith(text, true) }?.let { text + it.drop(text.length) }
+private const val COMPLETION_HOSTS = 30
+
+/**
+ * [text] plus the rest of the first of [hosts] that [text] starts (a typed "www." is ignored), or null.
+ * Nothing for blank text, whitespace, or anything that is no longer a bare host (a scheme, path, port, query or login).
+ */
+fun inlineHostCompletion(text: String, hosts: List<String>): String? {
+    if (text.isBlank() || text.any { it.isWhitespace() || it in "/:?#@" }) return null
+    val typed = if (text.startsWith("www.", true)) text.drop(4) else text
+    if (typed.isEmpty()) return null
+    val host = hosts.firstOrNull { it.length > typed.length && it.startsWith(typed, true) } ?: return null
+    return text + host.drop(typed.length)
 }
 
-/** Replacing selected text with characters is typing; removing a selected completion is deletion. */
-fun addressEditIsDeletion(previousLength: Int, selectionLength: Int, nextLength: Int): Boolean =
-    nextLength <= previousLength - selectionLength
+/**
+ * What [next] added, when it is [previous] with the selection (or the caret) at [selStart]..[selEnd] replaced by new text that
+ * ends the field with the caret after it; null for a deletion, an edit in the middle, or a caret elsewhere.
+ */
+fun insertedAtEnd(previous: String, selStart: Int, selEnd: Int, next: String, caret: Int): String? {
+    val start = minOf(selStart, selEnd)
+    if (maxOf(selStart, selEnd) != previous.length || caret != next.length || next.length <= start) return null
+    return next.substring(start).takeIf { next.startsWith(previous.substring(0, start)) }
+}
+
+/**
+ * The text a typed key leaves after inline completion, or null when nothing completes: only one typed character
+ * (no paste, deletion or autocorrect) that ends the field. Runs inside the edit itself, so no later key can be overwritten.
+ */
+fun completedAfterKey(previous: String, selStart: Int, selEnd: Int, next: String, caret: Int, hosts: List<String>): String? {
+    val key = insertedAtEnd(previous, selStart, selEnd, next, caret) ?: return null
+    if (key.codePointCount(0, key.length) != 1 || key.any(Char::isWhitespace)) return null
+    return inlineHostCompletion(next, hosts)
+}
 
 @Composable
 fun AddressSuggestionRows(rows: List<AddressSuggestion>, onSelect: (AddressSuggestion) -> Unit) {

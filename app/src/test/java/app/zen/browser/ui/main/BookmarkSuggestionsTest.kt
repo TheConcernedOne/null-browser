@@ -33,7 +33,7 @@ class BookmarkSuggestionsTest {
             Bookmark("https://github.com/", "Code", 50))
         val result = addressSuggestions(" GIT ", emptyList(), emptyList(), false, bookmarks = bookmarks)
         assertEquals(listOf("https://github.com/", "https://other.example/path"), result.rows.map { it.url })
-        assertEquals("github.com", result.completionHost)
+        assertEquals("github.com", result.completionHosts.first())
         assertTrue(result.rows.all { it.isBookmark && it.tabId == null })
         assertTrue(addressSuggestions("%", emptyList(), emptyList(), false, bookmarks = bookmarks).rows.isEmpty())
         assertTrue(addressSuggestions(" ", emptyList(), emptyList(), false, bookmarks = bookmarks).rows.isEmpty())
