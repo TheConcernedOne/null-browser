@@ -423,3 +423,11 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-25 (branch `feat/sessions-data`): `solution`, `js_challenge`, `jsc_token`, `jsc_orig_r` and `captcha` go on reddit.com, its subdomains and redd.it only; saved addresses are cleaned on load as before. Test: `EssentialsTest.redditChallengeParamsGoOnRedditOnly`.
 - tried and failed: none.
 - tags: essentials, privacy, reddit
+
+## BUG-046: Notifications named the files of private downloads
+- symptom: a download from a private tab (or a locked group) showed its file name in the running, finished and failed notifications, also on the lock screen.
+- where: `service/DownloadService.kt` (`foregroundNotification`, `notifyDone`, `notifyFailed`).
+- root cause: the service used the file name for every download; `isPrivate` was only checked before the start.
+- fix: 2026-12-25 (branch `feat/backup-downloads`): the offer also says whether its tab is locked, and `notificationTitle` gives such a download a general title everywhere. The log no longer holds the name either. Test: `DownloadTransferTest.aPrivateDownloadIsNotNamedInItsNotification`.
+- tried and failed: none.
+- tags: downloads, privacy, notifications
