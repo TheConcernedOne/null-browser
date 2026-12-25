@@ -383,3 +383,35 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-25 (branch `release/v1.2.0`): one store per process, `ZenBrowserApp.thumbnails`; a sweep refuses the saves asked for before it. Test: `ThumbnailDeletionTest.saveRacingTheSweep_leavesNoFile`.
 - tried and failed: none.
 - tags: privacy, clear-on-exit, thumbnails, race
+
+## BUG-041: The browser could load a page and be used while Clear on exit was still deleting
+- symptom: none seen; ship audit finding 1. An intent, a shortcut or a tab tap during the start clear could load a page with the old cookies, and TalkBack or a keyboard could reach the screen under the clearing ring.
+- where: `ui/main/MainViewModel.kt` (`showTab`), `ui/main/MainActivity.kt` (`setContent`), `ui/main/ClearingOverlay.kt`.
+- root cause: only the callers that joined `startup` waited for the clear, and the overlay covered the browser without removing it.
+- fix: 2026-12-25 (branch `feat/tab-locks`): `showTab`, the one place a tab gets on screen and loads, does nothing until the start clear is over (`tabsReady`); the browser is not composed while clearing. Test: `StartClearGateTest` (source check; not tried on a phone).
+- tried and failed: none.
+- tags: privacy, clear-on-exit, startup, accessibility
+
+## BUG-042: An add-on install prompt outlived the locked tab that asked for it
+- symptom: none seen; ship audit finding 3. The install prompt of a page in a private tab stayed on screen, or appeared, after private tabs were locked.
+- where: `gecko/Extensions.kt`, `gecko/ZenGeckoSession.kt`, `ui/main/MainViewModel.kt` (`locksChanged`).
+- root cause: the install did not know which tab it came from; a lock only stopped new installs, and only of private tabs.
+- fix: 2026-12-25 (branch `feat/tab-locks`): an install carries its tab (`InstallSource`); every lock change cancels the install of a tab that is hidden now, declines a prompt that comes later and shows no error. Test: `ExtensionsTest.hidingTheTabThatAskedCancelsItsInstallOnce`.
+- tried and failed: none.
+- tags: privacy, extensions, locks
+
+## BUG-043: A new tab in an open locked group could lock itself again at once
+- symptom: none seen; found while building the locks. Creating a tab in an open locked group and closing the tab manager could lock the group and drop the new tab from the screen.
+- where: `ui/main/MainViewModel.kt` (`currentTab`, `relockUnused`).
+- root cause: Room lists a new tab a moment after it is shown, so until then the current tab was unknown and its lock counted as unused.
+- fix: 2026-12-25 (branch `feat/tab-locks`): `anyTab` falls back to the tab as it was shown (`shownTab`). No test: `MainViewModel` cannot be built in a JVM test.
+- tried and failed: none.
+- tags: locks, race, room
+
+## BUG-044: The download notification of a private tab named the file
+- symptom: the progress, finished and failed notifications of a download from a private tab showed the file name, also on the lock screen.
+- where: `service/DownloadService.kt`.
+- root cause: the offer knew it was private, but nothing read that.
+- fix: 2026-12-25 (branch `feat/tab-locks`): notifications, result messages and the log use `DownloadOffer.label()`, "1 file" for a private or locked tab, asked each time. Test: `DownloadNamingTest.aLockedTabsDownloadStopsNamingItsFile`.
+- tried and failed: none.
+- tags: privacy, downloads, notifications, locks
