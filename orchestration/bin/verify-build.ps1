@@ -30,6 +30,8 @@ $runs = Join-Path $root 'orchestration\runs'
 New-Item -ItemType Directory -Force $runs | Out-Null
 $log = Join-Path $runs ("build-{0}.log" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
 
+. (Join-Path $PSScriptRoot 'gradle-lock.ps1') # the same queue as gradle-turn.ps1: two builds at once run out of memory
+if (-not (Enter-GradleTurn)) { 'QUEUE TIMEOUT: Gradle did not run'; exit 75 }
 Push-Location $root
 try {
   $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -38,7 +40,7 @@ try {
   & cmd.exe /c "cd /d `"$root`" && `"$root\gradlew.bat`" $($Tasks -join ' ') $($ExtraArgs -join ' ') --console=plain > `"$log`" 2>&1"
   $code = $LASTEXITCODE
   $sw.Stop()
-} finally { Pop-Location }
+} finally { Pop-Location; Exit-GradleTurn }
 
 $lines = Get-Content $log
 # gradlew.bat:70-76 falls through :end into :fail, so it always exits 1 (BUG-002).
