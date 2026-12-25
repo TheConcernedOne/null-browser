@@ -11,11 +11,11 @@ $RiskyPatterns = @(
   'Passcode\w*\.(kt|java)$'
   '/gecko/(Extension\w*|LoginStorage|ZenGeckoSession)\.kt$'
   '/res/xml/'
-  '(Password|ImportFirefox)\w*\.kt$'
+  '(Password|ImportFirefox|Backup)\w*\.kt$'
   '/(MainActivity|SettingsActivity|ZenBrowserApp)\.kt$'   # permission, passcode and restore code
   '/(HistoryRules|HistoryViewModel|HistoryEntry|PrivateTabs|TabLocks|RecentlyClosedStore|EngineSettings|SavedLogin|PagePrompts)\.kt$'   # history, private tabs, tracking settings, logins
   '/(LinkInApps|ExternalLinks|IncomingIntent|DownloadNaming|DownloadList|DownloadsActivity)\.kt$'   # links and file names from outside
-  '/(PagePromptUi|DownloadService|ThumbnailStore|DownloadsViewModel|ExtensionPromptUi|GeckoPrefs|HistoryActivity)\.kt$'   # page prompts, downloads, stored page thumbnails, extension prompts, gecko prefs, history screen
+  '/(PagePromptUi|DownloadService|DownloadTransfer|DownloadFiles|ThumbnailStore|DownloadsViewModel|ExtensionPromptUi|GeckoPrefs|HistoryActivity)\.kt$'   # page prompts, downloads, stored page thumbnails, extension prompts, gecko prefs, history screen
   '/assets/extensions/'
   'AndroidManifest\.xml$'
   'Permission\w*\.kt$'
