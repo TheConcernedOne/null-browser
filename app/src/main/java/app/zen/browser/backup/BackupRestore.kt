@@ -21,7 +21,9 @@ import app.zen.browser.prefs.PASSCODE_UNREADABLE
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.prefs.readPasscodeFailClosed
+import app.zen.browser.ui.main.MAX_DESKTOP_SITES
 import app.zen.browser.ui.main.PRIVATE_LOCK
+import app.zen.browser.ui.main.parseDesktopSites
 import java.io.DataInputStream
 import java.io.File
 import kotlinx.coroutines.flow.first
@@ -37,6 +39,7 @@ object BackupRestore {
     private const val FRESH = "restore-fresh.db"
     /** Longer texts are cut, longer addresses dropped: Android cannot read a row over 2 MB. */
     private const val MAX_TEXT = 32_000
+    private const val MAX_HOST = 253
     /** Every tab and group is loaded at start: a file made to choke the app stops here. */
     private const val MAX_LISTED = 10_000
 
@@ -206,7 +209,7 @@ object BackupRestore {
                 for ((key, value) in restored) {
                     if (!isRestorable(key.name, value)) continue
                     when (value) {
-                        is String -> settings[stringPreferencesKey(key.name)] = value
+                        is String -> settings[stringPreferencesKey(key.name)] = restoredText(key.name, value)
                         is Boolean -> settings[booleanPreferencesKey(key.name)] = value
                         is Int -> settings[intPreferencesKey(key.name)] = value
                         is Set<*> -> settings[stringSetPreferencesKey(key.name)] = value.filterIsInstance<String>().toSet()
@@ -220,6 +223,11 @@ object BackupRestore {
             }
         }
     }
+
+    /** No longer than the app itself would write it: the Desktop site list is read on every page load. */
+    internal fun restoredText(key: String, value: String): String =
+        if (key == PrefKeys.DESKTOP_SITES) parseDesktopSites(value).filter { it.length <= MAX_HOST }.takeLast(MAX_DESKTOP_SITES).joinToString("\n")
+        else value.take(MAX_TEXT)
 
     /** Known names with the type the app reads; another type under a known name would crash it. */
     internal fun isRestorable(key: String, value: Any): Boolean = when (value) {

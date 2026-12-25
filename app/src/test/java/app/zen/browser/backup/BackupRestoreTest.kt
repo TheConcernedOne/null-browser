@@ -232,6 +232,15 @@ class BackupRestoreTest {
     }
 
     @Test
+    fun `texts are restored no longer than the app writes them`() {
+        val sites = (1..600).map { "site$it.example" }
+        val list = BackupRestore.restoredText(PrefKeys.DESKTOP_SITES, (listOf("x".repeat(100_000)) + sites).joinToString("\n"))
+        assertEquals(sites.takeLast(500), list.split("\n"))
+        assertEquals("dark", BackupRestore.restoredText(PrefKeys.THEME, "dark"))
+        assertEquals(32_000, BackupRestore.restoredText(PrefKeys.SEARCH_CUSTOM_TEMPLATE, "x".repeat(1_000_000)).length)
+    }
+
+    @Test
     fun `numbers outside what the app clamps to are not restored`() {
         for (grain in listOf(0, 100)) assertTrue(BackupRestore.isRestorable(PrefKeys.COLOUR_GRAIN, grain))
         for (grain in listOf(-1, 101)) assertFalse(BackupRestore.isRestorable(PrefKeys.COLOUR_GRAIN, grain))

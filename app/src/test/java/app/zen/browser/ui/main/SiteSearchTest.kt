@@ -31,6 +31,11 @@ class SiteSearchTest {
         assertEquals("X", matchSearchSite("twitter")?.name)
     }
 
+    /** Every alias works, also the ones shorter than the 3 letters a name needs. */
+    @Test fun everyAliasFindsItsSite() {
+        for (site in SEARCH_SITES) for (alias in site.aliases) assertEquals(alias, site.name, matchSearchSite(alias.uppercase())?.name)
+    }
+
     @Test fun nothingElseMatches() {
         assertNull(matchSearchSite("yo")) // fewer than 3 letters
         assertNull(matchSearchSite("x"))

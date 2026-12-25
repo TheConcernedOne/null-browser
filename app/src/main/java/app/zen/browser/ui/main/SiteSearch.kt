@@ -81,9 +81,13 @@ val SEARCH_SITES: List<SearchSite> = listOf(
 /** Letters needed before a site is offered, so two letters of an ordinary word never show a row. */
 const val SITE_SEARCH_MIN_LETTERS = 3
 
-/** The first site whose name or alias [typed] starts (case ignored), or null: at least 3 letters and no space, so a real address or a sentence is left alone. */
+/**
+ * The site whose alias [typed] is ("yt"), else the first one whose name or alias it starts (case ignored), or null: at least
+ * 3 letters unless it is a whole alias, and no space, so a real address or a sentence is left alone.
+ */
 fun matchSearchSite(typed: String, sites: List<SearchSite> = SEARCH_SITES): SearchSite? {
     val key = typed.lowercase()
+    sites.firstOrNull { key in it.aliases }?.let { return it }
     if (key.length < SITE_SEARCH_MIN_LETTERS || key.any(Char::isWhitespace)) return null
     return sites.firstOrNull { s -> s.name.lowercase().startsWith(key) || s.aliases.any { it.startsWith(key) } }
 }

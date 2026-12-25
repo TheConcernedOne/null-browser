@@ -167,7 +167,10 @@ class BackupViewModel @Inject constructor(
         }
     }
 
-    fun pickerUnavailable() { _messages.trySend("Couldn't open the file picker. Try again.") }
+    fun pickerUnavailable() {
+        saveBackup(null) // forgets the password of an export that cannot be saved
+        _messages.trySend("Couldn't open the file picker. Try again.")
+    }
 
     private fun save(uri: Uri, saved: String, failed: String, write: suspend (OutputStream) -> Unit) {
         viewModelScope.launch {

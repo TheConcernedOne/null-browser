@@ -576,7 +576,7 @@ class ZenGeckoSession(
 
     /** Fetch through Gecko's cookie jar (including private mode), then use the existing download offer. */
     fun download(url: String) {
-        if (isExtensionDownload(url)) {
+        if (allowExtensionInstall && isExtensionDownload(url)) {
             extensions.install(url, tabId)
             return
         }

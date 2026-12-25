@@ -15,6 +15,9 @@ function Enter-GradleTurn {
       $o = Get-Content "$GradleLock\owner" -ErrorAction SilentlyContinue
       # shortcut: a dead owner is detected by pid only, enough for one PC
       if ($o -and -not (Get-Process -Id ([int]$o) -ErrorAction SilentlyContinue)) { Remove-Item $GradleLock -Recurse -Force -Confirm:$false; continue }
+      # Its owner ended between making the folder and writing its id: free it after a minute.
+      $made = (Get-Item $GradleLock -ErrorAction SilentlyContinue).CreationTime
+      if (-not $o -and $made -and $made -lt (Get-Date).AddMinutes(-1)) { Remove-Item $GradleLock -Recurse -Force -Confirm:$false; continue }
       if ((Get-Date) -gt $deadline) { return $false }
       Start-Sleep 10
     }
