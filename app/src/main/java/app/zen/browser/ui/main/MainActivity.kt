@@ -123,6 +123,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import app.zen.browser.ui.settings.SettingsActivity
 import app.zen.browser.ZenBrowserApp
 import app.zen.browser.gecko.UBLOCK_EXTENSION_ID
@@ -157,7 +159,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch {
-            combine(viewModel.privateLockEnabled, viewModel.privateUnlocked) { enabled, unlocked -> enabled && unlocked }
+            viewModel.lockState.map { it.contentOpen }.distinctUntilChanged()
                 .collect { secure ->
                     if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                     else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -400,7 +402,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
 
     fun closeTray() {
         trayOpen = false
-        if (viewModel.currentTab()?.isIncognito != true) viewModel.lockPrivate()
+        viewModel.relockUnused()
     }
     val snackbar = remember { SnackbarHostState() }
     val addressFocus = remember { FocusRequester() }
@@ -563,7 +565,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
             focusManager.clearFocus()
             snackbar.currentSnackbarData?.dismiss()
             viewModel.deleteAllNormalTabs { success ->
-                if (success) viewModel.lockPrivate()
+                if (success) viewModel.lockAll()
                 message(if (success) "Browsing data deleted" else "Couldn't delete open tabs. Try again.")
             }
         }
@@ -729,7 +731,7 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         onEditGroup = viewModel::editGroup,
         onUngroup = viewModel::ungroup,
         onDeleteGroup = viewModel::deleteGroup,
-        onRestoreClosedTab = { id -> viewModel.restoreClosedTab(id); closeTray(); viewModel.lockPrivate() },
+        onRestoreClosedTab = { id -> viewModel.restoreClosedTab(id); closeTray(); viewModel.lockAll() },
     )
     val toolbarActions = ToolbarActions(
         onNavigate = viewModel::loadUrl,

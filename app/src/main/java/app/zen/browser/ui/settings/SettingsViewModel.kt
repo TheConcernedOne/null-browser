@@ -34,6 +34,7 @@ import app.zen.browser.privacy.clearTargetsFor
 import app.zen.browser.privacy.itemsToEnable
 import app.zen.browser.ui.main.DEFAULT_WORKSPACE_ID
 import app.zen.browser.ui.main.desktopSitesWith
+import app.zen.browser.ui.main.lockedGroupIds
 import app.zen.browser.ui.main.parseDesktopSites
 import app.zen.browser.ui.main.SearchEngine
 import app.zen.browser.ui.main.ToolbarPosition
@@ -47,6 +48,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -240,7 +242,13 @@ class SettingsViewModel @Inject constructor(
     // For developers
     val remoteDebugging = state(PrefKeys.REMOTE_DEBUGGING, false)
 
-    val openTabsSummary = database.tabDao().getTabsByWorkspace(DEFAULT_WORKSPACE_ID).map(::openTabsSummary)
+    val openTabsSummary = combine(
+        database.tabDao().getTabsByWorkspace(DEFAULT_WORKSPACE_ID),
+        database.folderDao().getAllFolders(DEFAULT_WORKSPACE_ID), privateTabsPasscode,
+    ) { tabs, groups, passcode ->
+        val locked = lockedGroupIds(groups, passcode)
+        tabs.filter { tab -> locked.none { it == tab.parentId } }
+    }.map(::openTabsSummary)
         .stateIn(viewModelScope, SharingStarted.Eagerly, openTabsSummary(emptyList()))
     val historyCount = database.historyDao().observeCount()
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
@@ -309,7 +317,7 @@ private suspend fun <T> GeckoResult<T>.awaitPermissions(): T? =
         )
     }
 
-/** What "Open tabs and Essentials" would delete. */
+/** What "Open tabs and Essentials" would delete. The caller leaves out locked groups: they stay. */
 internal fun openTabsSummary(tabs: List<Tab>): String {
     val (essentials, normal) = tabs.filterNot { it.isIncognito }.partition { it.isEssential }
     val open = if (normal.size == 1) "1 tab" else "${normal.size} tabs"

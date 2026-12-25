@@ -10,6 +10,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.zen.browser.db.ZenDatabase
 import app.zen.browser.model.Tab
+import app.zen.browser.model.TabFolder
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.ui.main.ThumbnailStore
@@ -165,6 +166,24 @@ class ExitClearTest {
         assertFalse(closed.exists())
         assertTrue(kept.exists())
         assertFalse(pending.exists())
+    }
+
+    @Test fun tabsOfALockedGroupStayWhileThereIsAPasscode() = runBlocking<Unit> {
+        assertTrue(start())
+        database.folderDao().insertFolder(TabFolder(id = "locked", title = "Locked", isLocked = true))
+        database.folderDao().insertFolder(TabFolder(id = "plain", title = "Plain"))
+        database.tabDao().insertTab(Tab(id = "in-locked", parentId = "locked"))
+        database.tabDao().insertTab(Tab(id = "in-plain", parentId = "plain"))
+        prefs.update(PrefKeys.PRIVATE_TABS_PASSCODE, "hash")
+        exit.leave()
+        exit.clearIfPending().join()
+        assertEquals(setOf("in-locked"), tabIds())
+
+        prefs.update(PrefKeys.PRIVATE_TABS_PASSCODE, "") // no passcode: the lock has no effect
+        assertTrue(start())
+        exit.leave()
+        exit.clearIfPending().join()
+        assertEquals(emptySet<String>(), tabIds())
     }
 
     @Test fun switchingTheSettingOffStopsARunningExitClear() = runBlocking<Unit> {

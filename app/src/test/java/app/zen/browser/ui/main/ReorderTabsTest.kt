@@ -34,6 +34,20 @@ class ReorderTabsTest {
     @Test
     fun crossSectionDropIsIgnored() = assertEquals(ids(list), ids(reorderedTabs(list, a, p1)))
 
+    /** The user drags in the visible list while the numbers are written for all tabs. */
+    @Test
+    fun hiddenTabsKeepTheirPlaceAndDoNotChangeWhatTheUserSees() {
+        val hidden = setOf("h1", "h2", "h3")
+        val stored = listOf("h1", "a", "h2", "b", "c", "h3", "d").map { Tab(id = it) }
+        fun visible(tabs: List<Tab>) = tabs.filter { it.id !in hidden }
+        for (dragged in visible(stored)) for (target in visible(stored)) {
+            val result = reorderedTabs(stored, dragged, target)
+            assertEquals(ids(reorderedTabs(visible(stored), dragged, target)), ids(visible(result)))
+            assertEquals(listOf("h1", "h2", "h3"), ids(result - visible(result).toSet()))
+        }
+        assertEquals(listOf("h1", "h2", "b", "c", "a", "h3", "d"), ids(reorderedTabs(stored, stored[1], stored[4])))
+    }
+
     @Test
     fun dropOnItselfIsIgnored() = assertEquals(ids(list), ids(reorderedTabs(list, b, b)))
 }

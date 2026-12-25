@@ -76,6 +76,11 @@ object PrefKeys {
     const val GLOBAL_PRIVACY_CONTROL = "zen.privacy.gpc"
     /** Empty when off; otherwise a salted passcode hash. */
     const val PRIVATE_TABS_PASSCODE = "zen.privacy.private_tabs_passcode"
+    /**
+     * Default on, and no effect without a passcode: so private tabs that a passcode hid before this setting existed
+     * stay hidden. Off: only the tabs opened as locked private tabs are (ui/main/TabLocks.kt).
+     */
+    const val LOCK_ALL_PRIVATE_TABS = "zen.privacy.lock_all_private_tabs"
     const val SAVE_PASSWORDS = "zen.passwords.save"
     const val AUTOFILL_LOGINS = "zen.passwords.autofill"
     /** Lets system autofill services (Google Password Manager, Bitwarden) see page fields. Off: only Zen fills. */
