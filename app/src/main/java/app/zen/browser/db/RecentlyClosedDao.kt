@@ -18,6 +18,17 @@ interface RecentlyClosedDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(tabs: List<RecentlyClosedTab>)
 
+    /** As [TabDao.closeTab], here so that [close] is one write. */
+    @Query("DELETE FROM tabs WHERE id = :id AND isEssential = 0")
+    suspend fun closeOpen(id: String): Int
+
+    @Transaction
+    suspend fun close(rows: List<RecentlyClosedTab>, openIds: List<String>, limit: Int, olderThan: Long) {
+        insert(rows)
+        openIds.forEach { closeOpen(it) }
+        prune(limit, olderThan)
+    }
+
     /** A row that is still there became an Essential instead of closing, and stays as it is. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun openMissing(tabs: List<Tab>)

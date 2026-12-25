@@ -8,7 +8,7 @@ with sync_playwright() as p:
     except Exception: b = p.chromium.launch()
     pg = b.new_page(viewport={"width": w, "height": 900})
     msgs = []; pg.on("pageerror", lambda e: msgs.append(str(e)))
-    pg.goto("file:///C:/pz/mocks/docs/design/v1.2.0-mocks/index.html"); pg.wait_for_timeout(1500)
+    pg.goto(pathlib.Path(__file__).resolve().with_name("index.html").as_uri()); pg.wait_for_timeout(1500)
     if mode == "light": pg.click(".ctl [data-m=light]"); pg.wait_for_timeout(300)
     ys = pg.evaluate("[...document.querySelectorAll('main>h2')].map(h=>h.getBoundingClientRect().top+scrollY)")
     H = pg.evaluate("document.documentElement.scrollHeight")

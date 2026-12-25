@@ -56,6 +56,34 @@ class RecentlyClosedStoreTest {
         assertEquals(listOf("new"), ids())
     }
 
+    /** Nothing else is closed for a month, so no prune has run. */
+    @Test fun anExpiredTabIsNeitherListedNorReopened() = runTest {
+        store.add(listOf(tab("old") to null))
+        now += 30 * DAY
+        assertEquals(listOf("old"), ids())
+        assertEquals("old", store.get("old")!!.id)
+        now += 1
+        assertEquals(emptyList<String>(), ids())
+        assertNull(store.get("old"))
+    }
+
+    @Test fun aClosedTabJoinsTheListInTheSameWrite() = runTest {
+        val essential = tab("e").copy(isEssential = true)
+        database.tabDao().insertTabs(listOf(tab("a"), tab("locked"), tab("stays"), essential))
+        store.add(listOf(tab("a") to "s"), closing = listOf("a", "locked", "e"))
+        assertEquals(listOf("a"), ids()) // the locked one closes without a row
+        assertEquals(setOf("stays", "e"), database.tabDao().allTabs().map { it.id }.toSet())
+    }
+
+    @Test fun aCloseThatFailsHalfwayChangesNothing() = runTest {
+        database.tabDao().insertTab(tab("a"))
+        database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail BEFORE DELETE ON tabs BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+        assertTrue(runCatching { store.add(listOf(tab("a") to "s"), closing = listOf("a")) }.isFailure)
+        assertEquals(emptyList<String>(), ids())
+        assertEquals(listOf("a"), database.tabDao().allTabs().map { it.id })
+    }
+
     @Test fun aBatchKeepsTheMostRecentlyUsedFirstAndReportsWhatLeft() = runTest {
         val change = store.add(listOf(tab("a", 1) to null, tab("b", 3) to "s", tab("c", 2) to null, tab("p", 9, private = true) to null))
         assertEquals(emptySet<String>(), change.before)

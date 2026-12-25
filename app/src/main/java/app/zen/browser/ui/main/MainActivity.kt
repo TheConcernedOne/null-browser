@@ -430,8 +430,8 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
     var essentialMenuId by remember { mutableStateOf<String?>(null) }
     var addEssentialOpen by remember { mutableStateOf(false) }
     // Bookmark folders: the sheet behind "Change" and the long-press menu on the new tab
-    // Survives a recreated activity (font size change); a private one is never saved, so it cannot come back after a lock.
-    var bookmarkEditing by rememberSaveable(stateSaver = BookmarkChangedSaver) { mutableStateOf<BrowserEvent.BookmarkChanged?>(null) }
+    // Survives a recreated activity (font size change); a private or locked one is never saved, so it cannot come back after a lock.
+    var bookmarkEditing by rememberSaveable(stateSaver = remember(viewModel) { bookmarkChangedSaver(viewModel::isLocked) }) { mutableStateOf<BrowserEvent.BookmarkChanged?>(null) }
     var bookmarkMenu by remember { mutableStateOf<Bookmark?>(null) }
     val bookmarkFolders by viewModel.bookmarkFolders.collectAsStateWithLifecycle()
     val newTabBookmarks by viewModel.newTabBookmarks.collectAsStateWithLifecycle()
@@ -709,12 +709,12 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
                     if (result == SnackbarResult.ActionPerformed) viewModel.restoreClosedTab()
                 }
                 is BrowserEvent.BookmarkChanged -> scope.launch {
-                    if (event.isPrivate && viewModel.privateHidden.value) return@launch
+                    if (viewModel.hidesBookmark(event)) return@launch
                     snackbar.currentSnackbarData?.dismiss()
                     val result = snackbar.showSnackbar(bookmarkMessage(context, event),
                         actionLabel = context.getString(if (event.added) R.string.bookmark_change else R.string.pin_undo),
                         duration = SnackbarDuration.Long)
-                    if (result == SnackbarResult.ActionPerformed) { if (event.added) { if (!(event.isPrivate && viewModel.privateHidden.value)) bookmarkEditing = event } else viewModel.undoBookmark(event) }
+                    if (result == SnackbarResult.ActionPerformed) { if (event.added) { if (!viewModel.hidesBookmark(event)) bookmarkEditing = event } else viewModel.undoBookmark(event) }
                 }
             }
         }
@@ -1165,11 +1165,11 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
         )
     }
 
-    bookmarkEditing?.let { saved ->
+    bookmarkEditing?.takeUnless(viewModel::hidesBookmark)?.let { saved ->
         BrowserModeTheme(saved.isPrivate) {
-            BookmarkSheet(saved.bookmark, bookmarkFolders, onCreateFolder = viewModel::createBookmarkFolder,
+            BookmarkSheet(saved.bookmark, bookmarkFolders, keep = { mayKeepBookmark(saved, viewModel::isLocked) }, onCreateFolder = viewModel::createBookmarkFolder,
                 onDone = { title, folderId -> bookmarkEditing = null; viewModel.editBookmark(saved.bookmark.url, title, folderId, saved.isPrivate) },
-                onRemove = { bookmarkEditing = null; viewModel.removeBookmark(saved.bookmark.url, saved.isPrivate) })
+                onRemove = { bookmarkEditing = null; viewModel.removeBookmark(saved.bookmark.url, saved.isPrivate, saved.tab) })
         }
     }
     bookmarkMenu?.let { bookmark ->

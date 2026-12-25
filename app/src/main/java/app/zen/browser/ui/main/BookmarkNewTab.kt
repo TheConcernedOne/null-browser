@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import app.zen.browser.R
 import app.zen.browser.model.Bookmark
 import app.zen.browser.model.BookmarkFolder
+import app.zen.browser.model.Tab
 import app.zen.browser.ui.theme.ZenBottomSheet
 import app.zen.browser.ui.theme.ZenButton
 import app.zen.browser.ui.theme.ZenSize
@@ -160,10 +161,14 @@ internal fun BookmarkRowMenu(
     }
 }
 
-/** Saves the open bookmark sheet's request; a private tab's is dropped (null), so restoring never shows it. */
-internal val BookmarkChangedSaver: Saver<BrowserEvent.BookmarkChanged?, Any> = Saver(
+/** Android writes the saved state to disk: a private or locked page never goes in. [isLocked] is asked at every save. */
+internal fun mayKeepBookmark(event: BrowserEvent.BookmarkChanged, isLocked: (Tab) -> Boolean): Boolean =
+    !event.isPrivate && event.tab?.let(isLocked) != true
+
+/** Saves the open bookmark sheet's request. One that may not be kept is dropped (null), so restoring never shows it. */
+internal fun bookmarkChangedSaver(isLocked: (Tab) -> Boolean): Saver<BrowserEvent.BookmarkChanged?, Any> = Saver(
     save = { event ->
-        event?.takeUnless { it.isPrivate }?.let {
+        event?.takeIf { mayKeepBookmark(it, isLocked) }?.let {
             listOf(it.bookmark.url, it.bookmark.title, it.bookmark.createdAt, it.bookmark.folderId, it.kind.name, it.folderName)
         } ?: emptyList<Any?>()
     },
@@ -176,17 +181,25 @@ internal val BookmarkChangedSaver: Saver<BrowserEvent.BookmarkChanged?, Any> = S
     },
 )
 
-/** Opened by Change on the "Saved to" message. Done, or dismissing the sheet, keeps the edits. */
+/** For what is typed in the sheet: saved only while [keep] says so. */
+@Suppress("UNCHECKED_CAST")
+internal fun <T> savedWhile(keep: () -> Boolean): Saver<T, Any> = Saver(
+    save = { value -> value.takeIf { keep() } },
+    restore = { saved -> saved as T },
+)
+
+/** Opened by Change on the "Saved to" message. Done, or dismissing the sheet, keeps the edits. [keep]: see [mayKeepBookmark]. */
 @Composable
 internal fun BookmarkSheet(
     bookmark: Bookmark,
     folders: List<BookmarkFolder>,
+    keep: () -> Boolean,
     onDone: (title: String, folderId: String?) -> Unit,
     onCreateFolder: suspend (String) -> BookmarkFolder?,
     onRemove: () -> Unit,
 ) {
-    var title by rememberSaveable { mutableStateOf(bookmark.title) }
-    var folderId by rememberSaveable { mutableStateOf(bookmark.folderId) }
+    var title by rememberSaveable(stateSaver = savedWhile<String>(keep)) { mutableStateOf(bookmark.title) }
+    var folderId by rememberSaveable(stateSaver = savedWhile<String?>(keep)) { mutableStateOf(bookmark.folderId) }
     ZenBottomSheet(onDismissRequest = { onDone(title, folderId) }) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = ZenSpacing.l).padding(bottom = ZenSpacing.l)) {
             ZenTextField(title, { title = it }, Modifier.fillMaxWidth(), label = stringResource(R.string.bookmark_title_label))

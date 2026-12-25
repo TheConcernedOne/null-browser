@@ -24,30 +24,34 @@ const val RECENTLY_CLOSED_MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000
 internal class RecentlyClosedStore(private val dao: RecentlyClosedDao, private val clock: () -> Long = System::currentTimeMillis) {
     private val writes = Mutex()
 
-    val tabs: Flow<List<Tab>> = dao.observeAll().map { rows -> rows.map { it.toTab() } }
+    val tabs: Flow<List<Tab>> = dao.observeAll().map { rows -> rows.filter { it.closedAt >= oldest() }.map { it.toTab() } }
+
+    private fun oldest() = clock() - RECENTLY_CLOSED_MAX_AGE_MS
 
     /** The ids stored before and after a batch was added and the list was pruned. */
     data class Change(val before: Set<String>, val after: Set<String>)
 
-    /** [closed]: tab and its page history string. Private tabs have no row ([toRecentlyClosed]). */
-    suspend fun add(closed: List<Pair<Tab, String?>>): Change = writes.withLock {
+    /**
+     * [closed]: tab and its page history string. Private tabs have no row ([toRecentlyClosed]). The open tabs [closing]
+     * go in the same write, so a tab is always in the list or open; it also names the ones that are not listed.
+     */
+    suspend fun add(closed: List<Pair<Tab, String?>>, closing: List<String> = emptyList()): Change = writes.withLock {
         val now = clock()
         val before = dao.ids().toSet()
-        dao.insert(closed.mapNotNull { (tab, state) -> tab.toRecentlyClosed(now, state) })
-        dao.prune(RECENTLY_CLOSED_LIMIT, now - RECENTLY_CLOSED_MAX_AGE_MS)
+        dao.close(closed.mapNotNull { (tab, state) -> tab.toRecentlyClosed(now, state) }, closing, RECENTLY_CLOSED_LIMIT, oldest())
         Change(before, dao.ids().toSet())
     }
 
-    /** For reopening; the row stays until [reopen]. */
-    suspend fun get(id: String): RecentlyClosedTab? = dao.get(id)
+    /** For reopening; the row stays until [reopen]. Null when it is too old. */
+    suspend fun get(id: String): RecentlyClosedTab? = dao.get(id)?.takeIf { it.closedAt >= oldest() }
 
     /** Opens [tabs] again, chosen from the list or by Undo. In one write, so a tab is always in the list or open. */
     suspend fun reopen(tabs: List<Tab>) { if (tabs.isNotEmpty()) writes.withLock { dao.reopen(tabs) } }
 
-    /** At start: what is older than 30 days goes. */
+    /** At start and when the app leaves the screen: what is older than 30 days goes. */
     suspend fun prune(): Set<String> = writes.withLock {
         val before = dao.ids().toSet()
-        dao.prune(RECENTLY_CLOSED_LIMIT, clock() - RECENTLY_CLOSED_MAX_AGE_MS)
+        dao.prune(RECENTLY_CLOSED_LIMIT, oldest())
         before - dao.ids().toSet()
     }
 

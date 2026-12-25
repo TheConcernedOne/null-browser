@@ -4,6 +4,7 @@
 
 package app.zen.browser.ui.main
 
+import app.zen.browser.model.Tab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -44,10 +45,12 @@ class DesktopSitesTest {
         assertFalse(desiredDesktop(sites, null, null))
     }
 
-    @Test fun privateNeverWrites() {
-        assertFalse(shouldSaveDesktopChoice(isPrivate = true, host = "a.example"))
-        assertFalse(shouldSaveDesktopChoice(isPrivate = false, host = null))
-        assertTrue(shouldSaveDesktopChoice(isPrivate = false, host = "a.example"))
+    @Test fun privateAndLockedNeverWrite() {
+        assertFalse(shouldSaveDesktopChoice(isSecret = true, host = "a.example"))
+        assertFalse(shouldSaveDesktopChoice(isSecret = false, host = null))
+        assertTrue(shouldSaveDesktopChoice(isSecret = false, host = "a.example"))
+        val locks = LockState(hasPasscode = true, lockedGroupIds = setOf("g"), open = setOf("g"))
+        assertFalse(shouldSaveDesktopChoice(isSecret = locks.keyOf(Tab(id = "t", parentId = "g")) != null, host = "a.example"))
     }
 
     @Test fun addRemoveAndCap() {

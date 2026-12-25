@@ -13,7 +13,7 @@ $RiskyPatterns = @(
   '/res/xml/'
   '(Password|ImportFirefox|Backup)\w*\.kt$'
   '/(MainActivity|SettingsActivity|ZenBrowserApp)\.kt$'   # permission, passcode and restore code
-  '/(HistoryRules|HistoryViewModel|HistoryEntry|PrivateTabs|TabLocks|RecentlyClosedStore|EngineSettings|SavedLogin|PagePrompts|UploadCopies)\.kt$'   # history, private tabs, tracking settings, logins
+  '/(HistoryRules|HistoryViewModel|HistoryEntry|PrivateTabs|TabLocks|LockSheets|LockSettings|RecentlyClosedStore|EngineSettings|SavedLogin|PagePrompts|UploadCopies)\.kt$'   # history, private tabs, locks, tracking settings, logins
   '/(LinkInApps|ExternalLinks|IncomingIntent|DownloadNaming|DownloadList|DownloadsActivity)\.kt$'   # links and file names from outside
   '/(PagePromptUi|DownloadService|DownloadTransfer|DownloadFiles|ThumbnailStore|DownloadsViewModel|ExtensionPromptUi|GeckoPrefs|HistoryActivity)\.kt$'   # page prompts, downloads, stored page thumbnails, extension prompts, gecko prefs, history screen
   '/assets/extensions/'
