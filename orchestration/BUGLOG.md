@@ -1056,3 +1056,48 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-25: that folder is ignored while a passcode is set, or when that cannot be told.
 - test: `BackupRestoreTest.pushedFilesDoNotTakeAPasscodeAway`.
 - tags: backup, locks, passcode
+
+## BUG-116: files in the restore folder replace live data without a check
+- status: OPEN (planned for v1.2.1, high, first in line).
+- symptom: none seen. Android 8 and 9: another app with storage access can replace tabs and settings.
+- where: `backup/DbBackup.kt` (`restorePendingOnStart`).
+- found by: the sixth release audit.
+- root cause: any file in `Android/data/<pkg>/files/restore/` is installed at start when no passcode is set. With one it waits there and is installed once the passcode is off. Same in v1.1.0; BUG-115 closed only the passcode part.
+- fix idea: take adb restores through a receiver guarded by `DUMP`, like `DbBackupReceiver`, that checks the files as `BackupRestore` does and stages them privately; stop reading that folder at start and delete what is in it. Update DECISIONS 2026-12-15 and the STATE restore steps.
+- tags: backup, security
+
+## BUG-117: a made-up backup can show a tab of a locked group as an Essential
+- status: OPEN (planned for v1.2.1).
+- symptom: none seen.
+- where: `backup/BackupRestore.kt` (`copyTable`), `ui/main/MainViewModel.kt` (`openTabs`).
+- found by: the sixth release audit.
+- root cause: `isEssential` and `parentId` are taken over independently, and Essentials are not filtered by the locks.
+- fix idea: a tab with a group is never an Essential or pinned after a restore, and `openTabs` filters Essentials too.
+- tags: backup, locks, essentials
+
+## BUG-118: resuming a download from a submitted form can save the wrong content
+- status: OPEN (planned for v1.2.1).
+- symptom: none seen.
+- where: `gecko/ZenGeckoSession.kt`, `service/DownloadService.kt`, `service/DownloadTransfer.kt`.
+- found by: the sixth release audit.
+- root cause: the request method is not known, so a restart fetches the address with GET.
+- fix idea: offer Pause only when the request is known to be a plain GET.
+- tags: downloads
+
+## BUG-119: a restore that fails late has already stopped downloads
+- status: OPEN (planned for v1.2.1).
+- symptom: none seen.
+- where: `ui/settings/BackupViewModel.kt`, `backup/BackupRestore.kt`.
+- found by: the sixth release audit.
+- root cause: downloads are stopped before the settings of the backup are checked, and partial files that cannot resume are deleted.
+- fix idea: prepare the whole restore first and stop downloads just before the hand-over.
+- tags: backup, downloads
+
+## BUG-120: the search text of the tab tray can stay visible after the app locks
+- status: OPEN (planned for v1.2.1).
+- symptom: none seen.
+- where: `ui/main/TabTray.kt`.
+- found by: the sixth release audit.
+- root cause: the search is cleared only when all private tabs are hidden.
+- fix idea: clear it whenever a lock hides more than before.
+- tags: locks, tab tray

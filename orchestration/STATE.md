@@ -3,9 +3,9 @@
 _Owner: the lead session. Update at the end of every task. Keep this file under ~10 KB: finished work goes to `orchestration/archive/` (full pre-trim copy: `archive/STATE-history-2026-12-19.md`, grep it, do not read it whole)._
 
 ## Current goal
-Personal daily driver on a public community repo. **Latest release: v1.1.0** (2026-12-25, tag at 5f3bef3, APK 101,602,477 B, SHA-256 `49ec1fa7…05cf5c9d998`, same key as v1.0.0). Neither installs over v0.6.1 or older (BUG-030). Roadmap: `orchestration/MVP.md`. Workflow rules: `AGENTS.md`, `docs/WORKFLOW.md`.
+Personal daily driver on a public community repo. **Latest release: v1.2.0** (2026-12-25, tag at 7ae176e, APK 101,818,182 B, SHA-256 `dd69c631…81d0f524ef`, same key as v1.0.0). Neither installs over v0.6.1 or older (BUG-030). Roadmap: `orchestration/MVP.md`. Workflow rules: `AGENTS.md`, `docs/WORKFLOW.md`.
 Repo: https://github.com/oauracle/pocket-zen (public, MPL 2.0, branch `master`). Renamed 2026-12-20 and again 2026-12-22 (Pocket Zen); the older names `null-browser`, `zen-android-unofficial` and `Zen-android` redirect here; ignore any older URL.
-Version source of truth: `docs/WORKFLOW.md` > "Versions". The code is at `releaseTag = "v1.2.0"` (in progress, not released); the latest published release is v1.1.0.
+Version source of truth: `docs/WORKFLOW.md` > "Versions". The code is at `releaseTag = "v1.2.0"` (released).
 
 ## In flight
 None.
@@ -14,7 +14,7 @@ Add one row per live session (max 3 live sessions). Remove the row when the PR m
 
 ## Recently released / merged (one line each)
 - **#55** docs after v1.1.0: release record, phone checks and lessons. **#53** audit gaps: closes the gaps found in the audit of #50 (`scripts/`, `.github/`).
-- **v1.2.0** in progress, not released: locked tab groups and locked private tabs, backup file, pause and resume downloads, site search, colour dial, home screen widget, password generator, new tab page choice, recently closed kept (25 tabs, 30 days). Open in `BUGLOG.md`: BUG-114 (smaller audit findings, for v1.2.1), BUG-084 and BUG-085 (low, privacy: text typed in a page prompt is kept in saved state; "Always allow" in a locked group's tab is stored). BUG-046, BUG-072 to BUG-083 and BUG-087 to BUG-113 and BUG-115 (release audits) are fixed in code, mostly not tried on a phone.
+- **v1.2.0** (#56) 2026-12-25: locked tab groups and locked private tabs, backup file, pause and resume downloads, site search, colour dial, home screen widget, password generator, new tab page choice, recently closed kept (25 tabs, 30 days). Open in `BUGLOG.md`: **BUG-116 (high, first in v1.2.1)**, BUG-114 and BUG-117 to BUG-120 (audit findings, for v1.2.1), BUG-084 and BUG-085 (low, privacy: text typed in a page prompt is kept in saved state; "Always allow" in a locked group's tab is stored). BUG-046, BUG-072 to BUG-083 and BUG-087 to BUG-113 and BUG-115 (release audits) are fixed in code, mostly not tried on a phone.
 - **v1.1.0** (#54, contains #51 and #52) 2026-12-25: Glance, compact mode, bookmark folders (DB v6), Mods, launcher shortcuts, save as PDF, remembered desktop site, clear on exit, BUG-031 to BUG-039. Installed over v1.0.0 on an OPPO phone: all tabs, history and bookmarks kept.
 - **Rebrand to Null Browser** (#38, a0fa579) 2026-12-20: name, empty-set launcher mark, release APK `null-browser-<tag>.apk`, marker `Documents/Null/null-identity.json` (old `zen-android` markers still accepted). Merged on top of master's README redesign, v1.0.0 version source and legal screens; the conflict fixes were checked by CI only, not by an Opus review. Not checked yet: a release build, the launcher icon by eye. Builds up to v0.6.1 will not show the update notice for the next release (old release-page path only).
 - **Welcome tour + accent colour** (#4, merge 40703a2) 2026-12-20: 4-step tour, accent swatches in Settings > Appearance. Tour not checked by eye on the phone.
@@ -42,7 +42,7 @@ Add one row per live session (max 3 live sessions). Remove the row when the PR m
 - Containers (F4 from the UX audit, `docs/ux-audit-2026-12-15/REPORT.md`) deferred.
 - Known deprecation warning: `Slider` (`SettingsActivity.kt`).
 - Left from the audits of PR #48: the cookie line in the design mock. The rest is fixed in v1.1.0 (BUG-031 to BUG-039).
-- Bugs seen, not fixed: the address field once focused itself on a cold launch; downloads list with real files (open/share/delete) never phone-checked. Details in the archive (grep `racy`). v1.1.0 follow-ups and phone checks: `tasks/HANDOFF-v1.1.0-2026-12-24.md`.
+- Bugs seen, not fixed: the address field once focused itself on a cold launch; downloads list with real files (open/share/delete) never phone-checked. Details in the archive (grep `racy`). Next steps (v1.2.1, then v1.3.0) and phone checks: `tasks/HANDOFF-v1.2.0-2026-12-25.md`.
 - Handoff files: `orchestration/tasks/HANDOFF-*.md` (older phases); new sessions write theirs with the `handoff` skill.
 
 ## Notes
