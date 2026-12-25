@@ -39,6 +39,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
@@ -85,7 +96,9 @@ import app.zen.browser.gecko.formatHtmlColour
 import app.zen.browser.gecko.formatHtmlDateTime
 import app.zen.browser.gecko.parseHtmlColour
 import app.zen.browser.gecko.parseHtmlDateTime
+import app.zen.browser.passwords.PasswordGenerator
 import app.zen.browser.ui.theme.ZenBottomSheet
+import app.zen.browser.ui.theme.zenWell
 import app.zen.browser.ui.theme.ZenButton
 import app.zen.browser.ui.theme.ZenRadius
 import app.zen.browser.ui.theme.ZenTextField
@@ -100,7 +113,7 @@ import java.time.ZoneOffset
 
 /** Keep the launchers registered while no prompt is visible: results may arrive for another tab. */
 @Composable
-fun PagePromptUi(prompt: PagePrompt?, launchedPrompt: PagePrompt?, onLaunch: (PagePrompt) -> Unit, onReturn: (String) -> Unit, findPrompt: (String) -> PagePrompt?) {
+fun PagePromptUi(prompt: PagePrompt?, launchedPrompt: PagePrompt?, onLaunch: (PagePrompt) -> Unit, onReturn: (String) -> Unit, findPrompt: (String) -> PagePrompt?, onPasswordSaved: () -> Unit = {}) {
     val context = LocalContext.current
     val lookup by rememberUpdatedState(findPrompt)
     val inFlight by rememberUpdatedState(launchedPrompt)
@@ -188,6 +201,7 @@ fun PagePromptUi(prompt: PagePrompt?, launchedPrompt: PagePrompt?, onLaunch: (Pa
             is PagePrompt.Alert -> SimplePromptDialog(prompt, "${prompt.host} says", prompt.message, "OK", prompt::confirm, showCancel = false)
             is PagePrompt.LoginSave -> LoginSaveSheet(prompt)
             is PagePrompt.LoginSelect -> LoginSelectSheet(prompt)
+            is PagePrompt.GeneratedPassword -> GeneratedPasswordSheet(prompt, onPasswordSaved)
             is PagePrompt.Confirm -> SimplePromptDialog(prompt, "${prompt.host} says", prompt.message, "OK", prompt::confirm)
             is PagePrompt.Text -> TextPromptDialog(prompt)
             is PagePrompt.Auth -> AuthPromptDialog(prompt)
@@ -227,6 +241,53 @@ private fun LoginSaveSheet(prompt: PagePrompt.LoginSave) {
             }) { Text("Never for this site") }
             TextButton(enabled = !busy, onClick = prompt::dismiss) { Text("Not now") }
             if (error) Text("Couldn't save exception. Try again.", color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+/** The suggested password lives in memory only: no saved instance state, no log. A failed save fills nothing and says so here. */
+@Composable
+private fun GeneratedPasswordSheet(prompt: PagePrompt.GeneratedPassword, onSaved: () -> Unit) {
+    var password by remember { mutableStateOf(PasswordGenerator.generate()) }
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val mono = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+    val shape = RoundedCornerShape(ZenRadius.l)
+    ZenBottomSheet(onDismissRequest = { if (!busy) prompt.dismiss() }) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = ZenSpacing.l).padding(bottom = ZenSpacing.l), verticalArrangement = Arrangement.spacedBy(ZenSpacing.m)) {
+            Text("Use a strong password", style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp))
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 64.dp).zenWell(shape).padding(start = ZenSpacing.m, end = ZenSpacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SelectionContainer(Modifier.weight(1f)) {
+                    Text(
+                        buildAnnotatedString {
+                            password.forEach { c ->
+                                if (c.isLetter()) append(c) else withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(c) }
+                            }
+                        },
+                        Modifier.semantics { contentDescription = PasswordGenerator.speakable(password) },
+                        style = mono,
+                    )
+                }
+                IconButton(onClick = { password = PasswordGenerator.generate(); failed = false }, enabled = !busy, modifier = Modifier.size(ZenSize.touchTarget)) {
+                    Icon(Icons.Outlined.Refresh, "New password")
+                }
+            }
+            if (failed) Text("Could not save the password", color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(ZenSpacing.s)) {
+                ZenButton(prompt::dismiss, Modifier.weight(1f).heightIn(min = 56.dp), enabled = !busy) { Text("Not now") }
+                ZenButton({
+                    busy = true; failed = false
+                    scope.launch {
+                        val ok = try { prompt.use(password) } catch (_: Exception) { false }
+                        busy = false
+                        if (ok) onSaved() else failed = true
+                    }
+                }, Modifier.weight(1f), main = true, enabled = !busy) { Text("Use password") }
+            }
         }
     }
 }

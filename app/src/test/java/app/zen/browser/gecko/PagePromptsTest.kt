@@ -175,4 +175,21 @@ class PagePromptsTest {
         assertEquals("upload", sanitizeUploadName("   "))
         assertEquals(120, sanitizeUploadName("x".repeat(300)).length)
     }
+
+    private val saved = 0
+    private val generated = 1 // Autocomplete.SelectOption.Hint.GENERATED
+
+    @Test
+    fun planLoginSelect_savedLoginsAlwaysWinAndHideTheGeneratedOne() {
+        assertEquals(LoginSelectPlan.Saved(listOf(0, 2)), planLoginSelect(listOf(saved, generated, saved), offerGenerated = true))
+        assertEquals(LoginSelectPlan.Saved(listOf(0)), planLoginSelect(listOf(saved, generated), offerGenerated = false))
+    }
+
+    @Test
+    fun planLoginSelect_generatedOnlyWhenOfferedAndNothingSaved() {
+        assertEquals(LoginSelectPlan.Generate(0), planLoginSelect(listOf(generated or 8, generated), offerGenerated = true)) // extra flag bits do not matter; the first one is used
+        assertEquals(LoginSelectPlan.Generate(0), planLoginSelect(listOf(generated), offerGenerated = true))
+        assertEquals(LoginSelectPlan.None, planLoginSelect(listOf(generated), offerGenerated = false))
+        assertEquals(LoginSelectPlan.None, planLoginSelect(emptyList(), offerGenerated = true))
+    }
 }

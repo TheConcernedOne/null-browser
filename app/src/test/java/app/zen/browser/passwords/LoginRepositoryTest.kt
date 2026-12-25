@@ -64,6 +64,20 @@ class LoginRepositoryTest {
         assertTrue(repository.fetch("http://accounts.example.com").isEmpty())
     }
 
+    @Test fun aUserNameThatComesAfterAGeneratedPasswordUpdatesTheSameLogin() = runTest {
+        val form = "https://accounts.example.com"
+        assertTrue(repository.save(LoginInput(null, form, form, null, "", "Gen-3rat-ed77-Pass"), 100))
+        val first = database.loginDao().getAll().single()
+        assertTrue(repository.save(LoginInput(null, form, form, null, "sam", "Gen-3rat-ed77-Pass"), 200))
+        val row = database.loginDao().getAll().single()
+        assertEquals(first.guid, row.guid)
+        assertEquals("sam", row.username)
+        assertEquals("Gen-3rat-ed77-Pass", repository.decrypt(row))
+        // A different password for a named account is a different login, as before.
+        repository.save(LoginInput(null, form, form, null, "lee", "Other-2pass-xx88"), 300)
+        assertEquals(2, database.loginDao().getAll().size)
+    }
+
     @Test fun updateWithoutGuidMatchesAccountAndAnotherUsernameCreatesAnotherLogin() = runTest {
         repository.save(login(), 100)
         repository.save(login("updated"), 200)

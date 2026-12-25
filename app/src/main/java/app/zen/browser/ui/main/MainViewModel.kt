@@ -1498,6 +1498,8 @@ class MainViewModel @Inject constructor(
             privateCookieKeeper = null
         }
         val navigation = wireSession(tab, session)
+        // No generated password in a locked tab, open or hidden (a private tab is refused by the session itself).
+        session.generatedPasswordsAllowed = { anyTab(tab.id)?.let { locks.state.value.keyOf(it) == null } == true }
         sessions[tab.id] = session
         if (adopted != null) {
             // The page is already showing: no load, no restore. The new listeners start from what the card knew.

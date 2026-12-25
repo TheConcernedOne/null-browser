@@ -208,6 +208,8 @@
     <string name="bookmark_selected">selected</string>
     <string name="bookmark_row_action">Open bookmark</string>
     <!-- Small wins: launcher shortcuts -->
+    <string name="password_saved">Password saved to Passwords</string>
+    <string name="password_view">View</string>
     <string name="widget_description">Search, open a new tab or a new private tab</string>
     <string name="widget_search_hint">Search or enter address</string>
     <string name="widget_search_short">Search</string>

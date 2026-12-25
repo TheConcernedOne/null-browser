@@ -1074,7 +1074,13 @@ fun BrowserScreen(viewModel: MainViewModel, pictureInPicture: Boolean = false) {
             TranslationSheet(it.translations, viewModel.translations, onDismiss = { translationOpen = false })
         }
         ExtensionPopupUi(extensions)
-        PagePromptUi(pagePrompt, launchedPagePrompt, viewModel::markPagePromptLaunched, viewModel::pagePromptReturned, viewModel::pagePromptById)
+        PagePromptUi(pagePrompt, launchedPagePrompt, viewModel::markPagePromptLaunched, viewModel::pagePromptReturned, viewModel::pagePromptById, onPasswordSaved = {
+            scope.launch {
+                snackbar.currentSnackbarData?.dismiss()
+                val result = snackbar.showSnackbar(context.getString(R.string.password_saved), context.getString(R.string.password_view), duration = SnackbarDuration.Long)
+                if (result == SnackbarResult.ActionPerformed) openSettings("PASSWORDS")
+            }
+        })
         linkContext?.let { item ->
             LinkContextMenu(item, isPrivate, privateHidden = privateHidden,
                 onOpen = { url, private -> viewModel.createNewTab(url, select = false, isPrivate = private, announce = true) },

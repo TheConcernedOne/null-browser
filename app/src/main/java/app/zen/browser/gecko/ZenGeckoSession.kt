@@ -69,6 +69,10 @@ class ZenGeckoSession(
     /** False for a Glance preview and for locked private tabs: a page there must not start the browser-wide add-on install. */
     @Volatile var allowExtensionInstall: Boolean = true,
 ) {
+    /** Asked when a page wants a generated password; the browser says no for a locked tab. Never offered in a private tab. */
+    @Volatile var generatedPasswordsAllowed: () -> Boolean = { true }
+    private fun offerGenerated() = !privateMode && generatedPasswordsAllowed()
+
 
     private val tag = "ZenGeckoSession[${tabId.take(8)}]"
     private val appContext = context.applicationContext
@@ -392,14 +396,26 @@ class ZenGeckoSession(
             }
 
             override fun onLoginSelect(session: GeckoSession, request: PromptDelegate.AutocompleteRequest<Autocomplete.LoginSelectOption>): GeckoResult<PromptDelegate.PromptResponse> {
-                if (request.options.isEmpty()) return GeckoResult.fromValue(request.dismiss())
+                if (planLoginSelect(request.options.map { it.hint }, offerGenerated()) is LoginSelectPlan.None) return GeckoResult.fromValue(request.dismiss())
                 return offerPrompt(request, createModel = { raw, response ->
                     @Suppress("UNCHECKED_CAST")
                     val options = (raw as PromptDelegate.AutocompleteRequest<Autocomplete.LoginSelectOption>).options.toList()
-                    PagePrompt.LoginSelect(pagePromptHost(options.first().value.origin), options, response)
-                }, prepare = {
+                    when (val plan = planLoginSelect(options.map { it.hint }, offerGenerated())) {
+                        is LoginSelectPlan.Saved -> {
+                            val saved = plan.indices.map { options[it] }
+                            PagePrompt.LoginSelect(pagePromptHost(saved.first().value.origin), saved, response)
+                        }
+                        is LoginSelectPlan.Generate -> PagePrompt.GeneratedPassword(
+                            pagePromptHost(options[plan.index].value.origin), options[plan.index], loginStorage::approve,
+                            { entry -> withContext(Dispatchers.IO) { runCatching { loginStorage.repository.save(entry.toInput()) }.getOrDefault(false) } },
+                            response,
+                        )
+                        LoginSelectPlan.None -> error("No login choice to show")
+                    }
+                }, prepare = { model ->
                     withContext(Dispatchers.IO) {
-                        (appContext as ZenBrowserApp).preferencesRepository.get(app.zen.browser.prefs.PrefKeys.AUTOFILL_LOGINS, true)
+                        if (model is PagePrompt.GeneratedPassword) loginStorage.repository.canSave(model.origin, privateMode)
+                        else (appContext as ZenBrowserApp).preferencesRepository.get(app.zen.browser.prefs.PrefKeys.AUTOFILL_LOGINS, true)
                     }
                 })
             }
