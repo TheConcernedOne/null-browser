@@ -9,11 +9,8 @@ import android.util.Log
 import app.zen.browser.db.ZenDatabase
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
-import app.zen.browser.prefs.readPasscodeFailClosed
-import app.zen.browser.ui.main.DEFAULT_WORKSPACE_ID
 import app.zen.browser.ui.main.RecentlyClosedStore
 import app.zen.browser.ui.main.ThumbnailStore
-import app.zen.browser.ui.main.lockedGroupIds
 import app.zen.browser.ui.settings.SettingsViewModel.ClearTarget
 import app.zen.browser.ui.settings.browsingDataFlags
 import kotlinx.coroutines.CancellationException
@@ -22,7 +19,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -42,7 +38,7 @@ enum class ExitClearItem(val pref: String, val target: ClearTarget?) {
     HISTORY("history", ClearTarget.HISTORY),
     SITE_DATA("site_data", ClearTarget.SITE_DATA),
     CACHE("cache", ClearTarget.CACHE),
-    /** Normal tabs only; Essentials, pinned tabs and locked groups stay. Handled by [ExitClear], not by [clearBrowsingData]. */
+    /** Normal tabs only, those of locked groups too; Essentials and pinned tabs stay. Handled by [ExitClear], not by [clearBrowsingData]. */
     OPEN_TABS("open_tabs", null),
 }
 
@@ -170,15 +166,13 @@ class ExitClear(
                 withContext(Dispatchers.IO) {
                     val dao = database.tabDao()
                     if (openTabs) {
-                        val groups = database.folderDao().getAllFolders(DEFAULT_WORKSPACE_ID).first()
-                        val locked = lockedGroupIds(groups, prefs.readPasscodeFailClosed())
-                        dao.allTabs().filter { tab ->
-                            !tab.isIncognito && !tab.isEssential && !tab.isPinned && locked.none { it == tab.parentId }
-                        }.forEach {
+                        // Locked groups too (owner): whoever chose this wants nothing left behind.
+                        dao.allTabs().filter { !it.isIncognito && !it.isEssential && !it.isPinned }.forEach {
                             // The page picture goes first; if it cannot be deleted its tab row stays, so the retry still finds it.
                             if (thumbnails.delete(it.id)) dao.deleteTab(it.id) else ok = false
                         }
                     }
+                    database.recentlyClosedDao().clear()
                     // Closed tabs have no row any more, but their page pictures can still be on disk.
                     if (!thumbnails.deleteExcept(dao.allTabs().mapTo(HashSet()) { it.id })) ok = false
                 }
