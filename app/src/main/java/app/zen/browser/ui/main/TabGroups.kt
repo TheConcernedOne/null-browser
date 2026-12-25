@@ -46,17 +46,28 @@ sealed interface TrayEntry {
     data class Group(val group: TabFolder, val tabs: List<Tab>) : TrayEntry {
         override val key: String get() = groupKey(group.id)
     }
+
+    /** A locked group that is hidden now: its name and colour, and nothing about its tabs. */
+    data class Locked(val group: TabFolder) : TrayEntry {
+        override val key: String get() = LOCKED_KEY_PREFIX + group.id
+    }
 }
 
 private const val GROUP_KEY_PREFIX = "group:"
+private const val LOCKED_KEY_PREFIX = "locked:"
+
+/** What a dragged tab can be dropped on: a tab or a group, but not a hidden group or a heading (their keys are numbers). */
+fun dropTarget(key: Any?): String? = (key as? String)?.takeUnless { it.startsWith(LOCKED_KEY_PREFIX) }
+
 fun groupKey(groupId: String) = GROUP_KEY_PREFIX + groupId
 fun groupIdFromKey(key: String): String? = key.takeIf { it.startsWith(GROUP_KEY_PREFIX) }?.removePrefix(GROUP_KEY_PREFIX)
 
 /**
  * The tab manager's cards, in tab order. A group sits where its first tab is. Tabs that point at a group that no
- * longer exists show on their own.
+ * longer exists show on their own. The [hidden] groups come right after the pinned tabs: where their own tabs are is
+ * part of what is hidden.
  */
-fun trayEntries(tabs: List<Tab>, groups: List<TabFolder>): List<TrayEntry> {
+fun trayEntries(tabs: List<Tab>, groups: List<TabFolder>, hidden: List<TabFolder> = emptyList()): List<TrayEntry> {
     val byId = groups.associateBy { it.id }
     // A pinned tab is never part of a group card, even if old data says so.
     val members = tabs.filter { !it.isPinned && it.parentId != null && it.parentId in byId }.groupBy { it.parentId!! }
@@ -69,6 +80,8 @@ fun trayEntries(tabs: List<Tab>, groups: List<TabFolder>): List<TrayEntry> {
             placed.add(groupId) -> entries += TrayEntry.Group(byId.getValue(groupId), members.getValue(groupId))
         }
     }
+    val pinned = entries.takeWhile { it is TrayEntry.Single && it.tab.isPinned }.size
+    entries.addAll(pinned, hidden.map { TrayEntry.Locked(it) })
     return entries
 }
 
