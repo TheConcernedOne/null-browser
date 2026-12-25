@@ -497,10 +497,11 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - tags: privacy, locks, glance, media
 
 ## BUG-055: Turning the phone closed the bookmark sheet
+- status: FIXED (v1.2.0).
 - symptom: the "Change" bookmark sheet closed when the phone was turned; typed edits were lost.
 - where: `ui/main/MainActivity.kt` (`bookmarkEditing`), `ui/main/BookmarkNewTab.kt` (`BookmarkSheet`), maybe `ui/theme/ZenControls.kt` (`ZenBottomSheet`).
 - root cause: not confirmed. The manifest handles orientation, so the activity should not be recreated. Reproduce on the phone and check `adb logcat` for a recreated activity or an `onDismissRequest` during the resize.
-- fix: partial, branch `feat/small-parts`: the sheet's request (`BookmarkChangedSaver`, never for a private tab), title and folder survive a recreated activity. Open until the phone check.
+- fix: partial, branch `feat/small-parts`: the sheet's request (`BookmarkChangedSaver`, never for a private tab), title and folder survive a recreated activity. Checked on the phone 2026-12-25: the sheet stays open turned both ways.
 - tried and dropped: ignoring any dismissal within 1 s of a size change. It was a timing guess that touched every sheet.
 - tags: compose, sheets, rotation
 
@@ -750,10 +751,10 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: none yet.
 - tags: privacy, prompts, saved-state
 
-## BUG-085: "Always allow" and "Never save" chosen in a locked group's tab are stored
+## BUG-085: "Always allow" chosen in a locked group's tab is stored
 - status: OPEN (low).
-- symptom: "Always allow" for a site permission and "Never save" for passwords, chosen in a tab of a locked group, are stored and show in Site settings / Passwords.
-- where: `gecko/ZenGeckoSession.kt` (`allowSitePermission`, the login prompt).
+- symptom: "Always allow" for a site permission, chosen in a tab of a locked group, is stored and shows in Site settings. ("Never save" for passwords had the same problem; that button is gone since 2026-12-25.)
+- where: `gecko/ZenGeckoSession.kt` (`allowSitePermission`).
 - found by: the release audit.
 - root cause: only private tabs are kept from storing these choices, not tabs of locked groups.
 - fix: none yet.
@@ -768,3 +769,103 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: the page's own origin is used; the entry has an empty form action (any form of the site), and the submitted form completes that same login.
 - test: `LoginRepositoryTest.aGeneratedPasswordIsSavedForThePageAndCompletedByTheSentForm`; the prompt itself needs a real page, so it stays a phone check.
 - tags: passwords, prompts, gecko
+
+## BUG-087: a finished download came back as paused, and Cancel deleted the file
+- status: FIXED (v1.2.0, before the release).
+- symptom: after the process was killed just as a resumed download finished (Android 10+), it was listed as paused; Cancel deleted the finished file.
+- where: `service/DownloadFiles.kt` (`size`, `delete`), `service/DownloadService.kt` (`recoverJobs`).
+- found by: the second release audit.
+- root cause: the file is published before its job row is removed, and recovery and delete never looked at IS_PENDING.
+- fix: 2026-12-25: a published file has no job (the row goes at start), and delete only takes pending files.
+- test: `DownloadRecoveryTest.aFinishedFileIsNotAPausedDownload`, `onlyAPartialFileCanBeDeleted`.
+- tags: downloads, data-loss
+
+## BUG-088: two downloads finishing with the same name could overwrite each other (Android 8-9)
+- status: FIXED (v1.2.0, before the release).
+- symptom: one of two files with the same name was lost.
+- where: `service/DownloadFiles.kt` (`DownloadFolder`).
+- found by: the second release audit.
+- root cause: the free name was picked and then used in two steps, from parallel downloads.
+- fix: 2026-12-25: picking a name and creating or moving the file happen under one lock.
+- test: `DownloadFilesTest.downloadsThatFinishTogetherKeepTheirOwnFile`.
+- tags: downloads, data-loss, concurrency
+
+## BUG-089: Downloads could show a file name from a locked group after a kill
+- status: FIXED (v1.2.0, before the release).
+- symptom: opening Downloads directly after a cold start could name a stopped download of a group locked just before the process died.
+- where: `service/DownloadService.kt` (`recoverJobs`), `db/DownloadJobDao.kt` (`idsInLockedGroups`).
+- found by: the second release audit.
+- root cause: the lock and the removal of the job were separate writes, and recovery did not check the stored locks.
+- fix: 2026-12-25: with a passcode set, recovery drops the jobs of locked groups, their partial files and notifications before anything is shown.
+- test: `DownloadRecoveryTest.aGroupLockedJustBeforeTheKillHidesItsDownloads`.
+- tags: downloads, locks, privacy
+
+## BUG-090: downloads from locked private tabs offered Pause but could not go on
+- status: FIXED (v1.2.0, before the release).
+- symptom: Resume or Retry asked for the file without the tab's cookies, so a download behind a login failed.
+- where: `service/DownloadService.kt` (`Download.canPause`).
+- found by: the second release audit.
+- root cause: every http(s) download counted as repeatable, also those whose cookie jar the fetch API cannot use.
+- fix: 2026-12-25: such a download (anonymous fetch flag) offers Cancel only, like a blob download.
+- test: `DownloadTransferTest.aDownloadWithCookiesNobodyElseHasCannotBePaused`.
+- tags: downloads, private-tabs, cookies
+
+## BUG-091: a resumed download could be saved with too many or too few bytes
+- status: FIXED (v1.2.0, before the release).
+- symptom: a range answer with a wrong length, or a short one with an unknown total, was published as complete.
+- where: `service/DownloadTransfer.kt` (`resumeStep`, `transfer`).
+- found by: the second release audit.
+- root cause: the end in Content-Range was ignored and the body was read to its end.
+- fix: 2026-12-25: the end is checked, the body must have exactly the announced length, and after a valid part the rest is asked for.
+- test: `DownloadTransferTest.anAnswerThatIsOnlyAPartIsFollowedByTheRest`, `aRangeBodyHasExactlyTheAnnouncedLength`.
+- tags: downloads, resume, data-integrity
+
+## BUG-092: the short names "yt", "gh" and "hn" never offered site search
+- status: FIXED (v1.2.0, before the release).
+- symptom: typing "yt" in the address bar offered nothing.
+- where: `ui/main/SiteSearch.kt` (`matchSearchSite`).
+- found by: the second release audit.
+- root cause: the 3-letter minimum also applied to whole short names.
+- fix: 2026-12-25: a whole short name matches at any length; two letters of a name still do not.
+- test: `SiteSearchTest.everyAliasFindsItsSite`.
+- tags: address-bar, site-search
+
+## BUG-093: a backup file could restore very long settings
+- status: FIXED (v1.2.0, before the release).
+- symptom: a crafted file could restore a Desktop site list of up to 1 MB, which is read on every page load.
+- where: `backup/BackupRestore.kt` (`buildSettings`).
+- found by: the second release audit.
+- root cause: texts were copied without a limit.
+- fix: 2026-12-25: texts are cut at 32,000 characters and the site list at the app's own 500 sites.
+- test: `BackupRestoreTest.texts are restored no longer than the app writes them`.
+- tags: backup, performance
+
+## BUG-094: the export password stayed in memory when no file picker opened
+- status: FIXED (v1.2.0, before the release).
+- symptom: on a phone without a file picker the typed password stayed in memory until the screen closed.
+- where: `ui/settings/BackupViewModel.kt` (`pickerUnavailable`).
+- found by: the second release audit.
+- root cause: only a picker result cleared it.
+- fix: 2026-12-25: `pickerUnavailable` clears it as a cancelled picker does.
+- test: none: no phone without a picker; the code path is the one a cancelled picker uses.
+- tags: backup, privacy
+
+## BUG-095: a locked private tab could start an add-on install from the link menu
+- status: FIXED (v1.2.0, before the release).
+- symptom: "Download link" on an add-on file there started the browser-wide install.
+- where: `gecko/ZenGeckoSession.kt` (`download`).
+- found by: the second release audit.
+- root cause: the guard of the two other paths was missing here.
+- fix: 2026-12-25: the same guard; the file is offered as a download instead.
+- test: none: needs a live Gecko session.
+- tags: extensions, private-tabs
+
+## BUG-096: the build queue could block for 100 minutes
+- status: FIXED (v1.2.0, before the release).
+- symptom: no build started after a session ended between making the lock folder and writing its id.
+- where: `orchestration/bin/gradle-lock.ps1`.
+- found by: the second release audit.
+- root cause: only a lock with a readable id was ever freed.
+- fix: 2026-12-25: a lock without an id is freed after a minute.
+- test: checked by hand on a separate lock name.
+- tags: build, windows
