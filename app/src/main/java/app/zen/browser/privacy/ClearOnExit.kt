@@ -14,7 +14,6 @@ import app.zen.browser.db.ZenDatabase
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.service.Downloads
-import app.zen.browser.service.Downloads
 import app.zen.browser.ui.main.MainActivity
 import app.zen.browser.ui.main.ThumbnailStore
 import app.zen.browser.ui.settings.SettingsViewModel.ClearTarget

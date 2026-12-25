@@ -852,6 +852,7 @@ private fun DropdownMenuItem(
     text: @Composable () -> Unit,
     onClick: () -> Unit,
     leadingIcon: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
     trailingIcon: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
     readable: Boolean = false,
@@ -860,7 +861,7 @@ private fun DropdownMenuItem(
     val tint = if (enabled) colors.onSurface else if (readable) colors.onSurfaceVariant else colors.onSurface.copy(alpha = 0.38f)
     val shape = RoundedCornerShape(ZenRadius.m)
     Row(
-        Modifier.fillMaxWidth().clip(shape).clickable(enabled, role = Role.Button, onClick = onClick)
+        modifier.fillMaxWidth().clip(shape).clickable(enabled, role = Role.Button, onClick = onClick)
             .heightIn(min = ZenSize.touchTarget).padding(horizontal = ZenSpacing.l),
         Arrangement.spacedBy(ZenSpacing.l), Alignment.CenterVertically,
     ) {
