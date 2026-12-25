@@ -41,6 +41,9 @@ internal class AddressFieldState(initial: String) {
     /** Length of what the user typed while the rest is a selected completion; -1 when nothing is completed. */
     private var typedLength = -1
 
+    /** The last edit was one key typed at the end. Only then may a late suggestion complete: never after a deletion or a paste. */
+    private var keyTyped = false
+
     val text: String get() = state.text.toString()
 
     /** What the user typed, without a selected completion: what is searched, checked as a passcode and used to find suggestions. */
@@ -57,13 +60,15 @@ internal class AddressFieldState(initial: String) {
             if (changes.changeCount == 0) { selectAll(); return@InputTransformation }
             selectAllPending = false
         }
+        if (changes.changeCount > 0) keyTyped = false
         if (changes.changeCount == 0 || !selection.collapsed) return@InputTransformation
         val next = asCharSequence().toString()
         val before = originalSelection
         // An IME composition would be cancelled by the extra text, so only a settled field is completed. state.composition is the
         // previous edit's: a keyboard that composes from the first letter is still completed once, then settles.
         if (site != null || state.composition != null) return@InputTransformation
-        completedAfterKey(originalText.toString(), before.start, before.end, next, selection.end, hosts)?.let { done ->
+        keyTyped = typedKeyAtEnd(originalText.toString(), before.start, before.end, next, selection.end)
+        if (keyTyped) inlineHostCompletion(next, hosts)?.let { done ->
             typedLength = next.length
             replace(next.length, next.length, done.drop(next.length))
             selection = TextRange(next.length, done.length)
@@ -72,6 +77,7 @@ internal class AddressFieldState(initial: String) {
 
     /** The suggestions for [query] arrived: complete only if the field still holds exactly that, untouched since. */
     fun completeLate(query: String) {
+        if (!keyTyped) return
         state.edit {
             if (site != null || asCharSequence().toString() != query || !selection.collapsed || selection.end != length || state.composition != null) return@edit
             inlineHostCompletion(query, hosts)?.let { done ->
@@ -82,9 +88,9 @@ internal class AddressFieldState(initial: String) {
         }
     }
 
-    fun set(value: String) { typedLength = -1; state.setTextAndPlaceCursorAtEnd(value) }
+    fun set(value: String) { typedLength = -1; keyTyped = false; state.setTextAndPlaceCursorAtEnd(value) }
 
-    fun clear() { typedLength = -1; state.clearText() }
+    fun clear() { typedLength = -1; keyTyped = false; state.clearText() }
 
     fun focusGained() { selectAllPending = true; state.edit { selectAll() } }
 

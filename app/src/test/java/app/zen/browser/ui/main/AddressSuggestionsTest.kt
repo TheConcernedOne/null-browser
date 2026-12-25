@@ -76,6 +76,10 @@ class AddressSuggestionsTest {
         assertNull(inlineHostCompletion("bu", hosts))
     }
 
+    /** The field's rule for one edit: only a key typed at the end is completed. */
+    private fun completedAfterKey(previous: String, selStart: Int, selEnd: Int, next: String, caret: Int, hosts: List<String>): String? =
+        if (typedKeyAtEnd(previous, selStart, selEnd, next, caret)) inlineHostCompletion(next, hosts) else null
+
     /** Replays keys through the same decision the field's edit makes; the caret is at the end, and a completion stays selected. */
     private fun type(keys: String, hosts: List<String>): Pair<String, Int> {
         var text = ""

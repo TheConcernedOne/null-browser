@@ -89,14 +89,10 @@ fun insertedAtEnd(previous: String, selStart: Int, selEnd: Int, next: String, ca
     return next.substring(start).takeIf { next.startsWith(previous.substring(0, start)) }
 }
 
-/**
- * The text a typed key leaves after inline completion, or null when nothing completes: only one typed character
- * (no paste, deletion or autocorrect) that ends the field. Runs inside the edit itself, so no later key can be overwritten.
- */
-fun completedAfterKey(previous: String, selStart: Int, selEnd: Int, next: String, caret: Int, hosts: List<String>): String? {
-    val key = insertedAtEnd(previous, selStart, selEnd, next, caret) ?: return null
-    if (key.codePointCount(0, key.length) != 1 || key.any(Char::isWhitespace)) return null
-    return inlineHostCompletion(next, hosts)
+/** Whether the edit was one typed character (no paste, deletion or autocorrect) that ends the field: only that is completed. */
+fun typedKeyAtEnd(previous: String, selStart: Int, selEnd: Int, next: String, caret: Int): Boolean {
+    val key = insertedAtEnd(previous, selStart, selEnd, next, caret) ?: return false
+    return key.codePointCount(0, key.length) == 1 && key.none(Char::isWhitespace)
 }
 
 @Composable
