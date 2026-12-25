@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -59,7 +60,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.zen.browser.ui.theme.GRAIN_ALPHA
 import app.zen.browser.ui.theme.ZenTheme
+import app.zen.browser.ui.theme.grainBrush
+import app.zen.browser.ui.theme.groundPreview
 import app.zen.browser.ui.theme.ZenSize
 import app.zen.browser.ui.theme.ZenPrivateColorScheme
 import app.zen.browser.ui.theme.zenRaised
@@ -100,9 +104,15 @@ internal fun BrowserPageLayout(
 /** Paints the Zen ground: the chrome's gradient, laid out over the whole box (use it on the window root). */
 @Composable
 fun Modifier.zenGround(): Modifier {
-    val chrome = ZenTheme.chrome
-    return drawBehind { drawRect(chrome.groundBrush(size.height)) }
+    val base = ZenTheme.chrome
+    return drawBehind {
+        val chrome = groundPreview?.takeUnless { base.isPrivate }?.let { base.copy(ground = it.ground, grain = it.grain) } ?: base
+        drawRect(chrome.groundBrush(size.height))
+        if (chrome.grain > 0f) drawRect(grainBrush(GrainTile.roundToPx()), alpha = chrome.grain * GRAIN_ALPHA)
+    }
 }
+
+private val GrainTile = 160.dp
 
 /**
  * The page as a floating card on the ground, as on Zen desktop. GeckoView draws into a SurfaceView, which a
@@ -121,10 +131,12 @@ fun PageCard(
 ) {
     val chrome = ZenTheme.chrome
     var top by remember { mutableFloatStateOf(0f) }
+    var left by remember { mutableFloatStateOf(0f) }
     var windowHeight by remember { mutableFloatStateOf(0f) }
     Box(
         modifier = modifier.onGloballyPositioned {
             top = it.positionInRoot().y
+            left = it.positionInRoot().x
             windowHeight = it.findRootCoordinates().size.height.toFloat()
         },
     ) {
@@ -153,6 +165,10 @@ fun PageCard(
                     addRoundRect(RoundRect(0f, 0f, size.width, cardHeight, CornerRadius(radius)))
                 }
                 drawPath(outside, chrome.groundBrush(windowHeight.coerceAtLeast(size.height), top))
+                if (chrome.grain > 0f) translate(-left, -top) {
+                    outside.translate(Offset(left, top)) // so the speckle lines up with the ground around the card
+                    drawPath(outside, grainBrush(GrainTile.roundToPx()), alpha = chrome.grain * GRAIN_ALPHA)
+                }
             }
         }
     }

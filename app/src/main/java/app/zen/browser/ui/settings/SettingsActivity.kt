@@ -123,7 +123,7 @@ import app.zen.browser.prefs.OpenLinksInApps
 import app.zen.browser.ui.main.SearchEngine
 import app.zen.browser.ui.main.ToolbarPosition
 import app.zen.browser.ui.main.isValidCustomTemplate
-import app.zen.browser.ui.theme.AccentSwatches
+import app.zen.browser.ui.theme.parseColourDots
 import app.zen.browser.ui.theme.ThemeMode
 import app.zen.browser.ui.theme.ZenAccent
 import app.zen.browser.ui.theme.ZenSize
@@ -192,6 +192,7 @@ private enum class Section(val title: String, val icon: ImageVector) {
     ABOUT("About", Icons.Outlined.Info),
     // Pages below About: not listed on the Settings home (see [hiddenFromHome]); Back goes to [parent].
     MODS("Mods", Icons.Outlined.Tune),
+    COLOUR_DIAL("Colour dial", Icons.Outlined.Palette),
     LICENSES("Open-source licenses", Icons.Outlined.Info),
     PRIVACY_NOTICE("Privacy notice", Icons.Outlined.Info),
     LICENSE_APACHE("Apache License 2.0", Icons.Outlined.Info),
@@ -200,7 +201,7 @@ private enum class Section(val title: String, val icon: ImageVector) {
 }
 
 private val hiddenFromHome = setOf(
-    Section.PASSWORDS, Section.PERMISSIONS, Section.TRANSLATIONS, Section.MODS,
+    Section.PASSWORDS, Section.PERMISSIONS, Section.TRANSLATIONS, Section.MODS, Section.COLOUR_DIAL,
     Section.LICENSES, Section.PRIVACY_NOTICE, Section.LICENSE_APACHE, Section.LICENSE_MPL, Section.LICENSE_OFL,
 )
 
@@ -208,7 +209,7 @@ private val hiddenFromHome = setOf(
 private fun Section?.parent(): Section? = when (this) {
     Section.PASSWORDS, Section.PERMISSIONS -> Section.PRIVACY
     Section.TRANSLATIONS -> Section.GENERAL
-    Section.MODS -> Section.APPEARANCE
+    Section.MODS, Section.COLOUR_DIAL -> Section.APPEARANCE
     Section.LICENSES, Section.PRIVACY_NOTICE -> Section.ABOUT
     Section.LICENSE_APACHE, Section.LICENSE_MPL, Section.LICENSE_OFL -> Section.LICENSES
     else -> null
@@ -307,7 +308,8 @@ fun SettingsScreen(
                         Section.GENERAL -> GeneralSettings(viewModel, onLanguages = { section = Section.TRANSLATIONS })
                         Section.TRANSLATIONS -> TranslationSettings(viewModel)
                         Section.TABS -> TabsSettings(viewModel)
-                        Section.APPEARANCE -> AppearanceSettings(viewModel, onMods = { section = Section.MODS })
+                        Section.APPEARANCE -> AppearanceSettings(viewModel, onMods = { section = Section.MODS }, onColourDial = { section = Section.COLOUR_DIAL })
+                        Section.COLOUR_DIAL -> ColourDialSettings(viewModel)
                         Section.MODS -> ModsSettings(viewModel, snackbar)
                         Section.PRIVACY -> PrivacySettings(viewModel,
                             onPasswords = { section = Section.PASSWORDS },
@@ -437,7 +439,7 @@ private fun TabsSettings(viewModel: SettingsViewModel) {
 }
 
 @Composable
-private fun AppearanceSettings(viewModel: SettingsViewModel, onMods: () -> Unit) {
+private fun AppearanceSettings(viewModel: SettingsViewModel, onMods: () -> Unit, onColourDial: () -> Unit) {
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val toolbar by viewModel.toolbarPosition.collectAsStateWithLifecycle()
     val accent by viewModel.accent.collectAsStateWithLifecycle()
@@ -448,12 +450,10 @@ private fun AppearanceSettings(viewModel: SettingsViewModel, onMods: () -> Unit)
             onSelect = { viewModel.set(PrefKeys.THEME, it) },
         )
     }
-    Group(stringResource(R.string.onboarding_accent_label)) {
-        AccentSwatches(
-            selected = ZenAccent.fromPref(accent),
-            onSelect = { viewModel.set(PrefKeys.PALETTE, it.pref) },
-            modifier = Modifier.padding(horizontal = ZenSpacing.m, vertical = ZenSpacing.s),
-        )
+    val colourDots by viewModel.colourDots.collectAsStateWithLifecycle()
+    Group("Colour") {
+        QuickPicks(ZenAccent.fromPref(accent).takeIf { parseColourDots(colourDots).isEmpty() }, viewModel::pickAccent)
+        NavRow(null, "Colour dial", colourCount(colourDots), onClick = onColourDial)
     }
     val toolbarMode by viewModel.toolbarMode.collectAsStateWithLifecycle()
     Group(

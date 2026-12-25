@@ -41,6 +41,7 @@ import app.zen.browser.ui.main.SearchEngine
 import app.zen.browser.ui.main.ToolbarPosition
 import app.zen.browser.ui.theme.ThemeMode
 import app.zen.browser.ui.theme.ZenAccent
+import app.zen.browser.ui.theme.saveQuickPick
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -209,6 +210,9 @@ class SettingsViewModel @Inject constructor(
     // Appearance
     val theme = state(PrefKeys.THEME, ThemeMode.DEFAULT.pref)
     val accent = state(PrefKeys.PALETTE, ZenAccent.DEFAULT.pref)
+    val colourDots = state(PrefKeys.COLOUR_DOTS, "")
+    val colourGrain = state(PrefKeys.COLOUR_GRAIN, 0)
+    fun pickAccent(accent: ZenAccent) { viewModelScope.launch { prefs.saveQuickPick(accent) } }
     val toolbarPosition = state(PrefKeys.TOOLBAR_POSITION, ToolbarPosition.BOTTOM.pref)
     val toolbarMode = state(PrefKeys.TOOLBAR_MODE, ToolbarMode.SCROLL.pref)
     // Mods: the 8 Mods keys as one value (PrefKeys.TAB_SWIPE is one of them).

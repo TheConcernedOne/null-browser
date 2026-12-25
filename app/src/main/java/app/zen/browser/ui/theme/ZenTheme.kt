@@ -161,6 +161,8 @@ data class ZenChromeColors(
     val tileStrong: Color,
     val surfaces: ZenSurfaceColors,
     val isPrivate: Boolean = false,
+    /** Speckle on the ground, 0..1 (Settings > Appearance > Colour dial). */
+    val grain: Float = 0f,
 ) {
     /** The ground for a box whose top sits [offsetY] px below the top of a window [height] px tall. */
     fun groundBrush(height: Float, offsetY: Float = 0f): Brush =
@@ -388,6 +390,8 @@ fun ZenTheme(content: @Composable () -> Unit) {
     val prefs = remember(context) { (context.applicationContext as ZenBrowserApp).preferencesRepository }
     val modePref by remember(prefs) { prefs.observe(PrefKeys.THEME, ThemeMode.DEFAULT.pref) }.observeAsState()
     val accentPref by remember(prefs) { prefs.observe(PrefKeys.PALETTE, ZenAccent.DEFAULT.pref) }.observeAsState()
+    val dotsPref by remember(prefs) { prefs.observe(PrefKeys.COLOUR_DOTS, "") }.observeAsState()
+    val grain by remember(prefs) { prefs.observe(PrefKeys.COLOUR_GRAIN, 0) }.observeAsState(0)
     val reduceMotionPref by remember(prefs) { prefs.observe(PrefKeys.REDUCE_MOTION, false) }.observeAsState(false)
 
     val dark = when (ThemeMode.fromPref(modePref)) {
@@ -396,8 +400,9 @@ fun ZenTheme(content: @Composable () -> Unit) {
         ThemeMode.DARK -> true
     }
     val accent = ZenAccent.fromPref(accentPref)
-    val colors = remember(accent, dark) { accent.apply(if (dark) ZenDarkColors else ZenLightColors, dark) }
-    val chrome = if (dark) ZenDarkChrome else ZenLightChrome
+    val dots = remember(dotsPref) { parseColourDots(dotsPref) }
+    val colors = remember(accent, dots, dark) { accent.apply(if (dark) ZenDarkColors else ZenLightColors, dark).withDial(dots, dark) }
+    val chrome = remember(dots, grain, dark) { (if (dark) ZenDarkChrome else ZenLightChrome).withDial(dots, grain, dark) }
     val systemAnimationsOff = remember(context) {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }

@@ -15,6 +15,7 @@ import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.ui.main.SearchEngine
 import app.zen.browser.ui.theme.ThemeMode
 import app.zen.browser.ui.theme.ZenAccent
+import app.zen.browser.ui.theme.saveQuickPick
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -113,7 +114,7 @@ class OnboardingViewModel @Inject constructor(
 
     fun setTheme(mode: ThemeMode) { viewModelScope.launch { prefs.update(PrefKeys.THEME, mode.pref) } }
 
-    fun setAccent(accent: ZenAccent) { viewModelScope.launch { prefs.update(PrefKeys.PALETTE, accent.pref) } }
+    fun setAccent(accent: ZenAccent) { viewModelScope.launch { prefs.saveQuickPick(accent) } }
 
     /** Only the built-in engines are offered here; a custom template lives in Settings. */
     fun setSearchEngine(engine: SearchEngine) {

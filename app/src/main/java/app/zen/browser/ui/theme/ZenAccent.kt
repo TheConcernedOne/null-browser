@@ -46,17 +46,8 @@ enum class ZenAccent(
 
     /** Replaces the primary roles of a light or dark Zen scheme. The private plum scheme never goes through here. */
     fun apply(scheme: ColorScheme, darkTheme: Boolean): ColorScheme {
-        val c = colors(darkTheme)
         // Inverse primary is the other theme's primary, so snackbar actions stay readable.
-        val inverse = colors(!darkTheme).primary
-        return scheme.copy(
-            primary = c.primary,
-            surfaceTint = c.primary,
-            onPrimary = c.onPrimary,
-            primaryContainer = c.container,
-            onPrimaryContainer = c.onContainer,
-            inversePrimary = inverse,
-        )
+        return colors(darkTheme).applyTo(scheme, inverse = colors(!darkTheme).primary)
     }
 
     companion object {
@@ -67,4 +58,13 @@ enum class ZenAccent(
     }
 }
 
-class AccentColors(val primary: Color, val onPrimary: Color, val container: Color, val onContainer: Color)
+class AccentColors(val primary: Color, val onPrimary: Color, val container: Color, val onContainer: Color) {
+    fun applyTo(scheme: ColorScheme, inverse: Color): ColorScheme = scheme.copy(
+        primary = primary,
+        surfaceTint = primary,
+        onPrimary = onPrimary,
+        primaryContainer = container,
+        onPrimaryContainer = onContainer,
+        inversePrimary = inverse,
+    )
+}
