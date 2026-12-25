@@ -300,6 +300,7 @@ class MainActivity : ComponentActivity() {
                 when (request) {
                     ShortcutRequest.NewTab -> viewModel.createNewTab()
                     ShortcutRequest.NewPrivateTab -> viewModel.requestPrivateTab()
+                    ShortcutRequest.FocusAddress -> { viewModel.awaitStartup(); viewModel.focusAddress() }
                     else -> {
                         viewModel.awaitStartup()
                         viewModel.screenRequest.value = request

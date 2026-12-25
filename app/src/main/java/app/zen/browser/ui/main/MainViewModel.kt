@@ -234,6 +234,9 @@ class MainViewModel @Inject constructor(
     /** A "New private tab" shortcut waiting for the passcode; memory only, forgotten when the address bar loses focus. */
     var privateTabPending = false
 
+    /** The widget's search bar: put the cursor in the address field. */
+    fun focusAddress() { _events.tryEmit(BrowserEvent.FocusAddress) }
+
     fun requestPrivateTab() {
         if (!privateHidden.value) { createNewTab(isPrivate = true); return }
         privateTabPending = true

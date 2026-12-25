@@ -11,12 +11,12 @@ import android.os.Bundle
 /**
  * Target of the launcher shortcuts. Launchers start a shortcut with NEW_TASK and CLEAR_TASK, which would tear down the
  * running browser task (open private tabs, Clear on exit). This stub takes that in its own task and forwards the
- * action to the existing MainActivity (singleTask), then finishes. Not exported: only the launcher's shortcut can start it.
+ * action to the existing MainActivity (singleTask), then finishes. Not exported: only the launcher's shortcut or this app's widget (a PendingIntent) can start it.
  */
 class ShortcutActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Only the four known actions are forwarded, and nothing else from the intent.
+        // Only the known actions are forwarded, and nothing else from the intent.
         val action = intent?.action?.takeIf { shortcutRequest(it, 0) != null }
         if (action != null) startActivity(Intent(this, MainActivity::class.java).setAction(action))
         finish()
