@@ -13,9 +13,9 @@ $RiskyPatterns = @(
   '/res/xml/'
   '(Password|ImportFirefox)\w*\.kt$'
   '/(MainActivity|SettingsActivity|ZenBrowserApp)\.kt$'   # permission, passcode and restore code
-  '/(HistoryRules|HistoryViewModel|HistoryEntry|PrivateTabs|EngineSettings|SavedLogin|PagePrompts)\.kt$'   # history, private tabs, tracking settings, logins
+  '/(HistoryRules|HistoryViewModel|HistoryEntry|PrivateTabs|TabLocks|RecentlyClosedStore|EngineSettings|SavedLogin|PagePrompts)\.kt$'   # history, private tabs, tracking settings, logins
   '/(LinkInApps|ExternalLinks|IncomingIntent|DownloadNaming|DownloadList|DownloadsActivity)\.kt$'   # links and file names from outside
-  '/(PagePromptUi|DownloadService|ThumbnailStore)\.kt$'   # page prompts, downloads, stored page thumbnails
+  '/(PagePromptUi|DownloadService|ThumbnailStore|DownloadsViewModel|ExtensionPromptUi|GeckoPrefs|HistoryActivity)\.kt$'   # page prompts, downloads, stored page thumbnails, extension prompts, gecko prefs, history screen
   '/assets/extensions/'
   'AndroidManifest\.xml$'
   'Permission\w*\.kt$'
@@ -58,14 +58,17 @@ function Test-NeedClaude([string[]]$Authors, [bool]$Risky, [int]$Passed, [int]$F
 # HTML comments and fenced code are not part of the PR's text, whichever opens first. An unclosed fence hides the rest.
 $NotText = '(?ms)<!--.*?(?:-->|\z)|^[ \t]{0,3}(`{3,}|~{3,}).*?(^[ \t]{0,3}\1[`~]*[ \t]*\r?$|\z)'
 
+# One heading pattern for every reader, case-insensitive: '## audit' is the section too, so casing can never hide a Risk: line or a second block.
+$AuditHeading = '^## Audit[ \t]*\r?$'
+
 # A PR audited with -ForceRisky says so in its block; the check then holds it to the risky rules (stricter only).
 function Test-ClaimsRisky([string]$Body) {
-  ("$Body" -replace $NotText, '') -match '(?ms)^## Audit[ \t]*\r?$(?:(?!^## ).)*?^Risk:[ \t]*risky[ \t]*\r?$'
+  ("$Body" -replace $NotText, '') -match "(?msi)$AuditHeading(?:(?!^## ).)*?^Risk:[ \t]*risky[ \t]*\r?`$"
 }
 
 # Returns the list of problems with a PR body; empty means it passes.
 function Get-AuditProblems([string]$Body, [string]$Head, [string]$Base, [string[]]$Files, [string]$Branch) {
-  $sections = [regex]::Matches(("$Body" -replace $NotText, ''), '(?ms)^## Audit[ \t]*\r?$(.*?)(?=^## |\z)')
+  $sections = [regex]::Matches(("$Body" -replace $NotText, ''), "(?msi)$AuditHeading(.*?)(?=^## |\z)")
   if ($sections.Count -eq 0) { return @('no "## Audit" section in the PR body') }
   if ($sections.Count -gt 1) { return @('more than one "## Audit" heading: replace the template section, heading included') }
   $block = $sections[0].Groups[1].Value
