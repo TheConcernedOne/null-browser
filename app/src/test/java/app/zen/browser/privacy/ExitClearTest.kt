@@ -16,8 +16,12 @@ import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.ui.main.ThumbnailStore
 import app.zen.browser.ui.settings.SettingsViewModel.ClearTarget
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.resume
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
@@ -201,6 +205,51 @@ class ExitClearTest {
         assertEquals(emptySet<String>(), tabIds())
         assertFalse(picture.exists())
         assertTrue(database.recentlyClosedDao().observeAll().first().isEmpty())
+    }
+
+    /** BUG-060: a clear the engine has started goes on after its caller gave up, and would delete the new run's data. */
+    @Test fun theGateStaysClosedUntilTheEngineHasAnswered() = runBlocking<Unit> {
+        lateinit var answer: Continuation<List<ClearTarget>>
+        engine = { call -> if (call == 1) untilAnswered { answer = it } else emptyList() }
+        assertTrue(start())
+        addTab("old")
+        exit.leave()
+        exit.clearIfPending()
+        val shown = mutableListOf<Boolean>()
+
+        val gate = async(Dispatchers.Unconfined) { exit.startGate { shown += it } }
+        assertTrue(gate.isActive)
+        assertEquals(listOf(true), shown) // the ring, not an empty browser
+        assertEquals(1, calls)
+
+        answer.resume(emptyList())
+        assertTrue(gate.await())
+        assertEquals(2, calls)
+        assertEquals(false, shown.last())
+        assertEquals(emptySet<String>(), tabIds())
+    }
+
+    /** An engine that never answers must not lock the user out: the app restarts, and that start opens without the clear. */
+    @Test fun anEngineThatNeverAnswersRestartsTheApp() = runBlocking<Unit> {
+        val restarted = CompletableDeferred<Unit>()
+        val hung = ExitClear(context, database, prefs, ThumbnailStore(context), stuckAfterMs = 50, restart = { restarted.complete(Unit) }) {
+            awaitCancellation()
+        }
+        hung.setEnabled(true) // the flag a killed run left behind
+        addTab("old")
+        val gate = launch(Dispatchers.Unconfined) { hung.startGate { } }
+        restarted.await()
+        assertTrue(gate.isActive) // nothing was restored beside the running clear
+        gate.cancelAndJoin()
+
+        assertFalse(start()) // the new process
+        assertEquals(0, calls)
+        assertEquals(setOf("old"), tabIds())
+
+        exit.leave()
+        assertTrue(start()) // and the start after that clears
+        assertEquals(1, calls)
+        assertEquals(emptySet<String>(), tabIds())
     }
 
     @Test fun switchingTheSettingOffStopsARunningExitClear() = runBlocking<Unit> {
