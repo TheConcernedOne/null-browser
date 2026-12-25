@@ -4,22 +4,85 @@
 
 package app.zen.browser.ui.main
 
+import app.zen.browser.db.RecentlyClosedDao
+import app.zen.browser.model.RecentlyClosedTab
 import app.zen.browser.model.Tab
-import kotlinx.coroutines.flow.MutableStateFlow
-import org.mozilla.geckoview.GeckoSession
+import app.zen.browser.model.toRecentlyClosed
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
-/** Normal metadata only, retained until process death even if the browser activity is finished and reopened. */
-internal object RecentlyClosedStore {
-    val tabs = MutableStateFlow<List<Tab>>(emptyList())
-    val states = mutableMapOf<String, GeckoSession.SessionState?>()
+const val RECENTLY_CLOSED_LIMIT = 25
+const val RECENTLY_CLOSED_MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000
 
-    /** Clear on exit: closed tabs keep URLs, titles and page state, so they go with history and open tabs. */
-    fun clear() {
-        tabs.value = emptyList()
-        states.clear()
+/**
+ * Recently closed tabs, kept in Room so they survive a restart: the last [RECENTLY_CLOSED_LIMIT] closed in the last 30
+ * days. Normal tabs outside a locked group only. Every method returns the ids that left the list, so the caller can
+ * delete their page pictures. Page history comes and goes as a string; Gecko types stay with the caller.
+ */
+internal class RecentlyClosedStore(private val dao: RecentlyClosedDao, private val clock: () -> Long = System::currentTimeMillis) {
+    private val writes = Mutex()
+
+    val tabs: Flow<List<Tab>> = dao.observeAll().map { rows -> rows.map { it.toTab() } }
+
+    /** The ids stored before and after a batch was added and the list was pruned. */
+    data class Change(val before: Set<String>, val after: Set<String>)
+
+    /** [closed]: tab and its page history string. Private tabs have no row ([toRecentlyClosed]). */
+    suspend fun add(closed: List<Pair<Tab, String?>>): Change = writes.withLock {
+        val now = clock()
+        val before = dao.ids().toSet()
+        dao.insert(closed.mapNotNull { (tab, state) -> tab.toRecentlyClosed(now, state) })
+        dao.prune(RECENTLY_CLOSED_LIMIT, now - RECENTLY_CLOSED_MAX_AGE_MS)
+        Change(before, dao.ids().toSet())
+    }
+
+    /** Removes the row and gives it back, for reopening. */
+    suspend fun take(id: String): RecentlyClosedTab? = writes.withLock { dao.get(id)?.also { dao.delete(id) } }
+
+    /** Reopened by Undo instead. */
+    suspend fun remove(ids: Collection<String>) { if (ids.isNotEmpty()) writes.withLock { dao.deleteIds(ids.toList()) } }
+
+    /** At start: what is older than 30 days goes. */
+    suspend fun prune(): Set<String> = writes.withLock {
+        val before = dao.ids().toSet()
+        dao.prune(RECENTLY_CLOSED_LIMIT, clock() - RECENTLY_CLOSED_MAX_AGE_MS)
+        before - dao.ids().toSet()
+    }
+
+    suspend fun ids(): Set<String> = dao.ids().toSet()
+
+    /** The Delete browsing data / Clear on exit paths call [RecentlyClosedDao.clear] directly. */
+    suspend fun clear(): Set<String> = writes.withLock { dao.ids().toSet().also { dao.clear() } }
+
+    /** History range: entries closed at or after [since], or all of them for null. */
+    suspend fun deleteSince(since: Long?): Set<String> = if (since == null) clear() else writes.withLock {
+        dao.idsSince(since).toSet().also { dao.deleteIds(it.toList()) }
+    }
+
+    /** History: one address deleted. Returns the ids of the rows that went; rows that only passed through it lose their page history. */
+    suspend fun forgetUrl(url: String): Set<String> = writes.withLock {
+        val (drop, strip) = rowsForgetting(dao.all(), url)
+        strip.forEach { dao.dropState(it) }
+        dao.deleteIds(drop.toList())
+        drop
     }
 }
 
-/** Newest close batch first; within a batch, the most recently used tab first. Private metadata never enters it. */
-internal fun recentlyClosedTabs(previous: List<Tab>, closing: List<Tab>): List<Tab> =
-    (closing.sortedByDescending { it.lastAccessed } + previous).filterNot { it.isIncognito }.distinctBy { it.id }.take(10)
+/** What to do with the rows when [url] is deleted from history: delete the ones at that address, strip the history of the ones that pass through it. */
+internal fun rowsForgetting(rows: List<RecentlyClosedTab>, url: String): Pair<Set<String>, Set<String>> {
+    val drop = rows.filter { it.url == url }.mapTo(HashSet()) { it.id }
+    val strip = rows.filter { it.id !in drop && it.sessionState?.let { s -> stateMentions(s, url) } == true }.mapTo(HashSet()) { it.id }
+    return drop to strip
+}
+
+/** Gecko writes the history as JSON, which may escape slashes. */
+internal fun stateMentions(state: String, url: String): Boolean = state.contains(url) || state.replace("\\/", "/").contains(url)
+
+/** Normal tabs outside a locked group are the only ones that may be written down. */
+internal fun tabsToRemember(closing: List<Tab>, locked: (Tab) -> Boolean): List<Tab> = closing.filterNot { it.isIncognito || locked(it) }
+
+/** Pictures to delete after a close: tabs that were in the list or the last Undo and are in neither now. */
+internal fun closedPicturesToDelete(before: Set<String>, previousUndo: Set<String>, after: Set<String>, undo: Set<String>): Set<String> =
+    (before + previousUndo) - after - undo
