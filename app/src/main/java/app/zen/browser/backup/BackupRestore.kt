@@ -21,6 +21,7 @@ import app.zen.browser.prefs.PASSCODE_UNREADABLE
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
 import app.zen.browser.prefs.readPasscodeFailClosed
+import app.zen.browser.privacy.ExitClearItem
 import app.zen.browser.ui.main.MAX_DESKTOP_SITES
 import app.zen.browser.ui.main.PRIVATE_LOCK
 import app.zen.browser.ui.main.parseDesktopSites
@@ -42,6 +43,10 @@ object BackupRestore {
     private const val MAX_HOST = 253
     /** Every tab and group is loaded at start: a file made to choke the app stops here. */
     private const val MAX_LISTED = 10_000
+    /** Far above any count or position the app stores, and safe to add to as an Int. */
+    private const val MAX_NUMBER = 1_000_000_000
+    /** Epoch milliseconds. One in the future would never expire, and the app calculates with them. */
+    private val TIMES = setOf("closedAt", "createdAt", "lastAccessed", "lastVisitedAt")
 
     private fun damaged(cause: Throwable? = null): Nothing = throw BackupException(BackupError.DAMAGED, cause)
 
@@ -178,16 +183,22 @@ object BackupRestore {
         context.deleteDatabase(SOURCE)
     }
 
-    /** Casts every value to the type its column promises: a file may hold a blob where the app reads a text, and crash it. */
+    /**
+     * Casts every value to the type its column promises: a file may hold a blob where the app reads a text, and crash it.
+     * Numbers are brought into the range the app itself would store.
+     */
     private fun copyTable(db: SQLiteDatabase, table: String, allowed: String) {
         val columns = db.rawQuery("PRAGMA main.table_info(`$table`)", null).use { cursor ->
             generateSequence { if (cursor.moveToNext()) cursor.getString(1) to cursor.getString(2) else null }.toMap()
         }
+        val now = System.currentTimeMillis()
         val values = columns.map { (name, type) ->
             when {
                 name in EMPTIED -> "NULL"
                 name == "homeUrl" -> "CASE WHEN ${web(name)} THEN CAST(`$name` AS TEXT) END"
                 type == "TEXT" -> "substr(CAST(`$name` AS TEXT), 1, $MAX_TEXT)"
+                name in TIMES -> "max(0, min($now, CAST(`$name` AS INTEGER)))"
+                type == "INTEGER" -> "max(-$MAX_NUMBER, min($MAX_NUMBER, CAST(`$name` AS INTEGER)))"
                 else -> "CAST(`$name` AS $type)"
             }
         }
@@ -212,7 +223,8 @@ object BackupRestore {
                         is String -> settings[stringPreferencesKey(key.name)] = restoredText(key.name, value)
                         is Boolean -> settings[booleanPreferencesKey(key.name)] = value
                         is Int -> settings[intPreferencesKey(key.name)] = value
-                        is Set<*> -> settings[stringSetPreferencesKey(key.name)] = value.filterIsInstance<String>().toSet()
+                        // Only CLEAR_ON_EXIT_DATA gets here (isRestorable).
+                        is Set<*> -> settings[stringSetPreferencesKey(key.name)] = ExitClearItem.entries.map { it.pref }.filter { it in value }.toSet()
                     }
                 }
                 settings[booleanPreferencesKey(PrefKeys.ONBOARDING_DONE)] = true

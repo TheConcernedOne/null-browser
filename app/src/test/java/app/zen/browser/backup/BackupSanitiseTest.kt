@@ -132,13 +132,21 @@ class BackupSanitiseTest {
     @Test fun lockedGroupsStayWithAPasswordOrWithoutAPasscode() {
         val live = databaseWithSecrets()
         val filesDir = tmp.newFolder("files").also(::livePreferences)
-        DbBackup.stageSanitised(live, filesDir, keepLockedGroups = true)
+        DbBackup.stageSanitised(live, filesDir, verifiedPasscode = "aabb:ccdd")
         assertEquals(listOf("a", "b", "c"), ids(staged(filesDir), "tabs"))
         assertEquals(listOf("locked", "open"), ids(staged(filesDir), "tab_folders"))
 
         val noPasscode = tmp.newFolder("files2")
         DbBackup.stageSanitised(live, noPasscode)
         assertEquals("nothing is locked without a passcode", listOf("a", "b", "c"), ids(staged(noPasscode), "tabs"))
+    }
+
+    /** The passcode can change behind the file picker. */
+    @Test fun nothingIsExportedOnAPasscodeThatIsNoLongerTheOne() {
+        val live = databaseWithSecrets()
+        val filesDir = tmp.newFolder("files").also(::livePreferences)
+        DbBackup.stageSanitised(live, filesDir, verifiedPasscode = "old:hash")
+        assertFalse(staged(filesDir).exists())
     }
 
     @Test fun unreadableSettingsCountAsLocked() {

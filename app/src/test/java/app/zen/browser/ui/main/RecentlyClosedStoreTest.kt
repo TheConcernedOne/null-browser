@@ -10,6 +10,8 @@ import androidx.test.core.app.ApplicationProvider
 import app.zen.browser.db.RecentlyClosedDao
 import app.zen.browser.db.ZenDatabase
 import app.zen.browser.model.Tab
+import app.zen.browser.model.toRecentlyClosed
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.take
@@ -78,6 +80,23 @@ class RecentlyClosedStoreTest {
         // Nothing is written: only the clock moves on, past the 30 days of "old".
         val lists = store.tabs.onEach { now += 1 }.take(2).toList()
         assertEquals(listOf(listOf("new", "old"), listOf("new")), lists.map { list -> list.map { it.id } })
+    }
+
+    /** A crafted backup can hold any time. The clock ends the endless flow: after five minutes, or when it is read in a loop. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun aClosingTimeInTheFutureDoesNotKeepTheListBusy() = runTest {
+        for (closedAt in listOf(Long.MAX_VALUE, Long.MAX_VALUE - RECENTLY_CLOSED_MAX_AGE_MS, now + DAY)) {
+            dao.clear()
+            dao.insert(listOf(tab("a").toRecentlyClosed(closedAt, null)!!))
+            val end = testScheduler.currentTime + 5 * 60_000
+            var reads = 0
+            val watched = RecentlyClosedStore(dao) {
+                check(++reads <= 100 && testScheduler.currentTime < end)
+                now
+            }
+            assertTrue(runCatching { watched.tabs.collect {} }.isFailure)
+            assertTrue("$closedAt: $reads reads", reads in 5..100)
+        }
     }
 
     @Test fun aClosedTabJoinsTheListInTheSameWrite() = runTest {

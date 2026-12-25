@@ -45,6 +45,8 @@ object DbBackup {
     /** Under `filesDir`: the only database and settings files the Auto Backup rules include. Deleted after each backup. */
     const val STAGING_DIR = "backup-staging"
     private const val TAG = "DbBackup"
+    private const val UNDO_TRIES = 3
+    private const val UNDO_PAUSE_MS = 200L
 
     /** The database file and its WAL sidecars, in copy order. */
     fun databaseFiles(dbName: String = DB_NAME): List<String> = listOf(dbName, "$dbName-wal", "$dbName-shm")
@@ -108,7 +110,10 @@ object DbBackup {
             }
             step()
             databaseDir.mkdirs()
-            temp(marker).writeText(originals.joinToString("\n") { "${it.isFile} ${it.name}" })
+            FileOutputStream(temp(marker)).use { out ->
+                out.write(originals.joinToString("\n") { "${it.isFile} ${it.name}" }.toByteArray())
+                out.fd.sync()
+            }
             step()
             move(temp(marker), marker)
             for (original in originals) if (original.isFile) { step(); move(original, aside(original)) }
@@ -142,13 +147,13 @@ object DbBackup {
         val files = replaceable(databaseDir, dbName, filesDir)
         val marker = marker(databaseDir, dbName)
         if (marker.isFile) {
-            val byName = files.associateBy { it.name }
-            for (line in marker.readLines()) {
-                val (existed, name) = line.split(' ', limit = 2)
-                val file = byName.getValue(name)
+            // A copy aside is put back whatever the marker says, so a damaged marker neither loses it nor stops every start.
+            val added = marker.readLines().filter { it.startsWith("false ") }.map { it.removePrefix("false ") }
+            for (file in files) {
                 step()
                 // No copy aside: this one was not moved yet, or is back already.
-                if (existed == "false") file.delete() else if (aside(file).isFile) move(aside(file), file)
+                if (aside(file).isFile) move(aside(file), file)
+                else if (file.name in added) check(file.delete() || !file.exists()) { "Could not remove ${file.name}" }
             }
             step()
             check(marker.delete()) { "Could not undo the unfinished restore" }
@@ -179,12 +184,14 @@ object DbBackup {
      * sanitised copies that [stageSanitised] writes under `filesDir/[STAGING_DIR]` just before the backup runs
      * (Android docs, "Back up user data with Auto Backup": the agent's `onFullBackup` may prepare files first).
      * Fail closed: a copy that cannot be sanitised is deleted, so it is simply missing from the backup.
+     * [verifiedPasscode]: the hash the person typed the passcode for, to keep the locked groups. When another one is
+     * stored by now, the database is missing too.
      */
     fun stageSanitised(
         databaseFile: File,
         filesDir: File,
         dir: File = File(filesDir, STAGING_DIR),
-        keepLockedGroups: Boolean = false,
+        verifiedPasscode: String? = null,
         copy: (File, File) -> Unit = ::copyDatabase,
     ) {
         dir.deleteRecursively()
@@ -201,8 +208,9 @@ object DbBackup {
         }
         stage(File(dir, DB_NAME)) { target ->
             if (!databaseFile.isFile) return@stage false
+            check(verifiedPasscode == null || verifiedPasscode == passcode) { "The passcode changed" }
             copy(databaseFile, target)
-            sanitiseDatabase(target, if (keepLockedGroups) "" else passcode)
+            sanitiseDatabase(target, if (verifiedPasscode != null) "" else passcode)
             true
         }
     }
@@ -307,7 +315,10 @@ object DbBackup {
     /** Working copies of an export or a restore from Settings. Always disposable. */
     fun workDir(context: Context): File = File(context.noBackupFilesDir, "backup-work")
 
-    /** Called from Application.onCreate in the main process only. Never throws. */
+    /**
+     * Called from Application.onCreate in the main process only. Throws, which ends the app, only when a failed restore
+     * cannot be undone: the data on disk is then half old and half new, and nothing may open it or write to it.
+     */
     fun restorePendingOnStart(context: Context) {
         val own = ownRestoreDir(context)
         for (restoreDir in listOfNotNull(runCatching { restoreDir(context) }.getOrNull(), own)) {
@@ -323,5 +334,21 @@ object DbBackup {
         // One try only: a failed restore from Settings must not replace newer data at some later start.
         own.deleteRecursively()
         BackupRestore.discard(context)
+        undoUnfinished(context.getDatabasePath(DB_NAME).parentFile ?: return, context.filesDir)
+    }
+
+    /**
+     * Tries again to undo a restore that failed together with its undoing. While that fails the storage cannot rename or
+     * delete a file, so Room could not work on it either. Each start only undoes, it never tries the restore from
+     * Settings again: the app opens with its old data as soon as the storage works.
+     */
+    private fun undoUnfinished(databaseDir: File, filesDir: File) {
+        val marker = marker(databaseDir, DB_NAME)
+        repeat(UNDO_TRIES) { attempt ->
+            if (!marker.exists()) return
+            if (attempt > 0) Thread.sleep(UNDO_PAUSE_MS)
+            runCatching { rollBack(databaseDir, DB_NAME, filesDir) {} }.onFailure { Log.e(TAG, "Could not undo the unfinished restore", it) }
+        }
+        check(!marker.exists()) { "An unfinished restore could not be undone" }
     }
 }
