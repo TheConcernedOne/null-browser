@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PasswordGeneratorTest {
-    private val format = Regex("[A-HJ-NP-Za-km-z2-9]{4}(-[A-HJ-NP-Za-km-z2-9]{4}){3}")
+    private val format = Regex("[A-HJ-NP-Za-km-np-z2-9]{4}(-[A-HJ-NP-Za-km-np-z2-9]{4}){3}")
     private val seeded = Random(42)
 
     @Test fun formatIsFourGroupsOfFourWithNoLookAlikes() = repeat(2_000) {
