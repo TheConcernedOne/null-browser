@@ -1347,7 +1347,7 @@ class GroupMenuActions(
 /** A card that is hidden again the moment its lock closes: it must not fade out and show for 120 ms. */
 private fun ItemCallbacks.behindLock(entry: TrayEntry): Boolean = when (entry) {
     is TrayEntry.Locked -> true
-    is TrayEntry.Group -> lockedGroups.isOpenLocked(entry.group)
+    is TrayEntry.Group -> groupMenu.isOpenLocked(entry.group)
     is TrayEntry.Single -> isLockedTab(entry.tab)
 }
 
