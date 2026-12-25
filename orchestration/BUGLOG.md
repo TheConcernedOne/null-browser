@@ -511,3 +511,91 @@ Keep each entry short. Evidence means a file:line, a command, or a log excerpt. 
 - fix: 2026-12-25 (branch `feat/small-parts`): focus requests go through `screenRequest`, which keeps the request until the screen takes it. No test: `MainViewModel` cannot be built in a JVM test. Phone check: widget and shortcut with the app closed.
 - tried and failed: none.
 - tags: shortcuts, widget, startup, address-bar
+
+## BUG-057: An address typed in a locked private tab could load in an ordinary tab
+- symptom: none seen; audit of v1.2.0. If the app locked while the passcode check ran, the address loaded in the tab shown next, with ordinary cookies and history.
+- where: `ui/main/ZenChrome.kt` (`submit`), `ui/main/MainViewModel.kt` (`loadUrl`).
+- root cause: the submission kept only its text; `loadUrl` uses whichever tab is on screen when the check ends.
+- fix: 2026-12-25 (branch `fix/logic-1.2.0`): `addressLoader` binds the submission, before the check, to the tab and its lock (`TabLocks.originOf`) and drops the address if either changed. Tests: `TabLocksTest.aSubmittedAddressIsBoundToItsTabAndLock`, `StartClearGateTest.aSubmittedAddressIsBoundBeforeThePasscodeCheck`.
+- tried and failed: none.
+- tags: privacy, locks, address-bar, race
+
+## BUG-058: A group was not locked until the database said so
+- symptom: none seen; audit of v1.2.0. For a moment after Lock the tabs stayed visible and recorded history; closing the app at once could cancel the write.
+- where: `ui/main/TabLocks.kt`, `ui/main/MainViewModel.kt` (`lockGroup`).
+- root cause: only the stored rows decided which groups are locked, and the write could be cancelled and failed silently.
+- fix: 2026-12-25 (branch `fix/logic-1.2.0`): `TabLocks.lockGroup` holds in memory at once, also against older database answers; the write cannot be cancelled, and a failed one takes the lock back with a message. Tests: `TabLocksTest.lockingAGroupHoldsBeforeTheDatabaseSaysSo`, `aLockThatCouldNotBeStoredGoesAgain`.
+- tried and failed: none.
+- tags: privacy, locks, tab-groups, room, race
+
+## BUG-059: Address suggestions kept a locked tab's title and address
+- symptom: none seen; audit of v1.2.0. Rows made before a relock stayed under the address field.
+- where: `ui/main/ZenChrome.kt`, `ui/main/MainViewModel.kt` (`suggestAddress`).
+- root cause: the rows were made from the tabs visible at the start and only a new key replaced them.
+- fix: 2026-12-25 (branch `fix/logic-1.2.0`): the rows belong to the lock state they were made under, on screen and while they are computed (`TabLocks.underSameLocks`). Tests: `TabLocksTest.anAnswerMadeUnderOtherLocksIsDropped`, `StartClearGateTest.suggestionsEndWithTheLocksTheyWereMadeUnder`.
+- tried and failed: none.
+- tags: privacy, locks, suggestions
+
+## BUG-060: Clear on exit could go on deleting after the tabs were back
+- symptom: none seen; audit of v1.2.0. After 20 s the start gave up waiting, but the engine did not stop: it could delete what restored pages had just written.
+- where: `privacy/ClearOnExit.kt` (`startGate`, `clearEngineData`).
+- root cause: a clear that Gecko has started cannot be cancelled; only the wait for it was.
+- fix: 2026-12-25 (branch `fix/logic-1.2.0`): whoever waits for the engine waits until it answers, also when cancelled, with the ring on screen. An engine silent for 60 s is ended with its process: the app restarts, skips that one clear, says so and tries again at the next start. Tests: `ExitClearTest.theGateStaysClosedUntilTheEngineHasAnswered`, `anEngineThatNeverAnswersRestartsTheApp`.
+- tried and failed: none.
+- tags: privacy, clear-on-exit, startup, geckoview
+
+## BUG-061: A tab reopened from Recently closed could be lost
+- symptom: none seen; audit of v1.2.0. A kill or failed write between two steps lost the entry and its page history.
+- where: `ui/main/MainViewModel.kt` (`restoreClosedTab`), `ui/main/RecentlyClosedStore.kt`.
+- root cause: the row was deleted first and the tab stored in a later transaction.
+- fix: 2026-12-25 (branch `fix/logic-1.2.0`): `RecentlyClosedDao.reopen` does both in one transaction. Tests: `RecentlyClosedStoreTest.aReopenedTabLeavesTheListInTheSameWrite`, `aFailedReopenKeepsTheRow`.
+- tried and failed: none.
+- tags: tabs, room, data-loss
+
+## BUG-062: "Open in tab" could keep a dead Glance page
+- symptom: none seen; audit of v1.2.0. If the page's process died during the hand-over, the new tab was empty and offered no reload.
+- where: `ui/main/MainViewModel.kt` (`sessionFor`).
+- root cause: between the card and the tab nobody listened for a crash, and the tab did not check.
+- fix: 2026-12-25 (branch `fix/logic-1.2.0`): the tab takes the page over only if its session is still open (`ZenGeckoSession.alive`, `glanceStillAdoptable`); otherwise it loads the address. Test: `GlanceLogicTest.theTabTakesOverOnlyALivePageFromItsOwnCookieJar`.
+- tried and failed: none.
+- tags: glance, geckoview, crash
+
+## BUG-063: Copies of uploaded files stayed in the cache
+- symptom: files chosen in an upload, also in a private tab, stayed in `cache/upload` until another upload a day later.
+- where: `gecko/PagePrompts.kt`, `gecko/ZenGeckoSession.kt`.
+- root cause: nothing owned the copies.
+- fix: 2026-12-25 (branch `fix/logic-1.2.0`): each session owns its copies (`UploadCopies`): they go when the prompt ends without them, when the session closes, and at process start. Test: `UploadCopiesTest`.
+- tried and failed: none.
+- tags: privacy, uploads, cache
+
+## BUG-064: A late passcode check could remove a lock
+- symptom: none seen; audit of v1.2.0. If the app locked while "Remove lock" checked the passcode, the lock was removed although nothing had opened.
+- where: `ui/main/TabLocks.kt` (`unlock`), `ui/main/MainViewModel.kt` (`removeLock`).
+- root cause: one Boolean meant both "this is the passcode" and "it opened the lock".
+- fix: 2026-12-25 (branch `fix/logic-1.2.0`): `PasscodeResult` tells them apart; only OPENED may delete a group or remove its lock. Locking one group again counts as a relock too. Test: `TabLocksTest.aCheckThatEndsAfterARelockIsNotAWrongPasscodeAndNotAGrant`.
+- tried and failed: none.
+- tags: privacy, locks, passcode, race
+
+## BUG-065: Site search showed too few suggestions
+- symptom: searching one site could list nothing although history had matching pages.
+- where: `ui/main/AddressSuggestions.kt`, `db/HistoryDao.kt` (`suggest`), `ui/main/ZenChrome.kt`.
+- root cause: the site filter ran on the finished six rows; the history query was capped before it as well.
+- fix: 2026-12-25 (branch `fix/logic-1.2.0`): the site is a condition of the history query and of the ranking. Tests: `AddressSuggestionsTest.siteSearchFiltersBeforeItLimitsAndRemovesDuplicates`, `HistorySuggestionsTest.aSiteLimitsTheRowsBeforeTheyAreCounted`.
+- tried and failed: none.
+- tags: suggestions, site-search
+
+## BUG-066: The audit rules did not know the code that deletes browsing data
+- symptom: a pull request that only changed `privacy/ClearOnExit.kt` passed CI without an audit.
+- where: `scripts/audit-rules.ps1`.
+- root cause: the `privacy` folder was added after the list was made.
+- fix: 2026-12-25 (branch `fix/logic-1.2.0`): the folder and `UploadCopies.kt` are on the list. Test: `scripts/tests/audit-rules.tests.ps1`.
+- tried and failed: none.
+- tags: ci, audit, privacy
+
+## BUG-067: A blank new tab opened the keyboard
+- symptom: with "Blank" chosen as the new tab page, every new tab still focused the address field.
+- where: `ui/main/MainViewModel.kt` (`createNewTab`).
+- root cause: the focus request did not look at the choice.
+- fix: 2026-12-25 (branch `fix/logic-1.2.0`): `newTabOpensKeyboard`: not for an ordinary blank tab, unless it comes from the home screen. Test: `NewTabKeyboardTest`.
+- tried and failed: none.
+- tags: tabs, new-tab-page, keyboard
