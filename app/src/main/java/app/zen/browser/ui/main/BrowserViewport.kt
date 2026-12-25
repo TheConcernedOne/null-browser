@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -248,14 +250,18 @@ fun NewTabPage(
         // taller than the screen starts at that end.
         // Counted from that end, so it also stays there when the tiles arrive or a row is added.
         val scroll = key(thumbAtBottom) { rememberScrollState() }
+        // The keyboard cuts the page to a few rows, so a tall Essentials grid overflows. Counted from the bottom, that
+        // pushes the mark (the first thing on the page) out past the top edge, under the status bar; with the keyboard up
+        // the page starts at the top instead and the grid scrolls.
+        val fromBottom = thumbAtBottom && !WindowInsets.isImeVisible
         Column(
             modifier = Modifier
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
-                .verticalScroll(scroll, reverseScrolling = thumbAtBottom)
+                .verticalScroll(scroll, reverseScrolling = fromBottom)
                 .heightIn(min = maxHeight)
                 .padding(start = ZenSpacing.l, end = ZenSpacing.l, top = 40.dp, bottom = bottomSpace + ZenSpacing.l),
-            verticalArrangement = if (thumbAtBottom) Arrangement.SpaceBetween else Arrangement.Top,
+            verticalArrangement = if (fromBottom) Arrangement.SpaceBetween else Arrangement.Top,
         ) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 val markModifier = if (!isPrivate) {
