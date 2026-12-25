@@ -6,6 +6,8 @@ package app.zen.browser.ui.settings
 
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +36,8 @@ internal fun LockRows(viewModel: SettingsViewModel) {
     val summary by viewModel.privateSummary.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf<LockDialog?>(null) }
     val revealed = passcode.isNotEmpty() && summary.open
+    // Leaving the app ends a passed passcode check and any question about the locked tabs.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { dialog = null }
     fun turnOff() {
         viewModel.savePasscode("")
         dialog = null

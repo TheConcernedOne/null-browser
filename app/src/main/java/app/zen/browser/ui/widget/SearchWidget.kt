@@ -17,18 +17,21 @@ import app.zen.browser.ui.main.ACTION_NEW_PRIVATE_TAB
 import app.zen.browser.ui.main.ACTION_NEW_TAB
 import app.zen.browser.ui.main.ShortcutActivity
 
-/** What fits: the bar with its full text, the bar with a short text, or buttons only (no private button). */
+/** What fits: the bar with its word, the bar with only its icon, or buttons only (no private button). */
 enum class WidgetSize { Wide, Medium, Narrow }
 
 // A 3-cell widget is about 203dp wide and a 4-cell one about 276dp.
 internal fun widgetSize(widthDp: Int): WidgetSize = when {
     widthDp < 180 -> WidgetSize.Narrow
-    widthDp < 260 -> WidgetSize.Medium
+    widthDp < 232 -> WidgetSize.Medium
     else -> WidgetSize.Wide
 }
 
-internal fun widgetLayout(size: WidgetSize): Int =
-    if (size == WidgetSize.Narrow) R.layout.widget_search_narrow else R.layout.widget_search
+internal fun widgetLayout(size: WidgetSize): Int = when (size) {
+    WidgetSize.Narrow -> R.layout.widget_search_narrow
+    WidgetSize.Medium -> R.layout.widget_search_icon
+    WidgetSize.Wide -> R.layout.widget_search
+}
 
 /** Request codes differ so that no tap replaces another's PendingIntent. */
 internal enum class WidgetTap(val action: String, val requestCode: Int) {
@@ -61,7 +64,6 @@ class SearchWidget : AppWidgetProvider() {
         views.setOnClickPendingIntent(R.id.widget_new_tab, pending(context, WidgetTap.NewTab))
         if (size != WidgetSize.Narrow) {
             views.setOnClickPendingIntent(R.id.widget_new_private, pending(context, WidgetTap.NewPrivateTab))
-            if (size == WidgetSize.Medium) views.setTextViewText(R.id.widget_search_text, context.getString(R.string.widget_search_short))
         }
         manager.updateAppWidget(id, views)
     }

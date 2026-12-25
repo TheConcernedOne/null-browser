@@ -27,9 +27,11 @@ class SearchWidgetTest {
         assertEquals(WidgetSize.Narrow, widgetSize(130))
         assertEquals(WidgetSize.Narrow, widgetSize(179))
         assertEquals(WidgetSize.Medium, widgetSize(203))
+        assertEquals(WidgetSize.Medium, widgetSize(231))
+        assertEquals(WidgetSize.Wide, widgetSize(232))
         assertEquals(WidgetSize.Wide, widgetSize(276))
         assertEquals(R.layout.widget_search_narrow, widgetLayout(WidgetSize.Narrow))
-        assertEquals(R.layout.widget_search, widgetLayout(WidgetSize.Medium))
+        assertEquals(R.layout.widget_search_icon, widgetLayout(WidgetSize.Medium))
         assertEquals(R.layout.widget_search, widgetLayout(WidgetSize.Wide))
     }
 

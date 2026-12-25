@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 3 cells: only the search icon, centred in the bar. Every child is 48dp high and the row centres them, so the bar, + and private share one centre line. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="8dp"
+    android:paddingEnd="8dp">
+
+    <LinearLayout
+        android:id="@+id/widget_search"
+        android:layout_width="0dp"
+        android:layout_height="48dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_well"
+        android:contentDescription="@string/widget_search_hint"
+        android:gravity="center"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_widget_search" />
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/widget_new_tab"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginStart="8dp"
+        android:background="@drawable/widget_btn"
+        android:contentDescription="@string/shortcut_new_tab"
+        android:padding="12dp"
+        android:src="@drawable/ic_widget_add" />
+
+    <ImageView
+        android:id="@+id/widget_new_private"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginStart="8dp"
+        android:background="@drawable/widget_btn_private"
+        android:contentDescription="@string/shortcut_new_private_tab"
+        android:padding="12dp"
+        android:src="@drawable/ic_widget_private" />
+</LinearLayout>
