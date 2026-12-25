@@ -100,6 +100,7 @@ import app.zen.browser.passwords.PasswordGenerator
 import app.zen.browser.ui.theme.ZenBottomSheet
 import app.zen.browser.ui.theme.zenWell
 import app.zen.browser.ui.theme.ZenButton
+import app.zen.browser.ui.theme.ZenButtonPair
 import app.zen.browser.ui.theme.ZenRadius
 import app.zen.browser.ui.theme.ZenTextField
 import app.zen.browser.ui.theme.selectionRing
@@ -218,29 +219,18 @@ fun PagePromptUi(prompt: PagePrompt?, launchedPrompt: PagePrompt?, onLaunch: (Pa
 @Composable
 private fun LoginSaveSheet(prompt: PagePrompt.LoginSave) {
     var selected by remember { mutableStateOf(0) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    ZenBottomSheet(onDismissRequest = { if (!busy) prompt.dismiss() }) {
+    ZenBottomSheet(onDismissRequest = prompt::dismiss) {
         Column(Modifier.fillMaxWidth().padding(ZenSpacing.xl), verticalArrangement = Arrangement.spacedBy(ZenSpacing.s)) {
             Text(if (prompt.updating) "Update password for ${prompt.host}?" else "Save password for ${prompt.host}?", style = MaterialTheme.typography.titleLarge)
             // Include the scheme and port so different origins are distinguishable.
             Text(prompt.origin, style = MaterialTheme.typography.bodySmall)
             prompt.options.forEachIndexed { index, option ->
-                Row(Modifier.fillMaxWidth().clickable(enabled = !busy) { selected = index }.padding(vertical = ZenSpacing.s)) {
+                Row(Modifier.fillMaxWidth().clickable { selected = index }.padding(vertical = ZenSpacing.s)) {
                     if (prompt.options.size > 1) RadioButton(selected == index, onClick = null)
                     Text(option.value.username.ifEmpty { "No username" })
                 }
             }
-            ZenButton(onClick = { prompt.save(selected) }, Modifier.fillMaxWidth(), main = true, enabled = !busy) { Text(if (prompt.updating) "Update" else "Save") }
-            TextButton(enabled = !busy, onClick = {
-                busy = true
-                scope.launch {
-                    try { prompt.never() } catch (_: Exception) { error = true } finally { busy = false }
-                }
-            }) { Text("Never for this site") }
-            TextButton(enabled = !busy, onClick = prompt::dismiss) { Text("Not now") }
-            if (error) Text("Couldn't save exception. Try again.", color = MaterialTheme.colorScheme.error)
+            ZenButtonPair("Not now", prompt::dismiss, if (prompt.updating) "Update" else "Save", { prompt.save(selected) })
         }
     }
 }

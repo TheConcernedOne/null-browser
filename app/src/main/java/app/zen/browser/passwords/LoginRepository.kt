@@ -10,7 +10,6 @@ import app.zen.browser.importer.FirefoxLogin
 import app.zen.browser.importer.ImportResult
 import app.zen.browser.importer.LoginImportKey
 import app.zen.browser.importer.ParsedImport
-import app.zen.browser.model.LoginException
 import app.zen.browser.model.SavedLogin
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
@@ -43,10 +42,7 @@ class LoginRepository internal constructor(
         return !privateMode && prefs.get(PrefKeys.SAVE_PASSWORDS, true) && !dao.isException(normalized)
     }
 
-    suspend fun neverSave(origin: String) {
-        loginOrigin(origin)?.let { dao.addException(LoginException(it)) }
-    }
-
+    /** Sites from the former "Never for this site" button; they are still honoured. */
     suspend fun removeException(origin: String) = dao.removeException(origin)
     suspend fun delete(guid: String) = dao.delete(guid)
 

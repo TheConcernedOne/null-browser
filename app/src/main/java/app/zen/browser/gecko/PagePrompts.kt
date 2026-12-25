@@ -105,7 +105,6 @@ sealed class PagePrompt private constructor(val host: String, internal val respo
     class LoginSave internal constructor(
         host: String, val options: List<Autocomplete.LoginSaveOption>,
         private val approve: (Autocomplete.LoginEntry) -> Unit,
-        private val rememberException: suspend (String) -> Unit,
         response: PagePromptResponse,
     ) : PagePrompt(host, response) {
         var updating: Boolean = false
@@ -116,12 +115,6 @@ sealed class PagePrompt private constructor(val host: String, internal val respo
             val option = options[index]
             approve(option.value)
             (it as PromptDelegate.AutocompleteRequest<*>).confirm(option)
-        }
-
-        suspend fun never() {
-            if (!active) return
-            rememberException(origin)
-            dismiss()
         }
     }
     class LoginSelect internal constructor(

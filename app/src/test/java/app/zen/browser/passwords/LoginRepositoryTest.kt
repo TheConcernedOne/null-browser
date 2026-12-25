@@ -14,6 +14,7 @@ import app.zen.browser.gecko.generatedEntry
 import app.zen.browser.gecko.toInput
 import app.zen.browser.importer.FirefoxLoginsCsv
 import app.zen.browser.importer.ImportResult
+import app.zen.browser.model.LoginException
 import app.zen.browser.prefs.PrefKeys
 import app.zen.browser.prefs.PreferencesRepository
 import javax.crypto.KeyGenerator
@@ -127,9 +128,9 @@ class LoginRepositoryTest {
         assertTrue(repository.fetch("example.com").isEmpty())
     }
 
-    @Test fun neverSaveIsPersistentCanonicalAndSpecificToTheOrigin() = runTest {
+    @Test fun aNeverSaveSiteIsHonouredForItsOriginOnlyAndCanBeRemoved() = runTest {
         repository.save(login(), 100)
-        repository.neverSave("HTTPS://ACCOUNTS.EXAMPLE.COM:443/login")
+        database.loginDao().addException(LoginException("https://accounts.example.com"))
         assertEquals(listOf("https://accounts.example.com"), database.loginDao().observeExceptions().first())
         assertFalse(repository.canSave("https://accounts.example.com/other", false))
         assertFalse(repository.save(login("new"), 200))

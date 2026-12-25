@@ -228,6 +228,7 @@ The logo (2026-12-22): four nested ivory (#F1EDE1) pentagons, the inner two slig
 ### Don't:
 - **Don't** outline cards, tiles, buttons or sheets with a border line (see Elevation & Depth).
 - **Don't** put helper text under titles, rows or empty states. If a name is not enough, add an (i) button (48dp target) that opens one short line. Values ("Off"), errors and warnings before deleting something stay visible.
+- **Don't** give a prompt more than two buttons: the likely choice lit, and one quiet way out (`ZenButtonPair`). Fewer decisions for the user; a rare or permanent choice goes in Settings.
 - **Don't** explain on the welcome screen: one short line under the title. Details go to Settings > About.
 - **Don't** put the accent on headings, section labels or dates.
 - **Don't** use plum anywhere a private page isn't.

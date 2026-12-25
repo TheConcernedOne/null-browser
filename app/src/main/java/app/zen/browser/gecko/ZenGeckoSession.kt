@@ -393,7 +393,7 @@ class ZenGeckoSession(
                     @Suppress("UNCHECKED_CAST")
                     val options = (raw as PromptDelegate.AutocompleteRequest<Autocomplete.LoginSaveOption>).options.toList()
                     PagePrompt.LoginSave(pagePromptHost(options.first().value.origin), options,
-                        loginStorage::approve, { origin -> withContext(Dispatchers.IO) { loginStorage.repository.neverSave(origin) } }, response)
+                        loginStorage::approve, response)
                 }, prepare = { model ->
                     val save = model as PagePrompt.LoginSave
                     withContext(Dispatchers.IO) {
